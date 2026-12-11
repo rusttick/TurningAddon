@@ -2,7 +2,9 @@
 #
 #     python -m venv .venv && .venv/bin/pip install pytest hypothesis ruff
 #     .venv/bin/pytest
-#     .venv/bin/ruff check protolathe tests/protolathe
+#     .venv/bin/ruff check protolathe tests/protolathe tests/freecad PathTurnScripts/PathTurnSection.py
+#
+# The tests that need FreeCAD: freecadcmd tests/freecad/run.py
 
 [tool.pytest.ini_options]
 testpaths = ["tests/protolathe"]
@@ -10,3 +12,6 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 127
+
+[tool.ruff.lint.per-file-ignores]
+"PathTurnScripts/*" = ["N999"]  # the addon's module names

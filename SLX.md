@@ -27,6 +27,7 @@ This repository, branch `slx`, forked from TurningAddon 6.1. Targets: FreeCAD 26
 ```
 protolathe/                plain Python, no FreeCAD import (new)
   contour.py               Line / Arc model, mm, double precision
+  profile.py               closed outline → outside and inside contours; joins split edges
   rounding.py              round vertices once, refit arc centres, I/K
   arcs.py                  direction, 180° split, minimum segment
   offset.py                exact offset of lines and arcs (nose-centre path)
@@ -44,6 +45,7 @@ Data/thread_dimensions.json   internal classes added (edited)
 InitTurningAddon.py        registers the Finish command (edited)
 package.xml                fork URL, <Postprocessor> entry for posts/ (edited)
 tests/protolathe/          desk tests for the core; `machine/` holds programs the lathe accepted
+tests/freecad/             tests that need FreeCAD: `freecadcmd tests/freecad/run.py`
 tests/fixtures/            example parts and the script that builds them
 pyproject.toml             pytest and ruff settings for the desk tests
 ```
@@ -61,13 +63,17 @@ pyproject.toml             pytest and ruff settings for the desk tests
 ## 3. Data flow
 
 - **Section.** `PathTurnSection.py` cuts the solid with the XZ half-plane (`solid.common`). The
-  outer wire of the result holds the OD and ID contours in one loop, bores included. It then
-  recognises and merges edges (§4). The addon's `getSectionProfile()` (drops bores) and
-  `getRotationalProfile()` (falls back to approximations) are not used for finishing.
-- **Turned stage.** The job's model is the part as turned. When the body also has milled
-  features (cross holes, flats, keyways), the model is an earlier stage: a SubShapeBinder on the
-  last turned feature, or a separate body that the milled body starts from. A section that a
-  milled feature cuts into is refused, naming the feature.
+  outer wire of the result is one closed outline, bores included. Its edges are recognised and
+  joined (§4), then the outline is divided at the front: the **outside** contour runs from the
+  innermost point of the front face over the OD to the outermost point of the back; the
+  **inside** contour runs from that same point down the bore to its bottom or to the back. The
+  addon's `getSectionProfile()` (drops bores) and `getRotationalProfile()` (falls back to
+  approximations) are not used for finishing.
+- **Turned stage.** The job's model is the part as turned: one solid whose every face is a
+  surface of revolution about Z. Anything else is refused, naming the feature that made the
+  face, wherever round the part it sits. When the body also has milled features (cross holes,
+  flats, keyways), the model is an earlier stage: a SubShapeBinder on the last turned feature,
+  or a separate body that the milled body starts from.
 - **Finishing.** The Finish operation clips the contour to its limits, offsets it by the
   ToolBit's nose radius, runs the reach check (§5) and stores two things: the contour (for the
   post) and the nose-centre path (`obj.Path`, with G18, for display and simulation). The post
@@ -85,9 +91,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
 
 1. **Recognise, don't approximate.** Line and Circle edges are kept. FreeCAD builds fillets and
    chamfers on cone and torus edges as B-spline surfaces, so their section edges are B-splines
-   that are exact arcs or lines. Each is fitted with a line or circle and accepted when every
-   sample lies within 1e-6 mm; otherwise the edge is refused. Neighbours on the same line or
-   circle are merged, so one model edge is one event.
+   that are arcs or lines: exact at the surface's seam, within 0.00003 mm elsewhere round the
+   part. Each is fitted with a line or circle and accepted when every sample lies within
+   0.0001 mm; otherwise the edge is refused. Neighbours within that of one line or circle are
+   joined, so one model edge is one event.
 2. **Direction from geometry.** Compute the turn from centre, start and end in the lathe XZ
    frame and apply the profile rule: G02 is clockwise seen from above, with +X toward the
    viewer's feet and +Z to the right. On an OD a convex corner is G02, a concave fillet G03.
