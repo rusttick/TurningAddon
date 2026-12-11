@@ -12,7 +12,23 @@ from PathTurnScripts import PathTurnToolBit
 
 ADDON = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir)
 FIXTURES = os.path.join(ADDON, "tests", "fixtures")
+GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
 MACHINE = "TRAK TRL 1630SX"
+
+
+def golden(name, text):
+    """The committed program of that name. With UPDATE_GOLDEN set, `text` replaces it first.
+
+    `text` must be the finished program, each line ended with carriage return and line feed.
+    """
+    path = os.path.join(GOLDEN, name)
+    if os.environ.get("UPDATE_GOLDEN"):
+        if text.count("\r\n") != text.count("\n"):
+            raise ValueError("a golden file takes the finished text, with the control's line ends")
+        with open(path, "w", encoding="ascii", newline="") as stream:
+            stream.write(text)
+    with open(path, encoding="ascii", newline="") as stream:
+        return stream.read()
 
 
 def shipped_machine():

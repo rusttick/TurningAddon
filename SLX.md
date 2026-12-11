@@ -34,7 +34,7 @@ protolathe/                plain Python, no FreeCAD import (new)
   offset.py                exact offset of lines and arcs (nose-centre path)
   threads.py               a thread as one G137 block
   machine.py               machine profile: settings, values, sources
-  cam.py                   .CAM writer: a program of finishing cuts and threads
+  cam.py                   .CAM writer: a program of finishing cuts, threads and tool paths
   converter.py             model of the control's .CAM → event conversion
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
@@ -88,19 +88,27 @@ pyproject.toml             pytest and ruff settings for the desk tests
   two things: `FinishProgram`, the part geometry with its approach and retract points, for the
   post; and `Path`, the nose-centre path, for display and simulation. The post reads
   `FinishProgram` and ignores `Path`. An operation that fails leaves both empty.
-- **Roughing.** The addon's Rough operation, unchanged (LibLathe passes). The post writes its
-  path with G40 and merges segments below the minimum length.
+- **Roughing.** The addon's Rough operation, unchanged (LibLathe passes), with a Tip centre
+  tool: its path is where the centre of the nose goes. Stock To Leave is what Finish removes;
+  LibLathe keeps it roughly, 0.02 mm closer than asked on the test part. The post writes the
+  path with G40 in straight moves, drops moves that go nowhere and merges segments below the
+  minimum length.
+- **Fed approach.** The addon ends each rapid with the tool's reference point on the stock, so
+  the nose is already in it. The post stops a rapid that leads into a cut one nose radius plus
+  1 mm short and feeds the rest. Where the cut carries straight on, that adds no block.
 - **Grooves and thread reliefs.** The addon's Rough (Radial, Allow Grooving) and Profile
   operations with a grooving ToolBit, posted as roughing is. The Finish operation's limits stop
   short of a groove; a second Finish operation covers what follows it.
 - **Threads.** The Thread operation holds the spec (§6). The post writes one G137 from its
   properties and ignores its path.
 - **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts
-  Turn Finish and Turn Thread operations and refuses any other. The job's own settings decide
-  the files: every active operation in one program, in order, with a tool change wherever the
-  tool differs; or, with Split Output, one file per tool or per operation. Each file is a
-  `.CAM` with a header: units and ABS 0, then a line per tool with its nose radius and
-  compensation side, or its thread.
+  a Turn Finish operation from its part geometry, a Turn Thread operation as G137, and any
+  other turning operation as the path it computed. Tested: Rough (toward the chuck, facing,
+  grooving) and Profile. The job's own settings decide the files: every active operation in
+  one program, in order, with a tool change wherever the tool differs; or, with Split Output,
+  one file per tool or per operation. Each file is a `.CAM` with a header: units and ABS 0,
+  then a line per tool: its nose radius and compensation side, its thread, or, under G40, what
+  its path is (the nose centre, or the reference point of a tool with R 0 in the lathe table).
 - **Speed and feed** are the Tool Controller's, all edited on the Turning Speed and Feed page of
   an operation's panel: fixed RPM or constant surface speed with an RPM limit; feed per minute or
   per revolution. They are stored in RPM, m/min, mm/min and mm; the page shows and takes them in
@@ -182,15 +190,16 @@ through the teeth. The thread spec is the addon's Thread operation.
   (`MaxDiameter`) and minor diameter (`MinDiameter`), set to the class's mid-tolerance values;
   start and final depth (the Z stroke); spring passes. Custom takes pitch, major and minor as
   typed.
-- Added by the fork: passes (default 8), starts (default 1), plunge angle (default 29.5°).
-  They are set in the property editor.
+- Added by the fork: passes (default 8), starts (default 1), plunge angle (default 29.5°),
+  Ends In Material (default off). They are set in the property editor.
 - Tables: `Data/thread_dimensions.json`, in mm. External: metric 8g, 6g, 4g6g and Unified 1A,
   2A, 3A, common sizes. Check the sizes you rely on against ASME B1.1 or ISO 965 once.
 - External threads only. Internal mode and the internal classes (6H, 2B, 3B) come with bore
   finishing.
 - The operation's own check must pass before it is posted. LibLathe sweeps the threading insert
   along the deepest pass and refuses a stroke that ends in solid material, so the stroke must
-  end in a relief wide enough for the insert's flanks.
+  end in a relief wide enough for the insert's flanks, or the operation must have Ends In
+  Material on.
 
 ### OD (external) thread
 
@@ -201,6 +210,25 @@ through the teeth. The thread spec is the addon's Thread operation.
 3. **Thread operation:** choose standard, size and class; set the start depth (default: three
    pitches off the thread's start) and the final depth; tool, passes, spring passes, plunge
    angle.
+
+### A thread with no relief
+
+For a part too weak for a relief: the thread stops in solid material, short of a shoulder.
+
+1. **Model** the plain cylinder up to the shoulder.
+2. **Thread operation** with Ends In Material on, and its final depth short of the shoulder.
+
+- **At the lathe** each pass feeds to Z END and rapids 0.050 in straight out (manual 8.7). The
+  thread ends in a run-out no deeper than its root. Whether that run-out fades within part of
+  a turn or is a ring all the way round is the control's doing: round 3 D4.
+- **The check.** The insert may cut its own way out: past the end of the stroke by its flank's
+  reach at the surface, plus what the control may add to the stroke (§9). Along that stretch
+  nothing may stand above the thread's surface, and the whole insert must clear the shoulder
+  beyond it, also while it pulls out. The refusal says how much room is missing.
+- **Room needed** from the end of the stroke to a square shoulder: about the insert's half
+  width at the shoulder's height, plus 0.35 pitch at a 29.5° plunge angle. A plunge angle of
+  0 needs less.
+- The file's header says `RUNS OUT AT Z…, NO RELIEF`. The G137 block is the same either way.
 
 ### ID (internal) thread
 
@@ -249,6 +277,8 @@ the nose centre on the programmed path.
   they take any turning operation.
 - A test checks that every feed position of the path is one nose radius from the stored part
   geometry, so what is previewed is what is posted.
+- A posted roughing or grooving path is the displayed one, except that its approach rapids end
+  earlier (§3, fed approach).
 
 ## 9. Machine profile (current values)
 
@@ -270,6 +300,8 @@ the nose centre on the programmed path.
 - Speed and feed: G96 S (surface speed), G97 S (RPM), G99 F (per rev), G98 F (per min)
   (round 2). Feed limits 0.1–99.9 in/min, 0.001–0.099 in/rev (manual).
 - Threads: G137, SI1 outside (round 2); SI0 inside (manual). Right-hand only until tested.
+- Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
+  the tangent of the angle. Not known; round 3 D4.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
 ## 10. Feeds and speeds (later)
@@ -305,7 +337,12 @@ tests need no FreeCAD: `pytest` from the repository root.
   has not been opened and tried by hand yet.
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
-- CENTER under G40 is confirmed by round 3 (D1).
+- Roughing and grooving files rest on CENTER under G40 putting the nose centre on the path.
+  Round 3 (D1) settles it; if it is otherwise, those files cut one nose radius off.
+- LibLathe's passes run the full length of the stock unless the operation's limits stop them,
+  and nothing checks the chuck. Set the Rough operation's final depth.
+- No thread has been cut yet, only air-run. What G137 leaves where a thread stops in material
+  is round 3 D4; a ring all the way round would rule out threads without a relief.
 - Not yet tried on the lathe: an arc whose I and K do not land on the last decimal, so that the
   two ends are slightly different distances from the written centre; a G137 block with an N
   number; and a negative X, where a face's lead-in starts past centre.

@@ -184,6 +184,12 @@ def thread_od(doc):
     revolve(doc, new_body(doc), profile)
 
 
+def thread_shoulder(doc):
+    """A 1.000 diameter 0.75 long up to a square shoulder at 1.300, with no relief: machine test D3's part."""
+    profile = Profile(0, 0).line(0.5, 0).line(0.5, -0.75).line(0.65, -0.75).line(0.65, -1.2).line(0, -1.2)
+    revolve(doc, new_body(doc), profile)
+
+
 def thread_id(doc):
     """A collar with a 1-8 UNC 2B PartDesign Hole on the axis: threaded, thread not modelled."""
     body = new_body(doc)
@@ -253,6 +259,7 @@ PARTS = (
     ("cone_dressups", cone_dressups, {"line": 11, "arc": 1, "spline-arc": 2, "spline-line": 1}, 1),
     ("bushing_bore", bushing_bore, {"line": 9, "arc": 1}, 1),
     ("thread_od", thread_od, {"line": 9, "arc": 1}, 1),
+    ("thread_shoulder", thread_shoulder, {"line": 6}, 1),
     ("thread_id", thread_id, {"line": 6}, 1),
     ("ball_knob", ball_knob, {"line": 5, "arc": 2}, 1),
     ("tight_fillet", tight_fillet, {"line": 6, "arc": 1}, 1),
@@ -326,7 +333,10 @@ def save(doc, name):
 
 def main():
     failures = []
+    only = os.environ.get("PARTS", "").split()  # PARTS="name name" rebuilds just those
     for name, build, expected, expected_faces in PARTS:
+        if only and name not in only:
+            continue
         doc = FreeCAD.newDocument(name)
         build(doc)
         doc.recompute()

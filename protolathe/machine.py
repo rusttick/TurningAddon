@@ -40,6 +40,9 @@ class Machine:
     feed_per_rev_inch: tuple[float, float] = _setting((0.001, 0.099), "manual 12.12.1")
     feed_per_minute_mm: tuple[float, float] = _setting((2.5, 2500.0), "manual 12.12.1")
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
+    thread_infeed_overruns: bool = _setting(
+        True, "not known: whether G137 passes cut at a plunge angle end beyond Z END. Assumed so, by "
+              "the thread depth times the tangent of the angle, until round 3 D4 says")
     line_end: str = _setting(
         "\r\n", "manual 12.12.2 note 3 (12.12.1 also allows a line feed alone); every file the lathe "
                 "has accepted ended its lines this way")

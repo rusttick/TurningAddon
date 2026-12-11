@@ -2,11 +2,12 @@
 """Write .CAM files, the G-code the ProtoTRAK SLX converts into events when it opens them.
 
 A program is a list of operations, each with its own tool. The block layout is the one the
-lathe accepted in machine round 2 (programs C2 and C4).
+lathe accepted in machine round 2 (programs C1, C2 and C4).
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -50,7 +51,26 @@ class Finish:
     approach: tuple[Point, ...] = ()
 
 
-Operation = Finish | Thread
+@dataclass(frozen=True)
+class Passes:
+    """One tool following a path that is already its own: straight rapids and feeds, compensation off.
+
+    This is how roughing and grooving reach the control. Each move is (rapid, where to); lengths
+    are mm and x is the radius. The path must start with a rapid and bring its own retracts.
+
+    A rapid that leads into a cut stops `feed_in` short of its end and the rest is fed, so a
+    path whose rapids end on the stock arrives at feed. The path's first move is left alone:
+    where the tool comes from is not known.
+    """
+
+    tool: int
+    spindle: Spindle
+    feed: Feed
+    moves: tuple[tuple[bool, Point], ...]
+    feed_in: float = 0.0
+
+
+Operation = Finish | Thread | Passes
 
 
 def _comment(text: str) -> str:
@@ -68,17 +88,84 @@ def _check(operation: Operation, machine: Machine) -> None:
         raise ValueError(f"tool number must be 1 to 99, not {operation.tool}")
     if isinstance(operation, Thread):
         return
-    if operation.compensation not in ("G40", "G41", "G42"):
-        raise ValueError(f"compensation must be G40, G41 or G42, not {operation.compensation!r}")
     if operation.spindle.speed <= 0:
         raise ValueError("spindle speed must be positive")
-    if not operation.retract:
-        raise ValueError("a cut needs somewhere to retract to")
+    if isinstance(operation, Passes):
+        if not operation.moves or not operation.moves[0][0]:
+            raise ValueError("a path must start with a rapid")
+        if all(rapid for rapid, _ in operation.moves):
+            raise ValueError("a path needs at least one feed move")
+        if operation.feed_in < 0:
+            raise ValueError("the fed part of an approach cannot be negative")
+    else:
+        if operation.compensation not in ("G40", "G41", "G42"):
+            raise ValueError(f"compensation must be G40, G41 or G42, not {operation.compensation!r}")
+        if not operation.retract:
+            raise ValueError("a cut needs somewhere to retract to")
     low, high = machine.feed_limits(operation.feed.per_rev)
     if not low <= operation.feed.rate <= high:
         raise ValueError(
             f"feed {operation.feed.rate:g} is outside {low:g} to {high:g} {machine.units} per "
             f"{'rev' if operation.feed.per_rev else 'minute'}")
+
+
+def _fed_in(moves: Sequence[tuple[bool, Point]], distance: float) -> list[tuple[bool, Point]]:
+    """The moves with the last `distance` of each rapid that leads into a cut fed instead.
+
+    A rapid no longer than that is fed whole. When the cut carries straight on from the rapid,
+    the rapid just ends earlier and the cut starts there: no block is added.
+    """
+    if distance <= 0:
+        return list(moves)
+    # Without the feeds that go nowhere: once a rapid ends earlier, they would no longer be idle.
+    moves = [move for index, move in enumerate(moves) if move[0] or index == 0 or move[1] != moves[index - 1][1]]
+    out: list[tuple[bool, Point]] = []
+    for index, (rapid, end) in enumerate(moves):
+        if not (rapid and out and index + 1 < len(moves) and not moves[index + 1][0]):
+            out.append((rapid, end))
+            continue
+        cut = moves[index + 1][1]
+        start = out[-1][1]
+        dx, dz = end.x - start.x, end.z - start.z
+        length = math.hypot(dx, dz)
+        if length <= distance:
+            out.append((False, end))
+            continue
+        out.append((True, Point(end.x - dx / length * distance, end.z - dz / length * distance)))
+        ex, ez = cut.x - end.x, cut.z - end.z
+        straight_on = abs(dx * ez - dz * ex) <= 1e-9 * length * math.hypot(ex, ez) and dx * ex + dz * ez > 0
+        if not straight_on:
+            out.append((False, end))
+    return out
+
+
+def _thinned(start: tuple[float, float], run: list[tuple[float, float]],
+             minimum: float) -> tuple[list[tuple[float, float]], int]:
+    """A run of feed moves with no segment shorter than `minimum`, and how many vertices went.
+
+    Points are rounded (diameter, Z) in program units. A vertex too close to the one before it
+    is dropped, which moves the path by less than half the minimum; the end of the run is kept.
+    A run shorter than the minimum from end to end is dropped whole. A move that goes nowhere
+    is not counted.
+    """
+    def apart(a: tuple[float, float], b: tuple[float, float]) -> float:
+        return math.hypot((a[0] - b[0]) / 2, a[1] - b[1])
+
+    kept, dropped = [start], 0
+    for index, point in enumerate(run):
+        distance = apart(kept[-1], point)
+        if distance == 0:
+            continue
+        if distance < minimum and index < len(run) - 1:
+            dropped += 1
+            continue
+        kept.append(point)
+    while len(kept) > 2 and apart(kept[-2], kept[-1]) < minimum:
+        del kept[-2]
+        dropped += 1
+    if len(kept) == 2 and apart(kept[0], kept[1]) < minimum:
+        return [], dropped + 1
+    return kept[1:], dropped
 
 
 def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
@@ -120,6 +207,33 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
         if operation.feed.per_rev != per_rev:
             per_rev = operation.feed.per_rev
             blocks.append("G99" if per_rev else "G98")
+        feed_word = f"F{operation.feed.rate:.{machine.feed_per_rev_decimals if per_rev else 1}f}"
+        if isinstance(operation, Passes):
+            at, fed, index = None, False, 0
+            moves = [(rapid, (round(2 * point.x * machine.per_mm, decimals) + 0.0,
+                              round(point.z * machine.per_mm, decimals) + 0.0))
+                     for rapid, point in _fed_in(operation.moves, operation.feed_in)]
+            while index < len(moves):
+                rapid, point = moves[index]
+                if rapid:
+                    if point != at:
+                        blocks.append(f"G00 X{_number(point[0], decimals)} Z{_number(point[1], decimals)}")
+                        at = point
+                    index += 1
+                    continue
+                run = []
+                while index < len(moves) and not moves[index][0]:
+                    run.append(moves[index][1])
+                    index += 1
+                run, removed = _thinned(at, run, machine.minimum_segment * machine.per_mm)
+                merged += removed
+                for point in run:
+                    block = f"G01 X{_number(point[0], decimals)} Z{_number(point[1], decimals)}"
+                    if not fed:
+                        block, fed = f"G40 {block} {feed_word}", True
+                    blocks.append(block)
+                    at = point
+            continue
         path, removed = prepare(operation.path, machine.minimum_segment, machine.maximum_arc_degrees)
         merged += removed
         rounded = round_contour(path, machine)
@@ -130,8 +244,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             if move.kind != "line":
                 block += f" I{_number(move.i, decimals)} K{_number(move.k, decimals)}"
             if index == 0:
-                places = machine.feed_per_rev_decimals if operation.feed.per_rev else 1
-                block = f"{operation.compensation} {block} F{operation.feed.rate:.{places}f}"
+                block = f"{operation.compensation} {block} {feed_word}"
             blocks.append(block)
         blocks.append("G40 G00 " + place(operation.retract[0]))
         blocks.extend("G00 " + place(point) for point in operation.retract[1:])

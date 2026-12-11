@@ -5,7 +5,7 @@ import os
 import pytest
 from shapes import HERE, IN, P, c2_path, machine_program
 
-from protolathe.cam import Feed, Finish, Spindle, program
+from protolathe.cam import Feed, Finish, Passes, Spindle, program
 from protolathe.contour import Contour, Line
 from protolathe.machine import Machine
 from protolathe.threads import Thread
@@ -191,3 +191,114 @@ def test_fewer_decimals_than_the_control_reads():
     for impossible in ({"axis_decimals": 5}, {"feed_decimals": 5}, {"units": "mm", "axis_decimals": 4}):
         with pytest.raises(ValueError):
             Machine(**impossible)
+
+
+def passes(*moves, **changes) -> Passes:
+    path = Passes(tool=11, spindle=Spindle(False, 500), feed=Feed(False, 5.0),
+                  moves=tuple((kind == "rapid", P(x, z)) for kind, x, z in moves))
+    return dataclasses.replace(path, **changes)
+
+
+def blocks_of(text: str) -> list[str]:
+    return [line.split(" ", 1)[1] for line in text.split("\r\n") if line.startswith("N")]
+
+
+def test_a_tools_own_path_as_in_machine_test_c1():
+    # The first group of C1: rapid in, a cut along Z, a face out, rapids away. Compensation off.
+    text = program("C1", [passes(
+        ("rapid", 0.9, 0.1), ("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("feed", 0.8, -0.5),
+        ("rapid", 0.9, -0.5), ("rapid", 0.9, 0.1))])
+    accepted = machine_program("C1.CAM").split("\r\n")
+    assert blocks_of(text)[:8] == [*accepted[1:9]]  # G98 G40 ... through G01 X1.6000 Z-0.5000
+    assert blocks_of(text)[8:] == ["G00 X1.8000 Z-0.5000", "G00 X1.8000 Z0.1000", "M30"]
+
+
+def test_a_path_drops_moves_that_go_nowhere_without_comment():
+    # The addon's roughing repeats each pass's start as a feed of no length.
+    text = program("T", [passes(
+        ("rapid", 0.5, 0.1), ("feed", 0.5, 0.1), ("feed", 0.5, -0.5), ("rapid", 0.5, -0.5), ("rapid", 0.9, -0.5))])
+    assert blocks_of(text)[4:-1] == ["G00 X1.0000 Z0.1000", "G40 G01 X1.0000 Z-0.5000 F5.0", "G00 X1.8000 Z-0.5000"]
+    assert "MERGED" not in text
+
+
+def test_a_path_keeps_no_segment_under_the_minimum():
+    step = 0.0004  # each under the 0.001 in minimum
+    text = program("T", [passes(
+        ("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("feed", 0.5 + step, -0.5 - step),
+        ("feed", 0.5 + 2 * step, -0.5 - 2 * step), ("feed", 0.5 + 3 * step, -0.5 - 3 * step),
+        ("feed", 0.8, -0.5 - 3 * step), ("rapid", 0.9, 0.1))])
+    cuts = [block for block in blocks_of(text) if "G01" in block]
+    # Each step is 0.0006 long. The first and third vertices go; the second is 0.0011 from the
+    # last one kept. The run still ends where it did.
+    assert cuts == ["G40 G01 X1.0000 Z-0.5000 F5.0", "G01 X1.0016 Z-0.5008", "G01 X1.6000 Z-0.5012"]
+    assert "(2 SEGMENTS SHORTER THAN 0.0010 MERGED)\r\n" in text
+
+
+def test_a_short_last_segment_joins_the_one_before_it():
+    text = program("T", [passes(
+        ("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("feed", 0.6, -0.5), ("feed", 0.6003, -0.5), ("rapid", 0.9, 0.1))])
+    assert [b for b in blocks_of(text) if "G01" in b] == ["G40 G01 X1.0000 Z-0.5000 F5.0", "G01 X1.2006 Z-0.5000"]
+
+
+def test_a_cut_shorter_than_the_minimum_is_left_out():
+    text = program("T", [passes(
+        ("rapid", 0.5, 0.1), ("feed", 0.5, 0.0995), ("rapid", 0.9, 0.1), ("rapid", 0.6, 0.1), ("feed", 0.6, -0.5),
+        ("rapid", 0.9, -0.5))])
+    assert [b for b in blocks_of(text) if "G01" in b] == ["G40 G01 X1.2000 Z-0.5000 F5.0"]
+    assert "(1 SEGMENTS SHORTER THAN 0.0010 MERGED)\r\n" in text
+
+
+def test_rough_then_finish_with_one_tool():
+    rough = passes(("rapid", 0.9, 0.1), ("rapid", 0.75, 0.1), ("feed", 0.75, -1.2), ("rapid", 0.9, -1.2),
+                   ("rapid", 0.9, 0.1), tool=10, spindle=Spindle(True, 400), feed=Feed(True, 0.008))
+    text = program("T", [rough, c2_cut(compensation="G41")])
+    lines = blocks_of(text)
+    assert text.count("M06") == 1 and text.count("G96 S400 M03") == 1 and text.count("G99") == 1
+    assert "G40 G01 X1.5000 Z-1.2000 F0.0080" in lines and "G41 G01 X0.0000 Z0.0000 F0.0050" in lines
+
+
+def test_a_rapid_into_a_cut_is_fed_over_its_last_stretch():
+    # The addon's rapids end on the stock. Along Z the cut carries straight on, so no block is added.
+    text = program("T", [passes(
+        ("rapid", 0.9, 0.2), ("rapid", 0.5, 0.2), ("rapid", 0.5, 0.04), ("feed", 0.5, 0.04), ("feed", 0.5, -0.5),
+        ("feed", 0.8, -0.5), ("rapid", 0.9, -0.5), ("rapid", 0.9, 0.2), feed_in=0.05 * IN)])
+    assert blocks_of(text)[4:-1] == [
+        "G00 X1.8000 Z0.2000", "G00 X1.0000 Z0.2000", "G00 X1.0000 Z0.0900", "G40 G01 X1.0000 Z-0.5000 F5.0",
+        "G01 X1.6000 Z-0.5000", "G00 X1.8000 Z-0.5000", "G00 X1.8000 Z0.2000"]
+
+
+def test_a_fed_approach_that_turns_into_the_cut_keeps_its_corner():
+    # A rapid down to a face, then the cut along Z; and a plunge that comes back out the way it went in.
+    text = program("T", [passes(
+        ("rapid", 0.9, 0.2), ("rapid", 0.9, 0.0), ("rapid", 0.5, 0.0), ("feed", 0.5, -0.5), ("rapid", 0.9, -0.5),
+        ("rapid", 0.9, -0.7), ("rapid", 0.6, -0.7), ("feed", 0.4, -0.7), ("feed", 0.6, -0.7), ("rapid", 0.9, -0.7),
+        feed_in=0.05 * IN)])
+    assert blocks_of(text)[4:-1] == [
+        "G00 X1.8000 Z0.2000", "G00 X1.8000 Z0.0000", "G00 X1.1000 Z0.0000", "G40 G01 X1.0000 Z0.0000 F5.0",
+        "G01 X1.0000 Z-0.5000", "G00 X1.8000 Z-0.5000", "G00 X1.8000 Z-0.7000", "G00 X1.3000 Z-0.7000",
+        "G01 X0.8000 Z-0.7000", "G01 X1.2000 Z-0.7000", "G00 X1.8000 Z-0.7000"]
+
+
+def test_a_rapid_shorter_than_the_fed_approach_is_fed_whole():
+    text = program("T", [passes(
+        ("rapid", 0.9, 0.1), ("rapid", 0.5, 0.1), ("rapid", 0.5, 0.07), ("feed", 0.5, -0.5), ("rapid", 0.9, -0.5),
+        feed_in=0.05 * IN)])
+    assert blocks_of(text)[4:-1] == [
+        "G00 X1.8000 Z0.1000", "G00 X1.0000 Z0.1000", "G40 G01 X1.0000 Z0.0700 F5.0", "G01 X1.0000 Z-0.5000",
+        "G00 X1.8000 Z-0.5000"]
+
+
+def test_only_a_rapid_into_a_cut_is_shortened():
+    # Not the path's first move, whose start is unknown, nor a rapid before a feed that goes nowhere.
+    moves = (("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("rapid", 0.9, -0.5), ("feed", 0.9, -0.5), ("rapid", 0.9, 0.1))
+    assert program("T", [passes(*moves, feed_in=0.05 * IN)]) == program("T", [passes(*moves)])
+    with pytest.raises(ValueError):
+        program("T", [passes(*moves, feed_in=-1.0)])
+
+
+@pytest.mark.parametrize("moves", [
+    (), (("feed", 0.5, -0.5),), (("rapid", 0.5, 0.1), ("rapid", 0.9, 0.1)),
+])
+def test_paths_the_writer_cannot_take_are_refused(moves):
+    with pytest.raises(ValueError):
+        program("T", [passes(*moves)])

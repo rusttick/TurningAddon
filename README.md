@@ -1,28 +1,27 @@
-# FreeCAD Turning Addon
+# SLX Turning Addon
 
-A FreeCAD CAM workbench addon for creating CNC lathe toolpaths.
+A FreeCAD CAM workbench addon for creating CNC lathe toolpaths for ProtoTrak SLX controllers.
 
 > **Experimental:** This addon is under development. Review and verify every toolpath before machining.
 
 ## Features
 
-- Roughing: clears material with axial or radial cuts, including facing and grooving
-- Profiling: follows the part shape with offset passes
-- Drilling: drills holes on the spindle centreline
-- Threading: cuts external threads (does not currently produce valid G-code; see [#65](https://github.com/dubstar-04/TurningAddon/issues/65))
-- Parting: cuts through the workpiece to separate a finished part
-- Constant surface speed: uses CSS on supported turning operations with a new-style postprocessor
-- Tool Library: Create and edit turning tools.
-- Simulation: Preview and navigate toolpaths.
-- Containment: Set machining limits for each operation.
-- Remaining Stock: View stock before or after an operation.
+- [ ] Roughing: clears material with axial or radial cuts, including facing and grooving
+- [ ] Profiling: follows the part shape with offset passes
+- [ ] Drilling: drills holes on the spindle centreline
+- [ ] Threading: cuts external threads (does not currently produce valid G-code; see [#65](https://github.com/dubstar-04/TurningAddon/issues/65))
+- [ ] Parting: cuts through the workpiece to separate a finished part
+- [ ] Constant surface speed: uses CSS on supported turning operations with a new-style postprocessor
+- [ ] Tool Library: Create and edit turning tools.
+- [ ] Simulation: Preview and navigate toolpaths.
+- [ ] Containment: Set machining limits for each operation.
+- [ ] Remaining Stock: View stock before or after an operation.
 
 ## Requirements
 
-- FreeCAD 26.3 or later
-- [LibLathe](https://pypi.org/project/liblathe/)
-
-The addon is available from **CAM > CAM Addons > Turning Addon**.
+- [x] FreeCAD 26.3 or later
+- [x] [LibLathe](https://pypi.org/project/liblathe/)
+- [ ] The addon is available from **CAM > CAM Addons > Turning Addon**.
 
 ## Turning operations
 

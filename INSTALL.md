@@ -79,7 +79,8 @@ The shapes on offer:
   the chuck and positioned by their tip tangent; set them up as below.
 - **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
 
-Turn Finish refuses a tool that is not set up for it. In the ToolBit:
+Turn Finish refuses a tool that is not set up for it, and the post refuses a roughing path
+from one. In the ToolBit:
 
 - **ToolPost:** Front.
 - **Compensation:** Tip centre.
@@ -88,6 +89,9 @@ Turn Finish refuses a tool that is not set up for it. In the ToolBit:
   insert's corner angle: 45° for an 80° insert in a 95° holder, 69.5° for a 35° insert in a 93°
   holder. The ISO shapes' default, 135°, points at the chuck.
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
+
+A grooving tool has none of these settings. Its path is the corner it is positioned by; give
+it R 0 in the lathe's tool table.
 
 ## 8. Set speed and feed
 
@@ -104,7 +108,13 @@ the Tool Controller's own editor shows the same spindle speed and feed per minut
 
 ## 9. Post a program
 
-**Post Process** writes `.CAM` files from the job's Turn Finish and Turn Thread operations.
+**Post Process** writes `.CAM` files from the job's active operations: Turn Finish, Turn
+Thread, and the paths of Rough and Profile operations (roughing, facing, grooving).
+
+- One program holds them all, in the job's order. For roughing and finishing in separate
+  files, turn on **Split Output** on the job's Output tab and order by operation.
+- A Rough operation leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of
+  the stock unless its final depth says otherwise. Keep it clear of the chuck.
 
 The control's files end each line with carriage return and line feed. FreeCAD writes the
 computer's own line ends, which are those only on Windows. On macOS or Linux convert each file
@@ -121,8 +131,8 @@ From the clone, run the tests that drive FreeCAD:
     <FreeCAD's freecadcmd> tests/freecad/run.py
 
 On macOS that is `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd`. It should end
-with `OK`. The tests open the example parts in `tests/fixtures/`, section them, run Turn Finish
-and Turn Thread, load the machine and post programs.
+with `OK`. The tests open the example parts in `tests/fixtures/`, section them, run Rough,
+Turn Finish and Turn Thread, load the machine and post programs.
 
 ## For development
 

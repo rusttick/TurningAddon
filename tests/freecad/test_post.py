@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """The ProtoTRAK post processor, driven the way FreeCAD's Post Process command drives it."""
 
-import os
 import unittest
 
 import FreeCAD
 import Path
-from jobs import MACHINE, add_tool, make_job, open_fixture, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
-from PathTurnScripts import PathTurnFinish, PathTurnProfile, PathTurnThread
+from PathTurnScripts import PathTurnFinish, PathTurnThread
 from protolathe.converter import events
-
-GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
-
-
-def golden(name, text):
-    path = os.path.join(GOLDEN, name)
-    if os.environ.get("UPDATE_GOLDEN"):
-        with open(path, "w", encoding="ascii", newline="") as stream:
-            stream.write(text)
-    with open(path, encoding="ascii", newline="") as stream:
-        return stream.read()
 
 
 class PostTest(unittest.TestCase):
@@ -264,7 +252,8 @@ class PostTest(unittest.TestCase):
         processor._dialog_handled = True  # what the dialog sets before it asks for the text
         ((_, text),) = processor.export2()
         self.assertNotIn("\r", text)
-        self.assertEqual(text.replace("\n", "\r\n"), golden("c2_profile.CAM", text))
+        finished = text.replace("\n", "\r\n")
+        self.assertEqual(finished, golden("c2_profile.CAM", finished))
 
     def test_exactly_one_work_coordinate_system(self):
         # FreeCAD lists the operations once per system; the file itself carries none.
@@ -316,12 +305,3 @@ class PostTest(unittest.TestCase):
         with self.assertRaises(ValueError) as refused:
             self.post(job, [operation])
         self.assertIn("thread size", str(refused.exception))
-
-    def test_other_operations_are_refused(self):
-        job, controller = self.job("c2_profile")
-        profile = PathTurnProfile.Create("TurnProfile", parentJob=job)
-        profile.ToolController = controller
-        profile.Proxy.execute(profile)
-        with self.assertRaises(ValueError) as refused:
-            self.post(job)
-        self.assertIn("Turn Finish and Turn Thread", str(refused.exception))

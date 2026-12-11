@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """Post processor for the ProtoTRAK SLX lathe control: .CAM files.
 
-It does not translate operation paths. A Turn Finish operation is posted from the part geometry
-it stored, with G41 or G42, so the control applies the nose radius; a Turn Thread operation is
-posted as one G137 from its properties. The control converts the file into its own events.
+A Turn Finish operation is posted from the part geometry it stored, with G41 or G42, so the
+control applies the nose radius. A Turn Thread operation is posted as one G137 from its
+properties. Any other turning operation (roughing, profiling, grooving, parting, drilling) is
+posted as the path it computed, with G40: that path is already where the tool goes. The control
+converts the file into its own events.
 """
 
 import json
@@ -13,7 +15,7 @@ import Path
 from Path.Post import PostList
 from Path.Post.Processor import PostProcessor
 
-from protolathe.cam import Feed, Finish, Spindle, program
+from protolathe.cam import Feed, Finish, Passes, Spindle, program
 from protolathe.contour import Contour, Point
 from protolathe.machine import MM_PER_INCH, Machine
 from protolathe.threads import Thread
@@ -22,6 +24,7 @@ translate = FreeCAD.Qt.translate
 
 POST_TYPE = "machine"
 FEET_PER_METRE = 1000 / 304.8
+FEED_IN = 1.0  # mm: a rapid into a cut stops this far, and the nose radius, short; the rest is fed
 
 
 class Prototrak(PostProcessor):
@@ -39,8 +42,8 @@ class Prototrak(PostProcessor):
     def tooltip(self):
         return """
         ProtoTRAK SLX lathe control. Writes .CAM files, which the control converts into its
-        own events. Posts Turn Finish operations as part geometry with G41/G42 and Turn Thread
-        operations as G137.
+        own events. Posts Turn Finish operations as part geometry with G41/G42, Turn Thread
+        operations as G137, and any other turning operation as the path it computed, with G40.
         """
 
     @property
@@ -120,17 +123,15 @@ class Prototrak(PostProcessor):
             return self._finish(operation, controller, tool, machine)
         if all(hasattr(operation, name) for name in ("Pitch", "Passes", "PlungeAngle", "SpringPasses")):
             return self._thread(operation, controller, tool, machine)
+        if hasattr(operation, "MinDiameter") and hasattr(operation, "MaxDiameter"):
+            return self._passes(operation, controller, tool, machine)
         raise ValueError(translate(
-            "CAM", "{label}: the ProtoTRAK post takes Turn Finish and Turn Thread operations only.").format(
-                label=operation.Label))
+            "CAM", "{label}: the ProtoTRAK post takes turning operations only.").format(label=operation.Label))
 
-    def _finish(self, operation, controller, tool, machine):
-        if not operation.FinishProgram:
-            raise ValueError(translate(
-                "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
-                    label=operation.Label))
-        stored = json.loads(operation.FinishProgram)
-        if str(getattr(controller, "TurnSpindleMode", "RPM")) == "CSS":
+    def _speed_and_feed(self, operation, controller, machine):
+        """Spindle and feed from the Tool Controller's turning settings, and a note on the RPM limit."""
+        css_allowed = getattr(getattr(operation, "Proxy", None), "supports_css", True)
+        if css_allowed and str(getattr(controller, "TurnSpindleMode", "RPM")) == "CSS":
             # The Tool Controller keeps surface speed in m/min; an inch program wants ft/min.
             surface = float(controller.TurnSurfaceSpeed) * (FEET_PER_METRE if machine.inch else 1)
             spindle = Spindle(constant_surface_speed=True, speed=surface)
@@ -142,7 +143,7 @@ class Prototrak(PostProcessor):
                            "Turning Speed and Feed page.").format(label=controller.Label))
             spindle = Spindle(constant_surface_speed=False, speed=float(controller.SpindleSpeed))
             limit = ""
-        if str(getattr(controller, "TurnFeedMode", "Per minute")) == "Per revolution":
+        if css_allowed and str(getattr(controller, "TurnFeedMode", "Per minute")) == "Per revolution":
             per_rev = controller.TurnFeedPerRev.Value
             if per_rev <= 0:
                 raise ValueError(translate(
@@ -156,6 +157,60 @@ class Prototrak(PostProcessor):
                     "CAM", "{label}: set a feed per minute, or choose Per revolution, on the Turning "
                            "Speed and Feed page.").format(label=controller.Label))
             feed = Feed(per_rev=False, rate=per_minute * machine.per_mm)
+        return spindle, feed, limit
+
+    def _passes(self, operation, controller, tool, machine):
+        """An operation's own path: straight rapids and feeds for the tool's reference point."""
+        bit = controller.Tool
+        if getattr(bit, "ToolPost", "Front") != "Front":
+            raise ValueError(translate("CAM", "{label}: only a Front tool post can be posted.").format(
+                label=operation.Label))
+        if hasattr(bit, "Compensation") and str(bit.Compensation) != "Tip centre":
+            # Under G40 the control runs the centre of the nose along the programmed path.
+            raise ValueError(translate(
+                "CAM", "{label}: set the tool's Compensation to 'Tip centre' and recompute. The control "
+                       "follows the path with the centre of the nose.").format(label=operation.Label))
+        moves, x, z = [], None, None
+        for command in operation.Path.Commands:
+            name = command.Name
+            if name in ("G0", "G00", "G1", "G01"):
+                parameters = command.Parameters
+                if abs(parameters.get("Y", 0.0)) > 1e-7:
+                    raise ValueError(f"{operation.Label}: the path leaves the XZ plane.")
+                x, z = parameters.get("X", x), parameters.get("Z", z)
+                if x is None or z is None:
+                    continue  # nothing to go to yet
+                if x < -1e-7:
+                    raise ValueError(f"{operation.Label}: the path goes to the far side of the spindle axis.")
+                moves.append((name in ("G0", "G00"), Point(x, z)))
+            elif name.startswith("G") and name not in ("G18", "G21", "G40", "G90", "G94", "G95"):
+                raise ValueError(translate(
+                    "CAM", "{label}: its path has a {move} move, which the ProtoTRAK post cannot write.").format(
+                        label=operation.Label, move=name))
+        if not any(not rapid for rapid, _ in moves):
+            raise ValueError(translate(
+                "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
+                    label=operation.Label))
+        spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
+        nose = 0.0  # mm; a tool with no nose to position by is programmed by its reference corner
+        if hasattr(bit, "Compensation"):
+            from PathTurnScripts import PathTurnAddonHelpers
+            from PathTurnScripts.PathTurnFinish import nose_radius
+
+            nose = nose_radius(PathTurnAddonHelpers.getToolSegments(bit.Shape))
+            note = f"T{tool} NOSE R{nose * machine.per_mm:.{machine.decimals}f} G40, PATH IS THE NOSE CENTRE{limit}"
+        else:
+            note = f"T{tool} G40, PATH IS THE TOOL'S REFERENCE POINT, TABLE R 0{limit}"
+        # The addon's rapids end with the reference point on the stock, the nose already in it.
+        return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=nose + FEED_IN), note
+
+    def _finish(self, operation, controller, tool, machine):
+        if not operation.FinishProgram:
+            raise ValueError(translate(
+                "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
+                    label=operation.Label))
+        stored = json.loads(operation.FinishProgram)
+        spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
         nose = stored["nose_radius"] * machine.per_mm
         cut = Finish(
             tool=tool, compensation=stored["compensation"], spindle=spindle, feed=feed,
@@ -187,7 +242,10 @@ class Prototrak(PostProcessor):
             starts=int(operation.Starts), outside=True, approach=clear, retract=clear)
         pitch = thread.pitch * machine.per_mm
         size = f"{round(MM_PER_INCH / thread.pitch, 2):g} TPI" if machine.inch else f"PITCH {pitch:.{machine.decimals}f}"
-        return thread, f"T{tool} THREAD X{major * machine.per_mm:.{machine.decimals}f} {size}"
+        note = f"T{tool} THREAD X{major * machine.per_mm:.{machine.decimals}f} {size}"
+        if getattr(operation, "EndsInMaterial", False):
+            note += f", RUNS OUT AT Z{thread.z_end * machine.per_mm:.{machine.decimals}f}, NO RELIEF"
+        return thread, note
 
 
 Path.Log.setLevel(Path.Log.Level.INFO, Path.Log.thisModule())

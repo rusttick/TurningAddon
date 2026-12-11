@@ -7,6 +7,8 @@ passes. The word layout is the one the lathe accepted in machine round 2 (progra
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .contour import Point
@@ -58,3 +60,27 @@ def g137(thread: Thread, machine: Machine) -> str:
         f"PI{thread.pitch * scale:.{decimals}f} NP{thread.passes:02d} SP{thread.spring_passes:02d} "
         f"A{thread.plunge_angle:.3f} SI{1 if thread.outside else 0} ST{thread.starts:02d} "
         f"S{round(thread.rpm):04d} T{thread.tool:02d}")
+
+
+def flank_reach(outline: Iterable[tuple[float, float, float, float]], depth: float) -> float:
+    """How far a threading insert at full depth cuts toward the chuck, measured from its reference point.
+
+    `outline` is the insert's edges as (x0, z0, x1, z1) with the reference point at the origin, x
+    up the insert and z along the spindle axis. Only what lies within `depth` of the tip is in
+    the material.
+    """
+    reach = 0.0
+    for x0, z0, x1, z1 in outline:
+        if x0 > x1:
+            x0, z0, x1, z1 = x1, z1, x0, z0
+        if x0 > depth:
+            continue
+        if x1 > depth:  # the edge leaves the material: take it up to the surface
+            z1 = z0 + (z1 - z0) * (depth - x0) / (x1 - x0)
+        reach = max(reach, -z0, -z1)
+    return reach
+
+
+def end_overrun(depth: float, plunge_angle: float, machine: Machine) -> float:
+    """How far past Z END the control may carry the deepest passes of a thread cut at a plunge angle."""
+    return depth * math.tan(math.radians(plunge_angle)) if machine.thread_infeed_overruns else 0.0

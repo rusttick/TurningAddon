@@ -5,6 +5,8 @@ part's XZ section; edit the script and re-run, don't edit the files:
 
     freecadcmd tests/fixtures/make_parts.py
 
+`PARTS="thread_od ball_knob"` in the environment rebuilds only those.
+
 Dimensions are inches. X is the diameter, Z the spindle axis; the front face is at Z 0 and the
 part extends toward -Z. Each body is a sketch on the XZ plane revolved about Z. Sketches carry
 coincidence constraints only.
@@ -23,6 +25,8 @@ coincidence constraints only.
   relief to X0.82 from Z-1.0 to Z-1.375 (three pitches) with a 45° entry and an R0.03 corner,
   shoulder to X1.25. One G137, its stroke ending in the relief; the finishing insert must stop
   at the relief, which a grooving tool cuts.
+- **thread_shoulder**: X1.0 by 0.75 long up to a square shoulder at X1.3, no relief: the part
+  machine test D3 leaves. A thread on it must stop in solid material, short of the shoulder.
 - **thread_id**: a collar X2.0 by 1.0 long with a PartDesign Hole on the axis: UNC 1, class 2B,
   threaded, thread not modelled, through. The bore is the tap-drill diameter (22.25 mm). One
   G137 with SI0.

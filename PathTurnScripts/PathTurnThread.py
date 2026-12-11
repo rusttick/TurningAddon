@@ -1,6 +1,7 @@
 """Straight single-start external threading with spindle-synchronized G33."""
 
 import json
+import math
 from pathlib import Path as FilePath
 
 import FreeCAD
@@ -9,6 +10,10 @@ import PathScripts.PathUtils as PathUtils
 
 from . import PathTurnBase
 from . import PathTurnAddonHelpers as helpers
+from protolathe.machine import SLX
+from protolathe.threads import end_overrun, flank_reach
+
+RUNOUT_MARGIN = 0.02  # mm: LibLathe keeps single precision and reads contact as a collision
 
 
 _THREAD_DATA_PATH = FilePath(__file__).parent.parent / "Data" / "thread_dimensions.json"
@@ -123,6 +128,13 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                 "App::PropertyAngle", "PlungeAngle", "Thread",
                 FreeCAD.Qt.translate("PathTurn", "Infeed angle of the control's passes (G137)"))
             obj.PlungeAngle = PathTurnBase.degrees(29.5)
+        if not hasattr(obj, "EndsInMaterial"):
+            obj.addProperty(
+                "App::PropertyBool", "EndsInMaterial", "Thread",
+                FreeCAD.Qt.translate(
+                    "PathTurn", "The thread stops in solid material, with no relief at its end: the "
+                                "insert pulls straight out and the thread runs out (G137)"))
+            obj.EndsInMaterial = False
         if not hasattr(obj, "ThreadStandard"):
             obj.addProperty(
                 "App::PropertyEnumeration", "ThreadStandard", "Thread",
@@ -207,13 +219,17 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                 "PathTurn", "Turn Thread requires a LibLathe build containing ThreadOP. "
                 "Install it into FreeCAD's Python environment, then restart FreeCAD.")) from error
 
-        operation = ThreadOP()
+        ends_in_material = bool(getattr(obj, "EndsInMaterial", False))
+        operation = _run_out_thread(ThreadOP)() if ends_in_material else ThreadOP()
         operation.setParams(self.getProps(obj))
         operation.add_containment(helpers.getContainment(obj))
         operation.add_stock(helpers.getStock(obj))
         operation.addPartSegments(self.part_outline)
         operation.add_tool(turnTool)
-        commands = operation.getGCode()
+        if ends_in_material:
+            commands = self._run_out(obj, operation, turnTool)
+        else:
+            commands = operation.getGCode()
         if not operation.tool_paths:
             raise RuntimeError(FreeCAD.Qt.translate(
                 "PathTurn", "No threading passes were generated. Check pitch, radial infeed and containment."))
@@ -227,8 +243,86 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             for command in commands)
 
 
+    def _run_out(self, obj, operation, turnTool):
+        """The passes of a thread that stops in solid material, checked for what the insert meets there.
+
+        The insert cuts its own way out, so the material it may cut reaches past the end of the
+        stroke: by what the control may add to the stroke, and by the flank's reach at the surface.
+        Nothing may stand above the thread's surface along that stretch, and the insert must
+        clear whatever lies beyond it.
+        """
+        from liblathe.base.point import Point
+
+        def length(value):
+            return FreeCAD.Units.Quantity(value, FreeCAD.Units.Length).UserString
+
+        limits, part, tool = operation.containment, operation.partSegmentGroup, turnTool.get_segmentgroup()
+        root, z_end = limits.XMin, limits.ZMin
+        if not part.isInside(Point(root, z_end)):
+            raise RuntimeError(FreeCAD.Qt.translate(
+                "PathTurn", "The thread's final depth is not on the part. Without a relief the thread "
+                            "must end in material."))
+        inside, outside = root, part.boundbox().XMax + 1.0
+        for _ in range(40):  # the part's surface where the thread ends
+            middle = (inside + outside) / 2
+            inside, outside = (middle, outside) if part.isInside(Point(middle, z_end)) else (inside, middle)
+        surface = outside
+        depth = surface - root
+        edges = []
+        for segment in tool.getSegments():
+            if segment.bulge:  # an arc counts as its lowest and farthest point at once
+                box = segment.Boundbox()
+                edges.append((box.XMin, box.ZMin, box.XMin, box.ZMin))
+            else:
+                edges.append((segment.start.X, segment.start.Z, segment.end.X, segment.end.Z))
+        overrun = end_overrun(depth, obj.PlungeAngle.Value, SLX)
+        operation.run_out = overrun + flank_reach(edges, depth) + RUNOUT_MARGIN
+        steps = math.ceil(operation.run_out / RUNOUT_MARGIN)
+        for step in range(steps + 1):
+            gap = operation.run_out * step / steps
+            if part.isInside(Point(surface + RUNOUT_MARGIN, z_end - gap)):
+                raise RuntimeError(FreeCAD.Qt.translate(
+                    "PathTurn", "The thread ends {gap} from a shoulder. The insert needs {needed} of plain "
+                                "diameter to run out in. End the thread farther from the shoulder.").format(
+                        gap=length(gap), needed=length(operation.run_out)))
+        try:
+            commands = operation.getGCode()
+            if overrun > 0:
+                end = Point(root, z_end - overrun)
+                lane = operation._local_clearance(tool.boundbox())
+                operation._threaded_part().validateToolSweeps(
+                    tool, [(Point(root, z_end), end), (end, Point(lane, end.Z))])
+        except RuntimeError as error:
+            if "collides" not in str(error) and "Tool sweep" not in str(error):
+                raise
+            reason = str(error).split(": ")[-1]
+            raise RuntimeError(FreeCAD.Qt.translate(
+                "PathTurn", "The insert would hit the part at the end of the thread or on its way in or "
+                            "out ({reason}). Check the run-in, and end the thread farther from the "
+                            "shoulder.").format(reason=reason)) from error
+        return commands
+
+
+def _run_out_thread(base):
+    """LibLathe's thread operation for a thread with no relief: `run_out` mm past its end may be cut."""
+
+    class RunOutThread(base):
+        run_out = 0.0
+
+        def _threaded_part(self):
+            limits = self.containment
+            z_end = limits.ZMin
+            limits.ZMin = z_end - self.run_out
+            try:
+                return super()._threaded_part()
+            finally:
+                limits.ZMin = z_end
+
+    return RunOutThread
+
+
 def SetupProperties():
-    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle"]
+    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle", "EndsInMaterial"]
 
 
 def Create(name, obj=None, parentJob=None):
