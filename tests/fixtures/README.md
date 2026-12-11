@@ -33,8 +33,6 @@ coincidence constraints only.
 - **tight_fillet**: a shoulder with a concave R0.010 fillet, smaller than any insert's nose
   radius.
 - **spline_profile**: a profile with a real B-spline between X0.6 and X1.2.
-
-## Behaviour not decided
-
 - **cross_hole**: a stepped shaft with an X0.2 hole drilled across it at Z-0.85. The hole lies
-  in the section plane and splits the section into two faces.
+  in the section plane and splits the section into two faces. Refused, naming the Pocket. A
+  SubShapeBinder on its Revolution feature is the turned stage and must produce a program.

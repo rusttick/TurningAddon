@@ -62,6 +62,10 @@ tests/                     unit, property, golden, converter, FreeCAD integratio
   outer wire of the result holds the OD and ID contours in one loop, bores included. It then
   recognises and merges edges (§4). The addon's `getSectionProfile()` (drops bores) and
   `getRotationalProfile()` (falls back to approximations) are not used for finishing.
+- **Turned stage.** The job's model is the part as turned. When the body also has milled
+  features (cross holes, flats, keyways), the model is an earlier stage: a SubShapeBinder on the
+  last turned feature, or a separate body that the milled body starts from. A section that a
+  milled feature cuts into is refused, naming the feature.
 - **Finishing.** The Finish operation clips the contour to its limits, offsets it by the
   ToolBit's nose radius, runs the reach check (§5) and stores two things: the contour (for the
   post) and the nose-centre path (`obj.Path`, with G18, for display and simulation). The post
@@ -240,10 +244,12 @@ Every fact from the machine becomes a desk test. Tests live in the fork's `tests
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
 - CENTER under G40 is confirmed by round 3 (D1).
-- Features that are not turned (cross holes, flats, keyways) cut into the section. What the
-  Finish operation does with them is not decided (fixture `cross_hole`).
 
 ## 13. Later
 
-Drill and bore cycles, G138, metric output, pre-filling a Thread operation from a PartDesign
-Hole, feeds and speeds (§10), accuracy calibration with measured parts.
+- **Sketch input**, once the solid route works: a closed profile on the XZ plane as the job's
+  model. The finishing contour comes straight from the sketch elements; the profile is revolved
+  internally for roughing, the reach check, simulation and stock.
+- Drill and bore cycles, G138, metric output, ignoring milled features automatically,
+  pre-filling a Thread operation from a PartDesign Hole, feeds and speeds (§10), accuracy
+  calibration with measured parts.
