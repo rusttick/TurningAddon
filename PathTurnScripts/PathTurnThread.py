@@ -87,7 +87,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         had_pass_offset = hasattr(obj, "PassOffset")
         super().initOperation(obj)
         if not had_pass_offset:
-            obj.PassOffset = 0.1
+            obj.PassOffset = PathTurnBase.millimetres(0.1)
         self._addThreadProperties(obj)
         self.setEditorModes(obj, self.opFeatures(obj))
 
@@ -102,12 +102,27 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             obj.addProperty(
                 "App::PropertyLength", "Pitch", "Thread",
                 FreeCAD.Qt.translate("PathTurn", "Thread pitch / lead"))
-            obj.Pitch = 0
+            obj.Pitch = PathTurnBase.millimetres(0)
         if not hasattr(obj, "SpringPasses"):
             obj.addProperty(
                 "App::PropertyInteger", "SpringPasses", "Thread",
                 FreeCAD.Qt.translate("PathTurn", "Full-depth spring passes"))
             obj.SpringPasses = 0
+        if not hasattr(obj, "Passes"):
+            obj.addProperty(
+                "App::PropertyInteger", "Passes", "Thread",
+                FreeCAD.Qt.translate("PathTurn", "Passes the control takes to full depth (G137)"))
+            obj.Passes = 8
+        if not hasattr(obj, "Starts"):
+            obj.addProperty(
+                "App::PropertyInteger", "Starts", "Thread",
+                FreeCAD.Qt.translate("PathTurn", "Number of thread starts (G137)"))
+            obj.Starts = 1
+        if not hasattr(obj, "PlungeAngle"):
+            obj.addProperty(
+                "App::PropertyAngle", "PlungeAngle", "Thread",
+                FreeCAD.Qt.translate("PathTurn", "Infeed angle of the control's passes (G137)"))
+            obj.PlungeAngle = PathTurnBase.degrees(29.5)
         if not hasattr(obj, "ThreadStandard"):
             obj.addProperty(
                 "App::PropertyEnumeration", "ThreadStandard", "Thread",
@@ -213,7 +228,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
 
 
 def SetupProperties():
-    return ["Pitch", "PassOffset", "SpringPasses"]
+    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle"]
 
 
 def Create(name, obj=None, parentJob=None):

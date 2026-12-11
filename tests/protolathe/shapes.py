@@ -50,13 +50,13 @@ def lines(*points: Point) -> list[Line]:
 
 
 def thread_od_part() -> Contour:
-    """Fixture thread_od: 1-8 thread blank, 45 degree relief entry, R0.03 corner, shoulder, X1.5."""
+    """Fixture thread_od: 1-8 thread blank, 45 degree relief entry, R0.03 corner, shoulder, X1.25."""
     major = 0.9905 / 2
     return Contour([
         *lines(P(0, 0), P(major - 0.07, 0), P(major, -0.07), P(major, -1.0), P(0.41, -1.0 - (major - 0.41)),
-               P(0.41, -1.17)),
-        quarter(P(0.41, -1.17), P(0.44, -1.2), P(0.44, -1.17)),
-        *lines(P(0.44, -1.2), P(0.75, -1.2), P(0.75, -1.8))])
+               P(0.41, -1.345)),
+        quarter(P(0.41, -1.345), P(0.44, -1.375), P(0.44, -1.345)),
+        *lines(P(0.44, -1.375), P(0.625, -1.375), P(0.625, -1.9))])
 
 
 def bushing_inside() -> Contour:

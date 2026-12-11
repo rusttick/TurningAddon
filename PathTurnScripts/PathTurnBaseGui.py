@@ -146,6 +146,13 @@ def checkStockAxis(job):
         if message:
             QtGui.QMessageBox.warning(window, title, message + "\n\n" + position)
             return
+    if PathTurnHelpers.stockOffsetIsBoundingBoxNoise(job, offset):
+        # Nothing to ask: the model is on the axis and the stock is off by its bounding box's error.
+        PathTurnHelpers.centreStockOnAxis(stock)
+        FreeCAD.Console.PrintMessage(
+            "Turning Addon: stock centred on the spindle axis; it was {:.4f} mm off, from the "
+            "model's approximate bounding box.\n".format(offset.Length))
+        return
     dialog = QtGui.QMessageBox(
         QtGui.QMessageBox.Question, title,
         FreeCAD.Qt.translate("PathTurn", "Center stock on the spindle axis?") + "\n\n" + position,

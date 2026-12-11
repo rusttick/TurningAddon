@@ -83,7 +83,7 @@ class ObjectTurnPart(PathTurnBase.ObjectOp):
         if not hasattr(obj, "PeckDepth"):
             obj.addProperty("App::PropertyLength", "PeckDepth", "Turn Path", translate(
                 "PathTurn", "Maximum radial depth per peck."))
-            obj.PeckDepth = 1.0
+            obj.PeckDepth = PathTurnBase.millimetres(1.0)
 
     def opOnChanged(self, obj, prop):
         super().opOnChanged(obj, prop)

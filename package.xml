@@ -20,6 +20,10 @@
       <name>TRAK lathes</name>
       <subdirectory>./machines</subdirectory>
     </machine>
+    <Postprocessor>
+      <name>ProtoTRAK</name>
+      <subdirectory>./posts</subdirectory>
+    </Postprocessor>
   </content>
 
 </package>

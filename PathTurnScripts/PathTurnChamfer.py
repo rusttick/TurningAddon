@@ -97,10 +97,10 @@ class ObjectTurnChamfer(PathTurnBase.ObjectOp):
 
     def initOperation(self, obj):
         super().initOperation(obj)
-        obj.PassOffset = 0.25
+        obj.PassOffset = PathTurnBase.millimetres(0.25)
         obj.addProperty("App::PropertyLength", "ChamferSize", "Turn Path", FreeCAD.Qt.translate(
             "PathTurn", "Equal distance removed along each adjacent face (45-degree edge break)."))
-        obj.ChamferSize = 1.0
+        obj.ChamferSize = PathTurnBase.millimetres(1.0)
         self._addChamferPosition(obj)
         self.setEditorModes(obj, self.opFeatures(obj))
 

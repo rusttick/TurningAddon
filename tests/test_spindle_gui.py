@@ -62,6 +62,11 @@ def load_spindle_gui():
     spindle_base.SPINDLE_MODE_CSS = "CSS"
     spindle_base.SPINDLE_MODE_PROPERTY = "TurnSpindleMode"
     spindle_base.SURFACE_SPEED_PROPERTY = "TurnSurfaceSpeed"
+    spindle_base.SURFACE_SPEED_UNIT_PROPERTY = "TurnSurfaceSpeedUnit"
+    spindle_base.FEED_MODE_PROPERTY = "TurnFeedMode"
+    spindle_base.FEED_PER_MINUTE = "Per minute"
+    spindle_base.FEED_PER_REV = "Per revolution"
+    spindle_base.FEED_PER_REV_PROPERTY = "TurnFeedPerRev"
     spindle_base.MAX_SPINDLE_SPEED_PROPERTY = "TurnMaxSpindleSpeed"
     spindle_base.ensure_turning_spindle_properties = Mock()
 
@@ -82,10 +87,12 @@ def load_spindle_gui():
     return module, freecad, Page
 
 
-def controller(label, mode="RPM", speed=1200, surface=150, maximum=2500):
+def controller(label, mode="RPM", speed=1200, surface=150, maximum=2500, unit="m/min",
+               feed_mode="Per minute", feed=0.0, feed_per_minute=100.0):
     return SimpleNamespace(
         Label=label, SpindleSpeed=speed, TurnSpindleMode=mode,
-        TurnSurfaceSpeed=surface, TurnMaxSpindleSpeed=maximum)
+        TurnSurfaceSpeed=surface, TurnSurfaceSpeedUnit=unit, TurnMaxSpindleSpeed=maximum,
+        TurnFeedMode=feed_mode, TurnFeedPerRev=feed, HorizFeed=feed_per_minute, VertFeed=feed_per_minute)
 
 
 class SpindlePageTests(unittest.TestCase):
@@ -97,10 +104,24 @@ class SpindlePageTests(unittest.TestCase):
         )
 
     def make_page(self):
+        """A page whose widgets read back what the Tool Controller holds, as untouched widgets do."""
         page = self.module.TaskPanelTurningSpindlePage(self.obj, 1)
         page.initPage(self.obj)
+        self.show(page, self.obj.ToolController)
         self.addCleanup(page.cleanupPage, self.obj)
         return page
+
+    @staticmethod
+    def show(page, tool_controller, unit=None):
+        inch = (unit or tool_controller.TurnSurfaceSpeedUnit) == "ft/min"
+        page.units.currentData.return_value = unit or tool_controller.TurnSurfaceSpeedUnit
+        page.spindleMode.currentData.return_value = tool_controller.TurnSpindleMode
+        page.feedMode.currentData.return_value = tool_controller.TurnFeedMode
+        page.spindleSpeed.value.return_value = tool_controller.SpindleSpeed
+        page.surfaceSpeed.value.return_value = tool_controller.TurnSurfaceSpeed / (0.3048 if inch else 1)
+        page.maxSpindleSpeed.value.return_value = tool_controller.TurnMaxSpindleSpeed
+        page.feedPerMinute.value.return_value = tool_controller.HorizFeed / (25.4 if inch else 1)
+        page.feedPerRev.value.return_value = tool_controller.TurnFeedPerRev / (25.4 if inch else 1)
 
     def test_spindle_page_is_registered_separately_before_operation(self):
         class OtherPage(self.page_base):
@@ -126,7 +147,7 @@ class SpindlePageTests(unittest.TestCase):
         self.assertIsInstance(spindle, self.module.TaskPanelTurningSpindlePage)
         self.assertIsNot(spindle.form, tool_page.form)
         self.assertEqual(tool_page.form.name, "native tool controller")
-        self.assertEqual(spindle.getTitle(self.obj), "Turning Spindle")
+        self.assertEqual(spindle.getTitle(self.obj), "Turning Speed and Feed")
         self.assertIs(spindle.parent, panel)
         self.assertIs(spindle.dirty_callback, callback)
         self.assertTrue(operation.initialized)
@@ -142,8 +163,9 @@ class SpindlePageTests(unittest.TestCase):
         page.controllerName.setText.assert_called_with("Tool Controller: Second")
         page.surfaceSpeed.setValue.assert_called_with(200)
         page.maxSpindleSpeed.setValue.assert_called_with(1800)
+        page.spindleSpeed.setValue.assert_called_with(900)
 
-        page.spindleMode.currentData.return_value = "CSS"
+        self.show(page, second)
         page.surfaceSpeed.value.return_value = 175
         page.maxSpindleSpeed.value.return_value = 1600
         page.getFields(self.obj)
@@ -160,6 +182,9 @@ class SpindlePageTests(unittest.TestCase):
         current.TurnSurfaceSpeed = 180
         page.slotChangedObject(current, "TurnSurfaceSpeed")
         page.surfaceSpeed.setValue.assert_called_with(180)
+        current.SpindleSpeed = 750  # as the Tool Controller's own editor would change it
+        page.slotChangedObject(current, "SpindleSpeed")
+        page.spindleSpeed.setValue.assert_called_with(750)
 
         page.cleanupPage(self.obj)
         page.stopObserving()
@@ -174,17 +199,91 @@ class SpindlePageTests(unittest.TestCase):
         ensure.assert_called_once_with(self.obj.ToolController, self.obj)
         self.assertFalse(page.updating)
 
-    def test_fixed_rpm_only_operations_do_not_edit_css_settings(self):
+    def test_fixed_rpm_only_operations_edit_rpm_and_feed_but_not_css_settings(self):
+        # A thread or a drill: fixed RPM, feed per minute, and nothing about surface speed.
         self.obj.Proxy.supports_css = False
         self.obj.ToolController.TurnSpindleMode = "CSS"
         page = self.make_page()
         page.setFields(self.obj)
         page.surfaceSpeedLabel.setVisible.assert_called_with(False)
         page.maxSpindleSpeedLabel.setVisible.assert_called_with(False)
+        page.feedPerRev.setVisible.assert_called_with(False)
         page.spindleMode.addItem.assert_called_with("Fixed RPM (required)", "RPM")
-        self.assertEqual(page.getSignalsForUpdate(self.obj), [])
+        page.spindleSpeed.setEnabled.assert_called_with(True)
+        self.assertEqual(page.getSignalsForUpdate(self.obj), [
+            page.units.currentIndexChanged, page.spindleSpeed.editingFinished,
+            page.feedPerMinute.editingFinished])
+        page.spindleSpeed.value.return_value = 300
         page.getFields(self.obj)
-        self.assertEqual(self.obj.ToolController.TurnSpindleMode, "CSS")
+        self.assertEqual(self.obj.ToolController.SpindleSpeed, 300)
+        self.assertEqual(self.obj.ToolController.TurnSpindleMode, "CSS")  # another operation's choice
+
+    def test_fixed_rpm_and_feed_per_minute_are_edited_here(self):
+        page = self.make_page()
+        page.setFields(self.obj)
+        page.spindleSpeed.setValue.assert_called_with(1200)
+        page.feedPerMinute.setValue.assert_called_with(100.0)
+        page.spindleSpeed.setEnabled.assert_called_with(True)  # fixed RPM mode
+        page.surfaceSpeed.setEnabled.assert_called_with(False)
+        page.feedPerMinute.setEnabled.assert_called_with(True)
+        page.feedPerRev.setEnabled.assert_called_with(False)
+
+        page.spindleSpeed.value.return_value = 600
+        page.feedPerMinute.value.return_value = 127.0
+        page.getFields(self.obj)
+        tool_controller = self.obj.ToolController
+        self.assertEqual(tool_controller.SpindleSpeed, 600)
+        self.assertEqual((tool_controller.HorizFeed, tool_controller.VertFeed), (127.0, 127.0))
+
+    def test_inch_units_cover_every_field(self):
+        # Stored in m/min, mm/min and mm: 121.92 m/min is 400 ft/min, 127 mm/min is 5 in/min,
+        # 0.1016 mm is 0.004 in.
+        self.obj.ToolController = controller(
+            "Inch", mode="CSS", surface=121.92, unit="ft/min", feed_mode="Per revolution", feed=0.1016,
+            feed_per_minute=127.0)
+        page = self.make_page()
+        page.setFields(self.obj)
+        self.assertAlmostEqual(page.surfaceSpeed.setValue.call_args.args[0], 400.0)
+        self.assertAlmostEqual(page.feedPerMinute.setValue.call_args.args[0], 5.0)
+        self.assertAlmostEqual(page.feedPerRev.setValue.call_args.args[0], 0.004)
+        page.surfaceSpeed.setSuffix.assert_called_with(" ft/min")
+        page.feedPerMinute.setSuffix.assert_called_with(" in/min")
+        page.feedPerRev.setSuffix.assert_called_with(" in/rev")
+        page.feedPerRev.setDecimals.assert_called_with(4)
+        page.surfaceSpeed.setEnabled.assert_called_with(True)
+        page.spindleSpeed.setEnabled.assert_called_with(False)
+        page.feedPerRev.setEnabled.assert_called_with(True)
+        page.feedPerMinute.setEnabled.assert_called_with(False)
+
+        page.surfaceSpeed.value.return_value = 500.0
+        page.feedPerRev.value.return_value = 0.006
+        page.getFields(self.obj)
+        tool_controller = self.obj.ToolController
+        self.assertAlmostEqual(tool_controller.TurnSurfaceSpeed, 152.4)
+        self.assertAlmostEqual(tool_controller.TurnFeedPerRev, 0.1524)
+        self.assertEqual(tool_controller.HorizFeed, 127.0)  # untouched
+        self.assertEqual((tool_controller.TurnSurfaceSpeedUnit, tool_controller.TurnFeedMode),
+                         ("ft/min", "Per revolution"))
+
+    def test_changing_the_units_keeps_every_value(self):
+        tool_controller = controller("Metric", mode="CSS", surface=121.92, feed=0.1016, feed_per_minute=127.0)
+        self.obj.ToolController = tool_controller
+        page = self.make_page()
+        page.setFields(self.obj)
+        page.units.currentData.return_value = "ft/min"
+        page._changeUnits()
+        self.assertAlmostEqual(page.surfaceSpeed.setValue.call_args.args[0], 400.0)
+        self.assertAlmostEqual(page.feedPerMinute.setValue.call_args.args[0], 5.0)
+        self.assertAlmostEqual(page.feedPerRev.setValue.call_args.args[0], 0.004)
+
+        # The fields now show rounded inch figures; nothing was typed, so nothing stored changes.
+        self.show(page, tool_controller, unit="ft/min")
+        page.surfaceSpeed.value.return_value = 400.0
+        page.feedPerRev.value.return_value = 0.004
+        page.getFields(self.obj)
+        self.assertEqual((tool_controller.TurnSurfaceSpeed, tool_controller.TurnFeedPerRev,
+                          tool_controller.HorizFeed), (121.92, 0.1016, 127.0))
+        self.assertEqual(tool_controller.TurnSurfaceSpeedUnit, "ft/min")
 
 
 if __name__ == "__main__":

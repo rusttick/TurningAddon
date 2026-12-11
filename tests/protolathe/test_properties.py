@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 from shapes import IN
 
 from protolathe.arcs import prepare
-from protolathe.cam import Feed, FinishProgram, Spindle, finishing
+from protolathe.cam import Feed, Finish, Spindle, program
 from protolathe.contour import Arc, Contour, Line, Point
 from protolathe.converter import arc_centre, events
 from protolathe.machine import SLX
@@ -75,10 +75,10 @@ def test_the_control_cuts_what_was_modelled(contour):
     An ARC event is rebuilt as the control rebuilds it: from its ends, radius and direction.
     """
     ready = prepared(contour)
-    program = FinishProgram(
-        title="PROPERTY", tool=10, compensation="G41", spindle=Spindle(True, 400), feed=Feed(True, 0.005),
-        path=contour, retract=Point(contour.end.x + 5, contour.end.z))
-    found = events(finishing(program))
+    cut = Finish(
+        tool=10, compensation="G41", spindle=Spindle(True, 400), feed=Feed(True, 0.005),
+        path=contour, retract=(Point(contour.end.x + 5, contour.end.z),))
+    found = events(program("PROPERTY", [cut]))
     cuts = found[:-1]
     assert found[-1].kind == "POSITION" and len(cuts) == len(ready)
     for before, after in itertools.pairwise(cuts):

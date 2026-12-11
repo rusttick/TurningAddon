@@ -4,12 +4,11 @@
 import unittest
 
 import FreeCAD
-from jobs import make_job, open_fixture
+from jobs import MACHINE as NAME
+from jobs import make_job, open_fixture, shipped_machine
 from Machine.models.machine import MachineFactory
 
 from PathTurnScripts import PathTurnBase, PathTurnFinish
-
-NAME = "TRAK TRL 1630SX"
 
 
 class MachineTest(unittest.TestCase):
@@ -19,13 +18,19 @@ class MachineTest(unittest.TestCase):
         self.assertIn(NAME, found)
 
     def test_what_the_definition_says(self):
-        machine = MachineFactory.get_machine(NAME)
+        machine = shipped_machine()
+        self.assertEqual(machine.name, NAME)
         self.assertEqual(sorted(machine.linear_axes), ["X", "Z"])
         self.assertEqual(machine.rotary_axes, {})
         (spindle,) = machine.toolheads
         self.assertEqual((spindle.min_rpm, spindle.max_rpm, spindle.tool_change), (150, 2500, "manual"))
         self.assertAlmostEqual(spindle.max_power_kw, 5.59)  # 7.5 HP
         self.assertEqual(machine.output.units.value, "imperial")
+        self.assertEqual(machine.postprocessor_file_name, "prototrak")
+        formatting = machine.output.formatting
+        self.assertEqual((formatting.line_numbers, formatting.line_number_start, formatting.line_increment),
+                         (True, 10, 10))
+        self.assertEqual((machine.output.precision.axis, machine.output.precision.feed), (4, 4))
 
     def test_a_job_on_this_machine(self):
         document = open_fixture("c2_profile")

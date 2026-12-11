@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "name": "VNMG in MVJNR",
+  "shape": "Iso_V.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "EdgeLength": "16 - 9.525 mm",
+    "TipRadius": "08 - 0.8 mm",
+    "Thickness": "04 - 4.76 mm",
+    "Rotation": "69.5 deg",
+    "Compensation": "Tip centre",
+    "ToolPost": "Front"
+  },
+  "attribute": {
+    "description": "35-degree rhombic insert in a right-hand 93-degree OD holder (style J), positioned by the centre of its nose."
+  }
+}

@@ -3,10 +3,10 @@ import itertools
 
 import pytest
 from shapes import machine_program
-from test_cam import c2_program
+from test_cam import c2_cut, c4_thread
 
 from protolathe.arcs import prepare
-from protolathe.cam import finishing
+from protolathe.cam import program
 from protolathe.converter import events
 from protolathe.machine import SLX
 from protolathe.rounding import round_contour
@@ -42,9 +42,9 @@ def test_c3_event_count():
 
 
 def test_a_program_reads_back_as_its_contour():
-    program = c2_program(compensation="G41")
-    found = events(finishing(program))
-    rounded = round_contour(prepare(program.path, SLX.minimum_segment, SLX.maximum_arc_degrees)[0], SLX)
+    cut = c2_cut(compensation="G41")
+    found = events(program("T", [cut]))
+    rounded = round_contour(prepare(cut.path, SLX.minimum_segment, SLX.maximum_arc_degrees)[0], SLX)
     cuts = found[:-1]
     assert found[-1].kind == "POSITION" and len(cuts) == len(rounded.moves)
     assert cuts[0].begin == rounded.start
@@ -61,6 +61,22 @@ def test_text_after_the_percent_sign_is_ignored():
     assert len(events("G00 X1.0 Z0.1\nG01 X1.0 Z0.0 F5.0\n%\nG01 X2.0 Z0.0\n")) == 1
 
 
-def test_cycles_are_not_modelled_yet():
+def test_c4_thread_as_the_lathe_showed_it():
+    found = events(machine_program("C4.CAM"))
+    (thread,) = [event for event in found if event.kind == "THREAD"]
+    assert thread.thread == {
+        "pitch": 0.125, "passes": 8, "spring_passes": 1, "plunge_angle": 29.5, "side": "OUTSIDE", "starts": 1}
+    assert thread.begin == (1.0, 0.25) and thread.end == (1.0, -1.0)
+    assert thread.tool == 12 and thread.speed == 300 and not thread.surface_speed
+
+
+def test_a_thread_reads_back_as_written():
+    found = events(program("T", [c2_cut(compensation="G41"), c4_thread(outside=False, starts=2)]))
+    (thread,) = [event for event in found if event.kind == "THREAD"]
+    assert thread.thread["side"] == "INSIDE" and thread.thread["starts"] == 2 and thread.tool == 12
+    assert [event.kind for event in found][-3:] == ["POSITION", "THREAD", "POSITION"]
+
+
+def test_other_cycles_are_not_modelled_yet():
     with pytest.raises(ValueError):
-        events("G137 XB+1.0000A ZB+0.2500A XE+1.0000A ZE-1.0000A PI0.1250 NP08 SP01 A29.500 SI1 ST01 S0300 T12\n")
+        events("G83 Z-2. Q.25 R.01 F15.\n")

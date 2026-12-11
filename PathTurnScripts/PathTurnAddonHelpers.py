@@ -22,6 +22,11 @@ _rotational_profiles = OrderedDict()
 PROFILE_APPROXIMATION_TOLERANCE = 0.01
 # Stock further than this from the spindle axis (Z) is treated as misaligned.
 STOCK_AXIS_TOLERANCE = 1e-4
+# FreeCAD sizes and places stock from the model's bounding box, which in the GUI comes from
+# the display mesh. On a round part that box is a few thousandths of a millimetre lopsided, so
+# stock made from it is that far off the axis. An offset up to this size, around a model that
+# is itself on the axis, is that and nothing else.
+BOUNDING_BOX_NOISE = 0.1
 
 
 def getResourcePath(resName):
@@ -66,6 +71,26 @@ def stockAxisOffset(stock):
     # Display triangulation can make BoundBox asymmetric around the real geometry.
     box = stock.Shape.optimalBoundingBox(False, False)
     return FreeCAD.Vector((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2, 0)
+
+
+def stockOffsetIsBoundingBoxNoise(job, offset):
+    """True when a small stock offset comes only from the model's approximate bounding box.
+
+    The models' exact bounding boxes must be centred on the spindle axis and the offset small.
+    """
+    if offset.Length > BOUNDING_BOX_NOISE:
+        return False
+    models = getattr(getattr(job, "Model", None), "Group", None)
+    if not models:
+        return False
+    for model in models:
+        shape = getattr(model, "Shape", None)
+        if shape is None or shape.isNull():
+            return False
+        box = shape.optimalBoundingBox(False, False)
+        if math.hypot((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2) > STOCK_AXIS_TOLERANCE:
+            return False
+    return True
 
 
 def centreStockOnAxis(stock):

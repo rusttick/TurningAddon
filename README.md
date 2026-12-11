@@ -79,16 +79,13 @@ The addon is available from **CAM > CAM Addons > Turning Addon**.
 
 <img src="Screenshots/screenshot_simulation.png" alt="Turning simulation" width="640">
 
-### Constant surface speed
+### Speed and feed
 
-- In the operation's **Turning Spindle** page, choose **Constant Surface Speed**.
-- Edit fixed RPM using **Spindle Speed** on the **Tool Controller** page.
-- Surface speed and maximum RPM are stored on the Tool Controller and shared by operations using it.
-- The maximum RPM defaults to the configured machine limit when the machine has one rotary toolhead; otherwise, set it manually.
-- These Addon settings are saved with the document but are not included in FreeCAD's Tool Controller templates.
-- The operation emits `G96` for cutting and restores the Tool Controller's fixed RPM with `G97`.
+- An operation's **Turning Speed and Feed** page holds the spindle speed and the feed.
+- Choose Fixed RPM or Constant Surface Speed, and feed Per minute or Per revolution.
+- Settings are stored on the Tool Controller and shared by operations using it.
+- The maximum RPM defaults to the configured machine limit when the machine has one rotary toolhead.
 - Drilling and threading always use fixed RPM.
-- Use a new-style postprocessor that supports converting `G96` and `G97` for the target controller.
 
 ## License
 

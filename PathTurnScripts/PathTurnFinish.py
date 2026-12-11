@@ -89,11 +89,11 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
         if not hasattr(obj, "LeadIn"):
             obj.addProperty("App::PropertyLength", "LeadIn", "Turn Path", translate(
                 "TurnPath", "Straight run before the contour, continuing its direction at the start"))
-            obj.LeadIn = 1.0
+            obj.LeadIn = PathTurnBase.millimetres(1.0)
         if not hasattr(obj, "LeadOut"):
             obj.addProperty("App::PropertyLength", "LeadOut", "Turn Path", translate(
                 "TurnPath", "Straight run after the contour, continuing its direction at the end"))
-            obj.LeadOut = 0.0
+            obj.LeadOut = PathTurnBase.millimetres(0.0)
         if not hasattr(obj, "FinishProgram"):
             obj.addProperty("App::PropertyString", "FinishProgram", "Turn Path", translate(
                 "TurnPath", "The part geometry this operation posts"))

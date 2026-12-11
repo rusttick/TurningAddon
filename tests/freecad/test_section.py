@@ -8,10 +8,10 @@ import unittest
 
 import FreeCAD
 from shapes import HERE as CORE_TESTS
-from shapes import IN, P, c2_part, c2_path, quarter
+from shapes import IN, P, c2_part, c2_path, quarter, thread_od_part
 
 from PathTurnScripts.PathTurnSection import SectionError, turned_profile
-from protolathe.cam import Feed, FinishProgram, Spindle, finishing
+from protolathe.cam import Feed, Finish, Spindle, program
 from protolathe.contour import Arc, Contour, Line, distance
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "fixtures")
@@ -57,13 +57,13 @@ class SectionTest(unittest.TestCase):
     def test_c2_solid_to_the_golden_finishing_file(self):
         # The whole route: solid, section, contour, program. Same bytes as the desk-test golden.
         outside = self.profile("c2_profile").outside
-        program = FinishProgram(
-            title="C2 PROFILE - OD FINISH", tool=10, compensation="G41",
-            spindle=Spindle(constant_surface_speed=True, speed=400), feed=Feed(per_rev=True, rate=0.005),
-            path=Contour([c2_path()[0], *outside]), retract=P(0.9, 0.1),
-            notes=("T10 R0.0313 G41 OD", "ABS 0: X ON CENTRE, Z ON THE FRONT FACE"))
+        cut = Finish(
+            tool=10, compensation="G41", spindle=Spindle(constant_surface_speed=True, speed=400),
+            feed=Feed(per_rev=True, rate=0.005), path=Contour([c2_path()[0], *outside]), retract=(P(0.9, 0.1),))
+        text = program("C2 PROFILE - OD FINISH", [cut],
+                       notes=("T10 R0.0313 G41 OD", "ABS 0: X ON CENTRE, Z ON THE FRONT FACE"))
         with open(os.path.join(CORE_TESTS, "golden", "c2_finish.CAM"), "rb") as golden:
-            self.assertEqual(finishing(program).encode("ascii"), golden.read())
+            self.assertEqual(text.encode("ascii"), golden.read())
 
     def test_fillets_and_chamfers_on_cones_are_single_arcs_and_lines(self):
         outside = self.profile("cone_dressups").outside
@@ -97,13 +97,8 @@ class SectionTest(unittest.TestCase):
             *lines(P(0.47, -0.4), P(0.375, -0.4), P(0.375, -1.25))])
 
     def test_thread_blank_and_relief(self):
-        major = 0.9905 / 2
         profile = self.profile("thread_od")
-        self.assertContour(profile.outside, [
-            *lines(P(0, 0), P(major - 0.07, 0), P(major, -0.07), P(major, -1.0),
-                   P(0.41, -1.0 - (major - 0.41)), P(0.41, -1.17)),
-            quarter(P(0.41, -1.17), P(0.44, -1.2), P(0.44, -1.17)),
-            *lines(P(0.44, -1.2), P(0.75, -1.2), P(0.75, -1.8))])
+        self.assertContour(profile.outside, thread_od_part().segments)
         self.assertIsNone(profile.inside)
 
     def test_partdesign_hole_gives_the_tap_drill_bore(self):

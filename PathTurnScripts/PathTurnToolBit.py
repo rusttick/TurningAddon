@@ -51,6 +51,7 @@ class ToolBitShapeTurningCustom(ToolBitShape):
         "turn iso m",
         "turn iso s",
         "turn iso t",
+        "turn iso v",
         "turn custom left",
         "turn custom neutral",
         "turn custom right",
@@ -61,7 +62,13 @@ class ToolBitShapeTurningCustom(ToolBitShape):
         return {}
 
     def set_parameter(self, name, value):
-        fields = getattr(self, "fields", {})
+        fields = getattr(self, "fields", None)
+        if fields is None:
+            # FreeCAD made this shape from a stored ToolBit's parameters alone, without the shape
+            # file that defines its fields. It does that to list and compare library tools. There
+            # is nothing to check the value against, so keep it as stored.
+            self._params[name] = value
+            return
         if name not in fields:
             raise ValueError(f"The native shape does not define {name}.")
         field = fields[name]

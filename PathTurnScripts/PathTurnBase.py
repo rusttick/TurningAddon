@@ -12,7 +12,6 @@ import Path.Log as PathLog
 import Path.Op.Base as PathOp
 import PathScripts.PathUtils as PathUtils
 import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
-from PathTurnScripts.PathTurnSpindle import spindle_commands
 
 from PySide import QtCore
 
@@ -47,7 +46,23 @@ SPINDLE_MODE_RPM = "RPM"
 SPINDLE_MODE_CSS = "CSS"
 SPINDLE_MODE_PROPERTY = "TurnSpindleMode"
 SURFACE_SPEED_PROPERTY = "TurnSurfaceSpeed"
+SURFACE_SPEED_UNIT_PROPERTY = "TurnSurfaceSpeedUnit"
+FEED_MODE_PROPERTY = "TurnFeedMode"
+FEED_PER_MINUTE = "Per minute"
+FEED_PER_REV = "Per revolution"
+FEED_PER_REV_PROPERTY = "TurnFeedPerRev"
 MAX_SPINDLE_SPEED_PROPERTY = "TurnMaxSpindleSpeed"
+
+
+def millimetres(value):
+    """A length default. FreeCAD's Setup Sheet keeps what an operation assigns to a new property
+    and shows it as a quantity, so a length or angle must be given as one, not as a bare number."""
+    return FreeCAD.Units.Quantity(value, FreeCAD.Units.Length)
+
+
+def degrees(value):
+    """An angle default; see millimetres()."""
+    return FreeCAD.Units.Quantity(value, FreeCAD.Units.Angle)
 
 
 def job_machine(obj):
@@ -99,6 +114,29 @@ def ensure_turning_spindle_properties(controller, obj):
             "App::PropertyFloat", SURFACE_SPEED_PROPERTY, "Turning",
             translate("PathTurn", "Constant surface speed in metres per minute"))
         setattr(controller, SURFACE_SPEED_PROPERTY, 0.0)
+
+    if not hasattr(controller, SURFACE_SPEED_UNIT_PROPERTY):
+        from PathTurnScripts.PathTurnSpindle import FEET_PER_MINUTE, METRES_PER_MINUTE, SURFACE_SPEED_UNITS
+
+        controller.addProperty(
+            "App::PropertyEnumeration", SURFACE_SPEED_UNIT_PROPERTY, "Turning",
+            translate("PathTurn", "Unit the surface speed is shown and entered in; it is stored in m/min"))
+        setattr(controller, SURFACE_SPEED_UNIT_PROPERTY, list(SURFACE_SPEED_UNITS))
+        imperial = machine_outputs_imperial(job_machine(obj))
+        setattr(controller, SURFACE_SPEED_UNIT_PROPERTY, FEET_PER_MINUTE if imperial else METRES_PER_MINUTE)
+
+    if not hasattr(controller, FEED_MODE_PROPERTY):
+        controller.addProperty(
+            "App::PropertyEnumeration", FEED_MODE_PROPERTY, "Turning",
+            translate("PathTurn", "Feed per minute, from the Tool Controller's feed, or per revolution"))
+        setattr(controller, FEED_MODE_PROPERTY, [FEED_PER_MINUTE, FEED_PER_REV])
+        setattr(controller, FEED_MODE_PROPERTY, FEED_PER_MINUTE)
+
+    if not hasattr(controller, FEED_PER_REV_PROPERTY):
+        controller.addProperty(
+            "App::PropertyLength", FEED_PER_REV_PROPERTY, "Turning",
+            translate("PathTurn", "Feed per revolution"))
+        setattr(controller, FEED_PER_REV_PROPERTY, millimetres(0.0))
 
     if not hasattr(controller, MAX_SPINDLE_SPEED_PROPERTY):
         controller.addProperty(
@@ -154,7 +192,7 @@ class ObjectOp(PathOp.ObjectOp):
 
         if self.uses_pass_offset:
             obj.addProperty("App::PropertyLength", "PassOffset", "Turn Path", self.pass_offset_label)
-            obj.PassOffset = 1.0
+            obj.PassOffset = millimetres(1.0)
         if self.uses_finish_passes:
             obj.addProperty("App::PropertyInteger", "FinishPasses", "Turn Path",
                             translate("TurnPath", "Number of Finish Passes"))
@@ -169,7 +207,7 @@ class ObjectOp(PathOp.ObjectOp):
         if self.has_finish_offset:
             obj.addProperty("App::PropertyLength", "FinishPassOffset", "Turn Path",
                             translate("TurnPath", "Finish Pass Offset"))
-            obj.FinishPassOffset = 0.0
+            obj.FinishPassOffset = millimetres(0.0)
         if self.supports_internal_mode:
             self._addModeAndDirection(obj)
         self.setEditorModes(obj, self.opFeatures(obj))
@@ -269,36 +307,8 @@ class ObjectOp(PathOp.ObjectOp):
         self._apply_spindle_mode(obj)
 
     def _apply_spindle_mode(self, obj):
-        controller = getattr(obj, "ToolController", None)
-        mode = str(getattr(controller, SPINDLE_MODE_PROPERTY, SPINDLE_MODE_RPM))
-        if mode not in (SPINDLE_MODE_RPM, SPINDLE_MODE_CSS):
-            raise RuntimeError(translate("PathTurn", "Unknown spindle speed control mode."))
-        if mode != SPINDLE_MODE_CSS:
-            return
-
-        prefix_count = 1 + bool(obj.Comment)
-        if len(self.commandlist) <= prefix_count:
-            return
-
-        spindle_speed = float(getattr(controller, "SpindleSpeed", 0) or 0)
-        surface_speed = float(getattr(controller, SURFACE_SPEED_PROPERTY, 0) or 0)
-        max_rpm = int(getattr(controller, MAX_SPINDLE_SPEED_PROPERTY, 0) or 0)
-        machine = job_machine(obj)
-        machine_max_rpm = configured_machine_max_rpm(obj, machine)
-        try:
-            commands = spindle_commands(
-                mode, self.supports_css, spindle_speed, surface_speed, max_rpm, machine_max_rpm,
-                imperial_output=machine_outputs_imperial(machine))
-        except ValueError as error:
-            raise RuntimeError(
-                translate("PathTurn", str(error)).format(limit=machine_max_rpm)) from error
-
-        for index, (name, params) in enumerate(commands):
-            command = Path.Command(name, params)
-            if index == 0:
-                self.commandlist.insert(prefix_count, command)
-            else:
-                self.commandlist.append(command)
+        """Speed and feed stay on the Tool Controller. The post and the simulator read them there
+        and convert units themselves, so an operation's path carries no spindle commands."""
 
     def opSetDefaultValues(self, obj, job):
         obj.OpStartDepth = job.Stock.Shape.BoundBox.ZMax

@@ -9,3 +9,5 @@ writer and the converter model against them.
   POSITION. Event 1 showed comment `N70 FACE `, tool offset RIGHT, SURFACE SPEED 400 and FEED PER
   REV 0.0050; the other events showed only their N number.
 - **C3.CAM**: short segments. 18 events.
+- **C4.CAM**: a G137 thread. Opened as a THREAD event: side OUTSIDE (SI1), pitch 0.125, 1 start.
+  LOOK and an air run were fine. How many events the file made was not recorded.

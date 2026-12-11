@@ -20,8 +20,9 @@ coincidence constraints only.
 - **bushing_bore**: chamfered OD X1.5, through bore X0.75, counterbore X1.0 by 0.4 deep with an
   R0.03 floor fillet. The section must give both the OD and the ID contour.
 - **thread_od**: a 1-8 UNC 2A stud. Thread blank X0.9905 by 1.0 long, 0.07 lead-in chamfer,
-  relief groove to X0.82 with a 45° entry and an R0.03 corner, shoulder to X1.5. One G137; the
-  finishing insert must stop at the relief, which a grooving tool cuts.
+  relief to X0.82 from Z-1.0 to Z-1.375 (three pitches) with a 45° entry and an R0.03 corner,
+  shoulder to X1.25. One G137, its stroke ending in the relief; the finishing insert must stop
+  at the relief, which a grooving tool cuts.
 - **thread_id**: a collar X2.0 by 1.0 long with a PartDesign Hole on the axis: UNC 1, class 2B,
   threaded, thread not modelled, through. The bore is the tap-drill diameter (22.25 mm). One
   G137 with SI0.

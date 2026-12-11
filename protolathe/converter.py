@@ -14,14 +14,15 @@ from dataclasses import dataclass
 WORD = re.compile(r"([A-Z])([-+]?(?:\d+\.?\d*|\.\d+))")
 COMMENT = re.compile(r"\(([^)]*)\)")
 OFFSET = {40: "CENTER", 41: "LEFT", 42: "RIGHT"}
-NOT_MODELLED = {83, 85, 92, 130, 137, 138}
+NOT_MODELLED = {83, 85, 92, 130, 138}
+THREAD_WORD = re.compile(r"\b(XB|ZB|XE|ZE|PI|NP|SP|SI|ST|A|S|T)\s*([-+]?(?:\d+\.?\d*|\.\d+))")
 COMMENT_CHARACTERS = 9
 
 
 @dataclass(frozen=True)
 class Event:
     number: int
-    kind: str  # POSITION, TURN or ARC
+    kind: str  # POSITION, TURN, ARC or THREAD
     begin: tuple[float, float] | None  # X (diameter), Z; None for a POSITION
     end: tuple[float, float]
     radius: float | None  # ARC only
@@ -34,6 +35,7 @@ class Event:
     feed: float | None
     comment: str  # as the event's comment field shows it
     units: str  # inch or mm
+    thread: dict | None = None  # THREAD only: pitch, passes, spring_passes, plunge_angle, side, starts
 
 
 @dataclass
@@ -43,6 +45,7 @@ class _Block:
     words: dict[str, float]
     codes: list[int]
     text: str
+    thread: dict[str, float] | None = None
 
 
 def _blocks(program: str) -> list[_Block]:
@@ -50,6 +53,12 @@ def _blocks(program: str) -> list[_Block]:
     for line in program.split("%")[0].splitlines():
         found = COMMENT.search(line)
         code = COMMENT.sub(" ", line).upper()
+        if re.search(r"\bG137\b", code):
+            blocks.append(_Block(
+                n=next((int(value) for letter, value in WORD.findall(code.split("G137")[0]) if letter == "N"), 0),
+                motion=None, words={}, codes=[137], text=found.group(1) if found else "",
+                thread={word: float(value) for word, value in THREAD_WORD.findall(code.split("G137")[1])}))
+            continue
         words = [(letter, float(value)) for letter, value in WORD.findall(code)]
         if not words:
             continue  # a comment on its own is not shown anywhere
@@ -76,6 +85,8 @@ def events(program: str) -> list[Event]:
     - G96 S is a surface speed, G97 S an RPM; G99 F is per rev, G98 F per minute (round 2).
     - The comment field shows the block's N number (0 without one), then the block's comment,
       nine characters in all (round 2).
+    - G137 makes a THREAD, with side OUTSIDE for SI1 (round 2). Round 2 did not record what a
+      G00 before it becomes; here it is a POSITION, since the thread carries its own begin point.
     """
     blocks = _blocks(program)
     moving = [i for i, block in enumerate(blocks) if block.motion is not None or
@@ -86,6 +97,19 @@ def events(program: str) -> list[Event]:
     surface_speed = feed_per_rev = False
     x = z = None
     for index, block in enumerate(blocks):
+        if block.thread is not None:
+            words = block.thread
+            tool, speed, surface_speed = int(words.get("T", tool or 0)), words.get("S", speed), False
+            x, z = words["XE"], words["ZE"]
+            out.append(Event(
+                number=len(out) + 1, kind="THREAD", begin=(words["XB"], words["ZB"]), end=(x, z),
+                radius=None, direction=None, offset=offset, tool=tool, surface_speed=False, speed=speed,
+                feed_per_rev=feed_per_rev, feed=feed, units=units,
+                comment=f"N{block.n} {block.text}"[:COMMENT_CHARACTERS] if block.text else f"N{block.n}",
+                thread={"pitch": words["PI"], "passes": int(words["NP"]), "spring_passes": int(words["SP"]),
+                        "plunge_angle": words["A"], "side": "OUTSIDE" if words["SI"] == 1 else "INSIDE",
+                        "starts": int(words["ST"])}))
+            continue
         for g in block.codes:
             if g in (20, 21):
                 units = "inch" if g == 20 else "mm"
@@ -108,8 +132,9 @@ def events(program: str) -> list[Event]:
         begin = None if x is None or z is None else (x, z)
         x, z = block.words.get("X", x), block.words.get("Z", z)
         if motion == 0:
-            later = [blocks[i] for i in moving if i > index]
-            if later and (later[0].motion if later[0].motion is not None else motion) != 0:
+            later = [blocks[i] for i in range(index + 1, len(blocks)) if i in moving or blocks[i].thread]
+            if later and not later[0].thread and (
+                    later[0].motion if later[0].motion is not None else motion) != 0:
                 continue
         common = {
             "number": len(out) + 1, "end": (x, z), "offset": offset, "tool": tool, "surface_speed": surface_speed,

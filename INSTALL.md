@@ -18,7 +18,9 @@ Link (or copy) the clone into `<data>/Mod/` under the name `TurningAddon`:
 
     ln -s /path/to/your/clone "<data>/Mod/TurningAddon"
 
-With a link, FreeCAD runs whatever is in the clone, uncommitted edits included.
+With a link, FreeCAD runs whatever is in the clone, uncommitted edits included. Restart FreeCAD
+after the clone changes: it keeps the code it loaded at start, and a half-updated addon fails in
+odd ways.
 
 ## 3. Install LibLathe 0.6.1
 
@@ -44,20 +46,75 @@ A job needs a machine, and FreeCAD's job editor lists only machines saved in you
    **TRAK TRL 1630SX**.
 3. **Save**.
 
-The machine is a 2-axis lathe with a 150–2500 RPM spindle, manual tool change and inch output.
-Pick it in each job's editor.
+The machine is a 2-axis lathe with a 150–2500 RPM spindle, manual tool change and inch output,
+and it names the post processor, `prototrak`, which the addon also ships.
 
-## 6. Set up each turning tool
+After updating the clone, compare your saved machine with the template: a machine saved from an
+older template keeps its old settings. Delete it on the Assets page and add it again.
 
-Turn Finish refuses a tool that is not set up for it. On the ToolBit:
+## 6. Make a job
+
+1. Create the job on the turned solid. FreeCAD asks for a tool; pick any from its own list,
+   such as the default end mill. Turning tools are added afterwards.
+2. In the job's editor choose the machine, **TRAK TRL 1630SX**.
+3. On the job's Output tab leave exactly one work coordinate system selected (G54). The lathe
+   has none and the posted file carries none, but FreeCAD lists the operations once per system.
+
+## 7. Add turning tools to the job
+
+Turning tools come from the addon's own library, not from FreeCAD's tool selector.
+
+1. Press **Turning Tool Library** on the Turning Addon toolbar.
+2. Choose a library, or make one with **New library**.
+3. **New ToolBit**, choose a shape, set its values and **Create ToolBit**. Give it the tool's
+   number on the lathe.
+4. Select the tool, select the job, and press **Add to job**.
+5. Delete the end mill's Tool Controller from the job if you don't want it there.
+
+The shapes on offer:
+
+- **VNMG in MVJNR**: a 35° insert as it sits in a right-hand 93° OD holder, already set up for
+  Turn Finish. Check its size and nose radius against your insert.
+- **ISO C, D, M, S, T**: 80°, 55°, 86°, square and triangular inserts. They come pointing at
+  the chuck and positioned by their tip tangent; set them up as below.
+- **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
+
+Turn Finish refuses a tool that is not set up for it. In the ToolBit:
 
 - **ToolPost:** Front.
 - **Compensation:** Tip centre.
-- **Rotation:** the way the insert's body points, away from the cut. 45° for a right-hand OD
-  tool cutting toward the chuck. The library's default, 135°, points at the chuck.
+- **Rotation:** the way the insert's body points, away from the cut: 0° is toward +Z and 90°
+  toward +X. For a right-hand OD holder it is 180° minus the holder's angle, minus half the
+  insert's corner angle: 45° for an 80° insert in a 95° holder, 69.5° for a 35° insert in a 93°
+  holder. The ISO shapes' default, 135°, points at the chuck.
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
 
-## 7. Check the installation
+## 8. Set speed and feed
+
+Everything is on the **Turning Speed and Feed** page of an operation's panel. It edits the
+operation's Tool Controller, so operations sharing a Tool Controller share these settings.
+
+- **Units:** inch (ft/min, in/min, in/rev) or metric (m/min, mm/min, mm/rev).
+- **Mode:** Fixed RPM, with the spindle speed; or Constant Surface Speed, with the surface speed
+  and the RPM it may not exceed.
+- **Feed:** Per minute or Per revolution, with its value.
+
+A thread is always cut at the fixed RPM. The post and the simulator both read these settings;
+the Tool Controller's own editor shows the same spindle speed and feed per minute.
+
+## 9. Post a program
+
+**Post Process** writes `.CAM` files from the job's Turn Finish and Turn Thread operations.
+
+The control's files end each line with carriage return and line feed. FreeCAD writes the
+computer's own line ends, which are those only on Windows. On macOS or Linux convert each file
+before copying it to the USB stick, for example:
+
+    perl -pi -e 's/\r?\n/\r\n/' PART.CAM
+
+Open the files at the control with Open As CAM.
+
+## 10. Check the installation
 
 From the clone, run the tests that drive FreeCAD:
 
@@ -65,7 +122,7 @@ From the clone, run the tests that drive FreeCAD:
 
 On macOS that is `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd`. It should end
 with `OK`. The tests open the example parts in `tests/fixtures/`, section them, run Turn Finish
-and load the machine.
+and Turn Thread, load the machine and post programs.
 
 ## For development
 

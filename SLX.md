@@ -32,22 +32,22 @@ protolathe/                plain Python, no FreeCAD import (new)
   arcs.py                  long-arc split, minimum segment
   clip.py                  cut a contour down to an operation's limits
   offset.py                exact offset of lines and arcs (nose-centre path)
-  threads.py               G137 words from a thread spec
+  threads.py               a thread as one G137 block
   machine.py               machine profile: settings, values, sources
-  cam.py                   .CAM writer, header comments
-  setup_sheet.py           printed sheet: XZ drawing with N numbers, block table, tool list
+  cam.py                   .CAM writer: a program of finishing cuts and threads
   converter.py             model of the control's .CAM → event conversion
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
   PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
-  PathTurnThread.py        Thread operation: internal mode, starts, passes, plunge angle (edited)
-posts/prototrak_post.py    new-style PostProcessor subclass (new)
-Data/thread_dimensions.json   internal classes added (edited)
+  PathTurnThread.py        Thread operation: passes, starts, plunge angle (edited)
+posts/prototrak_post.py    the post processor FreeCAD's Post Process command runs (new)
+Tools/make_shapes.py       builds insert shapes that are variants of a bundled one (new)
+Tools/Shape/Iso_V.fcstd    35° rhombic insert, made by that script from Iso_D.fcstd (new)
+Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set up for Finish (new)
 machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
                            7.5 HP, manual tool change, inch output (new)
 InitTurningAddon.py        registers the Finish command (edited)
-package.xml                <machine> entry for machines/; fork URL and <Postprocessor> entry for
-                           posts/ to come (edited)
+package.xml                <machine> and <Postprocessor> entries for machines/ and posts/ (edited)
 INSTALL.md                 every manual step from a clone to a first program (new)
 tests/protolathe/          desk tests for the core; `machine/` holds programs the lathe accepted
 tests/freecad/             tests that need FreeCAD: `freecadcmd tests/freecad/run.py`
@@ -95,6 +95,25 @@ pyproject.toml             pytest and ruff settings for the desk tests
   short of a groove; a second Finish operation covers what follows it.
 - **Threads.** The Thread operation holds the spec (§6). The post writes one G137 from its
   properties and ignores its path.
+- **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts
+  Turn Finish and Turn Thread operations and refuses any other. The job's own settings decide
+  the files: every active operation in one program, in order, with a tool change wherever the
+  tool differs; or, with Split Output, one file per tool or per operation. Each file is a
+  `.CAM` with a header: units and ABS 0, then a line per tool with its nose radius and
+  compensation side, or its thread.
+- **Speed and feed** are the Tool Controller's, all edited on the Turning Speed and Feed page of
+  an operation's panel: fixed RPM or constant surface speed with an RPM limit; feed per minute or
+  per revolution. They are stored in RPM, m/min, mm/min and mm; the page shows and takes them in
+  metric or inch units, starting with inch on an inch machine. No operation's path carries
+  spindle commands. The post reads the Tool Controller and converts surface speed to ft/min for
+  an inch program. The simulator reads it too and times each move from where the tool is, since
+  surface speed and feed per revolution change with the diameter. A thread is cut at the fixed
+  RPM, and is timed by its pitch.
+- **Writing the files.** FreeCAD's Post Process dialog writes them, with the computer's own line
+  ends. The control's format is carriage return and line feed, which the dialog produces only
+  on Windows; a file written on macOS or Linux has to be converted before it goes to the lathe.
+  The job needs exactly one work coordinate system selected (G54): FreeCAD lists the operations
+  once per system, and the file carries none.
 - **Drill, bore:** G83 and G85, later.
 
 ## 4. Contour and arcs
@@ -163,11 +182,15 @@ through the teeth. The thread spec is the addon's Thread operation.
   (`MaxDiameter`) and minor diameter (`MinDiameter`), set to the class's mid-tolerance values;
   start and final depth (the Z stroke); spring passes. Custom takes pitch, major and minor as
   typed.
-- Added by the fork: mode (External, Internal), starts (default 1), passes, plunge angle
-  (default 29.5°).
+- Added by the fork: passes (default 8), starts (default 1), plunge angle (default 29.5°).
+  They are set in the property editor.
 - Tables: `Data/thread_dimensions.json`, in mm. External: metric 8g, 6g, 4g6g and Unified 1A,
-  2A, 3A, common sizes. The fork adds internal 6H, 2B and 3B from FreeCAD's
-  `CAM/Data/Threads/`. Check the sizes you rely on against ASME B1.1 or ISO 965 once.
+  2A, 3A, common sizes. Check the sizes you rely on against ASME B1.1 or ISO 965 once.
+- External threads only. Internal mode and the internal classes (6H, 2B, 3B) come with bore
+  finishing.
+- The operation's own check must pass before it is posted. LibLathe sweeps the threading insert
+  along the deepest pass and refuses a stroke that ends in solid material, so the stroke must
+  end in a relief wide enough for the insert's flanks.
 
 ### OD (external) thread
 
@@ -187,17 +210,17 @@ through the teeth. The thread spec is the addon's Thread operation.
 2. **Finish** bores it as modelled.
 3. **Thread operation** in Internal mode, as for an OD.
 
-The operation compares the modelled diameter over its Z stroke with the class limits and warns
-when it lies outside. It refuses left-hand and tapered threads.
+Not checked yet: whether the modelled diameter lies inside the class limits. Left-hand and
+tapered threads are not supported.
 
 ### What reaches the file
 
-`G137 XB XE` major diameter (for internal threads too, per the manual), `ZB` start depth, `ZE`
-final depth, `PI` pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside /
-`SI0` inside, `ST` starts, `S` RPM, `T` tool. G137 takes no minor diameter (the control computes
+A rapid to one clearance outside the major diameter at the start depth, then `G137 XB XE` major
+diameter (for internal threads too, per the manual), `ZB` start depth, `ZE` final depth, `PI`
+pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside / `SI0` inside, `ST`
+starts, `S` RPM, `T` tool, then a rapid back out. G137 takes no minor diameter (the control computes
 it), so class fit relies on the major diameter, XMOD and a gauge. G138, which sets the minor
-explicitly, is for later. The setup sheet lists each thread's pitch diameter limits, for
-checking with wires or a gauge.
+explicitly, is for later.
 
 The operation's path is LibLathe's passes (the fork's own straight passes in Internal mode). It
 is for display; the control plans its own passes.
@@ -230,15 +253,20 @@ the nose centre on the programmed path.
 ## 9. Machine profile (current values)
 
 - Units word: always G20 or G21; G21 switches the control to mm (round 2).
-- Decimals: 4 inch, 3 mm, decimal point always (manual).
+- Line ends: carriage return and line feed (manual 12.12.2 note 3, and every file the lathe has
+  accepted). The manual's 12.12.1 also allows a line feed alone; that has not been tried.
+- Decimals: the control reads 4 in inch and 3 in mm, decimal point always (manual). The machine
+  definition asks for 4; the Post Process dialog's axis and feed precision can ask for fewer,
+  and more than the control reads is refused. Feed per minute always has one decimal.
 - G00 followed by a feed makes no event; it becomes that event's begin point (round 1).
 - Arcs: G02 = clockwise seen from above, operator at the bottom (round 1). I and K are radius
   increments (round 1). Largest arc per block: 120° (§4, rule 4).
 - Compensation: OD G41, ID G42 (round 2; ID by symmetry). Roughing G40 with Tip centre (round
   2; round 3 D1).
 - Minimum segment: 0.001 in (round 2; round 3 D2).
-- Comments: 9 visible characters including the block's N number (round 2). N numbers on every
-  motion block.
+- Comments: 9 visible characters including the block's N number (round 2).
+- Block numbers: on, from N10 in tens, in the machine definition, so each event's comment field
+  names its block. The Post Process dialog's line-number options turn them off or renumber them.
 - Speed and feed: G96 S (surface speed), G97 S (RPM), G99 F (per rev), G98 F (per min)
   (round 2). Feed limits 0.1–99.9 in/min, 0.001–0.099 in/rev (manual).
 - Threads: G137, SI1 outside (round 2); SI0 inside (manual). Right-hand only until tested.
@@ -263,7 +291,7 @@ tests need no FreeCAD: `pytest` from the repository root.
 2. Property tests (Hypothesis): random line/arc contours stay connected and arc-consistent after
    rounding; no segment below the minimum; re-reading the `.CAM` gives the same events; the
    posted contour offset by R equals the path.
-3. Golden files: reference parts → committed `.CAM`, header and setup sheet; diffs reviewed.
+3. Golden files: reference parts → committed `.CAM` with its header; diffs reviewed.
 4. Converter model: cases from the machine-test results (event counts and numbers, offsets,
    arc directions).
 5. FreeCAD integration (FreeCADCmd, few): `.FCStd` fixtures → contour → `.CAM`. Fixtures
@@ -279,7 +307,8 @@ tests need no FreeCAD: `pytest` from the repository root.
   and setup sheet are the only guard.
 - CENTER under G40 is confirmed by round 3 (D1).
 - Not yet tried on the lathe: an arc whose I and K do not land on the last decimal, so that the
-  two ends are slightly different distances from the written centre.
+  two ends are slightly different distances from the written centre; a G137 block with an N
+  number; and a negative X, where a face's lead-in starts past centre.
 
 ## 13. Later
 
@@ -287,6 +316,7 @@ tests need no FreeCAD: `pytest` from the repository root.
   model. The finishing contour comes straight from the sketch elements; the profile is revolved
   internally for roughing, the reach check, simulation and stock.
 - Finishing the inside contour (bores, G42) and Rear tool posts.
+- The printed setup sheet: XZ drawing with N numbers, block table, tool list.
 - Drill and bore cycles, G138, metric output, ignoring milled features automatically,
   pre-filling a Thread operation from a PartDesign Hole, feeds and speeds (§10), accuracy
   calibration with measured parts.

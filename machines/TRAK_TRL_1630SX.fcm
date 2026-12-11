@@ -104,8 +104,8 @@
             "end_of_line_chars": "\n",
             "line_increment": 10,
             "line_number_prefix": "N",
-            "line_number_start": 100,
-            "line_numbers": false
+            "line_number_start": 10,
+            "line_numbers": true
         },
         "header": {
             "include_date": true,
@@ -120,15 +120,15 @@
         },
         "output_tool_length_offset": true,
         "precision": {
-            "axis": 3,
-            "feed": 3,
+            "axis": 4,
+            "feed": 4,
             "spindle": 0
         },
         "remote_post": false,
         "units": "imperial"
     },
     "postprocessor": {
-        "file_name": "",
+        "file_name": "prototrak",
         "properties": {}
     },
     "processing": {

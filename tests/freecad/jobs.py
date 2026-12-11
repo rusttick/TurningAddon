@@ -12,6 +12,14 @@ from PathTurnScripts import PathTurnToolBit
 
 ADDON = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir)
 FIXTURES = os.path.join(ADDON, "tests", "fixtures")
+MACHINE = "TRAK TRL 1630SX"
+
+
+def shipped_machine():
+    """The machine definition in this repository, whatever copy the user has saved from it."""
+    from Machine.models.machine import MachineFactory
+
+    return MachineFactory.load_configuration(os.path.join(ADDON, "machines", "TRAK_TRL_1630SX.fcm"))
 
 
 def open_fixture(name):
@@ -19,10 +27,11 @@ def open_fixture(name):
 
 
 def add_tool(job, bit="iso_c", number=10, **parameters):
-    """Add a library ToolBit to the job and return its Tool Controller.
+    """Add a bundled ToolBit to the job and return its Tool Controller.
 
-    The defaults make a right-hand OD turning tool: an 80 degree insert with a 0.4 mm nose,
-    its body toward +X and +Z, positioned by the centre of its nose.
+    The default is a right-hand OD turning tool: the 80 degree ISO C insert with a 0.4 mm nose,
+    turned so its body points toward +X and +Z and positioned by the centre of its nose. Other
+    bits come as their file defines them.
     """
     document = job.Document
     with open(os.path.join(ADDON, "Tools", "Bit", bit + ".fctb"), encoding="utf-8") as stream:
@@ -38,7 +47,9 @@ def add_tool(job, bit="iso_c", number=10, **parameters):
     finally:
         FreeCAD.closeDocument(staging.Name)
         FreeCAD.setActiveDocument(document.Name)
-    for name, value in {"Compensation": "Tip centre", "Rotation": 45, **parameters}.items():
+    if bit == "iso_c":  # as bundled it points at the chuck and is positioned by its tip tangent
+        parameters = {"Compensation": "Tip centre", "Rotation": 45, **parameters}
+    for name, value in parameters.items():
         setattr(tool, name, value)
     controller = PathToolController.Create(name="TC: " + tool.Label, tool=tool, toolNumber=number)
     controller.HorizFeed = 100

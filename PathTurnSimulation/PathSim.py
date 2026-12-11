@@ -303,9 +303,17 @@ class PathSim (QtCore.QThread):
 					rapid = self.pathRapid[self.idx]
 					horizontal, vertical = (
 						("HorizRapid", "VertRapid") if rapid else ("HorizFeed", "VertFeed"))
+					horizontalSpeed, verticalSpeed = self._speeds[horizontal], self._speeds[vertical]
+					turningSettings = self._speeds.get("turning")
+					if turningSettings is not None and not rapid:
+						# Surface speed and feed per revolution depend on where the tool is.
+						from PathTurnScripts.PathTurnSpindle import feed_rate
+
+						horizontalSpeed = verticalSpeed = feed_rate(
+							turningSettings, (abs(previous.x) + abs(pos.x)) / 2)
 					duration = move_duration(
 						(previous.x, previous.y, previous.z), (pos.x, pos.y, pos.z),
-						self._speeds[horizontal], self._speeds[vertical],
+						horizontalSpeed, verticalSpeed,
 						rapid=rapid, turning=isTurningOperation(operation))
 
 			if duration and not self.animateMove(previous, pos, duration, rot, seekSerial):
@@ -423,6 +431,8 @@ class PathSim (QtCore.QThread):
 		controller = operation.ToolController
 		operationLabel = getattr(operation, "Label", operation.Name)
 		controllerLabel = getattr(controller, "Label", operationLabel)
+		if isTurningOperation(operation):
+			return self.turningSpeeds(operation, controller, operationLabel, controllerLabel)
 		speeds = {}
 		invalid = []
 		for name in ("HorizFeed", "VertFeed", "HorizRapid", "VertRapid", "SpindleSpeed"):
@@ -438,6 +448,35 @@ class PathSim (QtCore.QThread):
 				"{}: Set {} in Tool Controller '{}'.".format(
 					operationLabel, ", ".join(invalid), controllerLabel))
 		self.spindleRPM = speeds["SpindleSpeed"]
+		return speeds
+
+	def turningSpeeds(self, operation, controller, operationLabel, controllerLabel):
+		"""Speeds for a turning operation, from its Tool Controller's Turning Speed and Feed page.
+
+		Feed moves are timed move by move from the "turning" settings: constant surface speed
+		and feed per revolution both change with the diameter. HorizFeed and VertFeed hold the
+		feed at the operation's largest diameter, for anything that wants a single figure.
+		"""
+		from PathTurnScripts.PathTurnSpindle import feed_rate, rpm_at, settings_problems, turning_settings
+
+		proxy = getattr(operation, "Proxy", None)
+		css_allowed = getattr(proxy, "supports_css", True)
+		pitch = getattr(operation, "Pitch", 0) if not css_allowed else 0
+		settings = turning_settings(controller, css_allowed, float(getattr(pitch, "Value", pitch) or 0))
+		missing = settings_problems(settings)
+		if missing:
+			raise ToolSetupError(
+				"{}: set {} on the Turning Speed and Feed page of Tool Controller '{}'.".format(
+					operationLabel, " and ".join(missing), controllerLabel))
+		speeds = {"turning": settings}
+		for name in ("HorizRapid", "VertRapid"):
+			value = getattr(controller, name, None)
+			value = float(getattr(value, "Value", value)) if value is not None else 0.0
+			speeds[name] = value if math.isfinite(value) and value > 0 else 1000.0 / 60.0
+		largest = getattr(operation, "MaxDiameter", 0)
+		radius = float(getattr(largest, "Value", largest) or 0) / 2
+		speeds["HorizFeed"] = speeds["VertFeed"] = feed_rate(settings, radius)
+		self.spindleRPM = rpm_at(settings, radius)
 		return speeds
 
 	def showCurrentPosition(self, rot):

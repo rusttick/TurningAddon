@@ -176,11 +176,11 @@ def bushing_bore(doc):
 
 
 def thread_od(doc):
-    """A 1-8 UNC 2A stud: thread blank at 0.9905, lead-in chamfer, relief groove, shoulder."""
+    """A 1-8 UNC 2A stud: thread blank at 0.9905, lead-in chamfer, relief three pitches wide, shoulder."""
     major = 0.9905 / 2
     profile = (Profile(0, 0).line(major - 0.07, 0).line(major, -0.07).line(major, -1.0)
-               .line(0.41, -1.0 - (major - 0.41)).line(0.41, -1.17).arc(0.44, -1.2, 0.44, -1.17)
-               .line(0.75, -1.2).line(0.75, -1.8).line(0, -1.8))
+               .line(0.41, -1.0 - (major - 0.41)).line(0.41, -1.345).arc(0.44, -1.375, 0.44, -1.345)
+               .line(0.625, -1.375).line(0.625, -1.9).line(0, -1.9))
     revolve(doc, new_body(doc), profile)
 
 
