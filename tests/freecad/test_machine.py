@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+"""The machine definition the addon ships for FreeCAD's job."""
+
+import unittest
+
+import FreeCAD
+from jobs import make_job, open_fixture
+from Machine.models.machine import MachineFactory
+
+from PathTurnScripts import PathTurnBase, PathTurnFinish
+
+NAME = "TRAK TRL 1630SX"
+
+
+class MachineTest(unittest.TestCase):
+    def test_freecad_finds_the_machine_through_package_xml(self):
+        found = [name for _, tree in MachineFactory.get_addon_machine_tree() for kind, name, _ in tree
+                 if kind == "file"]
+        self.assertIn(NAME, found)
+
+    def test_what_the_definition_says(self):
+        machine = MachineFactory.get_machine(NAME)
+        self.assertEqual(sorted(machine.linear_axes), ["X", "Z"])
+        self.assertEqual(machine.rotary_axes, {})
+        (spindle,) = machine.toolheads
+        self.assertEqual((spindle.min_rpm, spindle.max_rpm, spindle.tool_change), (150, 2500, "manual"))
+        self.assertAlmostEqual(spindle.max_power_kw, 5.59)  # 7.5 HP
+        self.assertEqual(machine.output.units.value, "imperial")
+
+    def test_a_job_on_this_machine(self):
+        document = open_fixture("c2_profile")
+        try:
+            job, controller = make_job(document)
+            job.Machine = NAME
+            operation = PathTurnFinish.Create("TurnFinish", parentJob=job)
+            operation.ToolController = controller
+            operation.Proxy.execute(operation)
+            self.assertEqual(PathTurnBase.configured_machine_max_rpm(operation), 2500)
+            self.assertTrue(PathTurnBase.machine_outputs_imperial(PathTurnBase.job_machine(operation)))
+        finally:
+            FreeCAD.closeDocument(document.Name)

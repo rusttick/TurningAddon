@@ -16,6 +16,10 @@
       <depend>packaging</depend>
       <depend>numpy</depend>
     </workbench>
+    <machine>
+      <name>TRAK lathes</name>
+      <subdirectory>./machines</subdirectory>
+    </machine>
   </content>
 
 </package>

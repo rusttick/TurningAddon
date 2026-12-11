@@ -43,8 +43,12 @@ PathTurnScripts/
   PathTurnThread.py        Thread operation: internal mode, starts, passes, plunge angle (edited)
 posts/prototrak_post.py    new-style PostProcessor subclass (new)
 Data/thread_dimensions.json   internal classes added (edited)
+machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
+                           7.5 HP, manual tool change, inch output (new)
 InitTurningAddon.py        registers the Finish command (edited)
-package.xml                fork URL, <Postprocessor> entry for posts/ (edited)
+package.xml                <machine> entry for machines/; fork URL and <Postprocessor> entry for
+                           posts/ to come (edited)
+INSTALL.md                 every manual step from a clone to a first program (new)
 tests/protolathe/          desk tests for the core; `machine/` holds programs the lathe accepted
 tests/freecad/             tests that need FreeCAD: `freecadcmd tests/freecad/run.py`
 tests/fixtures/            example parts and the script that builds them
@@ -53,9 +57,11 @@ pyproject.toml             pytest and ruff settings for the desk tests
 
 - **Upstream files** are edited only for registration, `package.xml` and fixes. Everything else
   is a new file, so upstream merges stay small. Fixes are offered upstream.
-- **Install:** Addon Manager, custom repository, the fork's URL and branch. The Addon Manager
-  installs LibLathe from PyPI; FreeCAD finds the post through the `<Postprocessor>` entry. For
-  development, link the working copy into FreeCAD's `v26-3/Mod/` folder.
+- **Install:** INSTALL.md lists every manual step from a clone. FreeCAD finds the post and the
+  machine through the `<Postprocessor>` and `<machine>` entries in `package.xml`.
+- **Machine.** The addon's machine is a template. FreeCAD 26.3's job editor lists only machines
+  saved in the user's own folder, so each computer adds it once from the template, in FreeCAD's
+  machine editor.
 - The fork replaces the upstream addon: both use the same module and command names, so only one
   can be installed.
 - The Addon Manager installs Python packages by name, not version. The fork checks the LibLathe
