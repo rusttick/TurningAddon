@@ -1,0 +1,12 @@
+# Desk tests for the plain-Python core. They need no FreeCAD:
+#
+#     python -m venv .venv && .venv/bin/pip install pytest hypothesis ruff
+#     .venv/bin/pytest
+#     .venv/bin/ruff check protolathe tests/protolathe
+
+[tool.pytest.ini_options]
+testpaths = ["tests/protolathe"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 127

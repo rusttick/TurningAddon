@@ -43,7 +43,9 @@ posts/prototrak_post.py    new-style PostProcessor subclass (new)
 Data/thread_dimensions.json   internal classes added (edited)
 InitTurningAddon.py        registers the Finish command (edited)
 package.xml                fork URL, <Postprocessor> entry for posts/ (edited)
-tests/                     unit, property, golden, converter, FreeCAD integration
+tests/protolathe/          desk tests for the core; `machine/` holds programs the lathe accepted
+tests/fixtures/            example parts and the script that builds them
+pyproject.toml             pytest and ruff settings for the desk tests
 ```
 
 - **Upstream files** are edited only for registration, `package.xml` and fixes. Everything else
@@ -94,10 +96,16 @@ tests/                     unit, property, golden, converter, FreeCAD integratio
    centre on the perpendicular bisector of its rounded chord, keeping the model radius. Write
    I and K (radius increments) from the rounded start. Neighbouring blocks share identical
    endpoints, so the control's events are connective.
-4. **No arc over 180°.** The ARC event stores end point, radius and direction only, so longer
-   arcs are split, at quadrant points.
-5. **Minimum segment.** An arc or line shorter than the minimum segment merges with its
-   neighbour.
+4. **No arc over 120°.** The ARC event stores end points, radius and direction, not the centre,
+   so the control rebuilds the centre from the radius. Near 180° that centre is badly
+   conditioned: with numbers rounded to the last decimal the middle of the arc moves by up to
+   0.007 in, and some half circles have no solution at all. Up to 120° it moves by no more
+   than the last decimal. Longer arcs are split at quadrant points, with the fewest and most
+   even cuts; a ball's largest diameter or a neck's smallest becomes a vertex.
+5. **Minimum segment.** A segment shorter than the minimum is removed by extending its
+   neighbours, each along its own line or circle, to where they meet: a tiny corner break
+   becomes the sharp corner. One at either end of the contour is dropped. Refused when the
+   neighbours do not meet close by. The header says how many were removed.
 6. **Nose-centre path.** The offset of an arc is a concentric arc, so `obj.Path` is exact too.
    If FreeCAD's viewer mishandles XZ arcs, polylines are acceptable for display only.
 7. **Roughing and grooving** stay LibLathe polylines.
@@ -198,7 +206,7 @@ the nose centre on the programmed path.
 - Decimals: 4 inch, 3 mm, decimal point always (manual).
 - G00 followed by a feed makes no event; it becomes that event's begin point (round 1).
 - Arcs: G02 = clockwise seen from above, operator at the bottom (round 1). I and K are radius
-  increments (round 1). Largest arc per block: 180°.
+  increments (round 1). Largest arc per block: 120° (§4, rule 4).
 - Compensation: OD G41, ID G42 (round 2; ID by symmetry). Roughing G40 with Tip centre (round
   2; round 3 D1).
 - Minimum segment: 0.001 in (round 2; round 3 D2).
@@ -220,7 +228,8 @@ S and feed per rev → G99 F, on the Tool Controller's turning properties the ad
 
 ## 11. Tests
 
-Every fact from the machine becomes a desk test. Tests live in the fork's `tests/`.
+Every fact from the machine becomes a desk test. Tests live in the fork's `tests/`. The desk
+tests need no FreeCAD: `pytest` from the repository root.
 
 1. Unit tests: recognition, rounding and arc refit, direction, splitting, offsets, number
    format.
@@ -244,6 +253,8 @@ Every fact from the machine becomes a desk test. Tests live in the fork's `tests
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
 - CENTER under G40 is confirmed by round 3 (D1).
+- Not yet tried on the lathe: an arc whose I and K do not land on the last decimal, so that the
+  two ends are slightly different distances from the written centre.
 
 ## 13. Later
 
