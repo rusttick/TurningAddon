@@ -53,6 +53,11 @@ class Line:
     def reversed(self) -> Line:
         return Line(self.end, self.start)
 
+    def heading(self, at_end: bool = False) -> tuple[float, float]:
+        """Unit direction of travel, as (x, z)."""
+        length = self.length
+        return (self.end.x - self.start.x) / length, (self.end.z - self.start.z) / length
+
     def describe(self) -> str:
         return f"line from {_place(self.start)} to {_place(self.end)}"
 
@@ -117,6 +122,12 @@ class Arc:
     def reversed(self) -> Arc:
         return Arc(self.end, self.start, self.centre, not self.clockwise)
 
+    def heading(self, at_end: bool = False) -> tuple[float, float]:
+        """Unit direction of travel at the start or the end, as (x, z)."""
+        angle = _view_angle(self.centre, self.end if at_end else self.start)
+        sign = 1 if self.clockwise else -1
+        return sign * math.cos(angle), sign * math.sin(angle)
+
     def describe(self) -> str:
         return f"R{self.radius:.4f} arc from {_place(self.start)} to {_place(self.end)}"
 
@@ -166,3 +177,27 @@ class Contour:
 
     def reversed(self) -> Contour:
         return Contour([segment.reversed() for segment in reversed(self.segments)])
+
+    def extended(self, before: float = 0.0, after: float = 0.0) -> Contour:
+        """The contour with a straight run added at each end, continuing its direction there."""
+        segments = list(self.segments)
+        if before > 0:
+            dx, dz = segments[0].heading()
+            segments.insert(0, Line(Point(self.start.x - before * dx, self.start.z - before * dz), self.start))
+        if after > 0:
+            dx, dz = segments[-1].heading(at_end=True)
+            segments.append(Line(self.end, Point(self.end.x + after * dx, self.end.z + after * dz)))
+        return Contour(segments)
+
+    def to_data(self) -> list[dict]:
+        """The contour as plain lists and numbers, for storing."""
+        return [
+            {"start": list(s.start), "end": list(s.end)} if isinstance(s, Line) else
+            {"start": list(s.start), "end": list(s.end), "centre": list(s.centre), "clockwise": s.clockwise}
+            for s in self.segments]
+
+    @classmethod
+    def from_data(cls, data: Sequence[dict]) -> Contour:
+        return cls([
+            Arc(Point(*d["start"]), Point(*d["end"]), Point(*d["centre"]), d["clockwise"]) if "centre" in d
+            else Line(Point(*d["start"]), Point(*d["end"])) for d in data])

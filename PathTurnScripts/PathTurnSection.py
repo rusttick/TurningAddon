@@ -29,7 +29,7 @@ def _length(value):
     return FreeCAD.Units.Quantity(value, FreeCAD.Units.Length).UserString
 
 
-def _where(x, z):
+def where(x, z):
     return f"Z {_length(z)}" if x < 0.005 else f"diameter {_length(2 * x)}, Z {_length(z)}"
 
 
@@ -70,7 +70,7 @@ def _check_turned(shape, document):
         what = f"{feature} has a face" if feature else "A face"
         raise SectionError(
             f"{what} that is not turned about the Z axis, near "
-            f"{_where(math.hypot(centre.x, centre.y), centre.z)}. {STAGE}")
+            f"{where(math.hypot(centre.x, centre.y), centre.z)}. {STAGE}")
 
 
 def _segment(edge, start, end):
@@ -96,7 +96,7 @@ def _segment(edge, start, end):
     if arc and all(abs(math.hypot(p.x - arc.centre.x, p.z - arc.centre.z) - arc.radius) <= FIT for p in samples):
         return arc
     raise SectionError(
-        f"The edge from {_where(start.x, start.z)} to {_where(end.x, end.z)} is a "
+        f"The edge from {where(start.x, start.z)} to {where(end.x, end.z)} is a "
         f"{type(curve).__name__}, not a line or an arc.")
 
 
@@ -128,11 +128,11 @@ def _loop(wire):
         elif near(b, at):
             start, end = at, a
         else:
-            raise SectionError(f"The section is open near {_where(at.x, at.z)}.")
+            raise SectionError(f"The section is open near {where(at.x, at.z)}.")
         segments.append(_segment(edge, start, end))
         at = end
     if not near(at, segments[0].start):
-        raise SectionError(f"The section is open near {_where(at.x, at.z)}.")
+        raise SectionError(f"The section is open near {where(at.x, at.z)}.")
     segments[-1] = _segment(ends[-1][0], segments[-1].start, segments[0].start)
     return segments
 

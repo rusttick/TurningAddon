@@ -4,7 +4,7 @@ import math
 import pytest
 from shapes import IN, P, c2_part, quarter
 
-from protolathe.contour import Arc, Contour, ContourError, Line, distance
+from protolathe.contour import Arc, Contour, ContourError, Line, Point, distance
 
 
 def test_direction_comes_from_the_points():
@@ -70,3 +70,23 @@ def test_reversed_contour():
     back = part.reversed()
     assert back.start == part.end and back.end == part.start and len(back) == len(part)
     assert [isinstance(s, Arc) for s in back] == [isinstance(s, Arc) for s in reversed(part.segments)]
+
+
+def test_extended_continues_the_direction_at_each_end():
+    part = c2_part()
+    longer = part.extended(before=0.05 * IN, after=0.1 * IN)
+    assert len(longer) == len(part) + 2 and longer.segments[1:-1] == part.segments
+    assert distance(longer.start, P(-0.05, 0)) < 1e-9  # the face runs outward, so its lead-in is past centre
+    assert distance(longer.end, P(0.7, -1.3)) < 1e-9
+    arc = quarter(P(0.3, 0), P(0.5, -0.2), P(0.3, -0.2))
+    curved = Contour([arc]).extended(before=1.0, after=1.0)
+    assert distance(curved.start, Point(arc.start.x - 1.0, arc.start.z)) < 1e-9  # tangent: it starts heading +X
+    assert distance(curved.end, Point(arc.end.x, arc.end.z - 1.0)) < 1e-9  # and ends heading -Z
+    assert part.extended().segments == part.segments
+
+
+def test_contour_survives_storing():
+    import json
+    part = c2_part()
+    again = Contour.from_data(json.loads(json.dumps(part.to_data())))
+    assert again.segments == part.segments

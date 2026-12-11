@@ -2,7 +2,7 @@
 #
 #     python -m venv .venv && .venv/bin/pip install pytest hypothesis ruff
 #     .venv/bin/pytest
-#     .venv/bin/ruff check protolathe tests/protolathe tests/freecad PathTurnScripts/PathTurnSection.py
+#     .venv/bin/ruff check protolathe tests/protolathe tests/freecad PathTurnScripts/PathTurnSection.py PathTurnScripts/PathTurnFinish*.py
 #
 # The tests that need FreeCAD: freecadcmd tests/freecad/run.py
 

@@ -29,7 +29,8 @@ protolathe/                plain Python, no FreeCAD import (new)
   contour.py               Line / Arc model, mm, double precision
   profile.py               closed outline → outside and inside contours; joins split edges
   rounding.py              round vertices once, refit arc centres, I/K
-  arcs.py                  direction, 180° split, minimum segment
+  arcs.py                  long-arc split, minimum segment
+  clip.py                  cut a contour down to an operation's limits
   offset.py                exact offset of lines and arcs (nose-centre path)
   threads.py               G137 words from a thread spec
   machine.py               machine profile: settings, values, sources
@@ -74,10 +75,13 @@ pyproject.toml             pytest and ruff settings for the desk tests
   face, wherever round the part it sits. When the body also has milled features (cross holes,
   flats, keyways), the model is an earlier stage: a SubShapeBinder on the last turned feature,
   or a separate body that the milled body starts from.
-- **Finishing.** The Finish operation clips the contour to its limits, offsets it by the
-  ToolBit's nose radius, runs the reach check (§5) and stores two things: the contour (for the
-  post) and the nose-centre path (`obj.Path`, with G18, for display and simulation). The post
-  reads the contour through `Postable.source` and ignores `obj.Path`.
+- **Finishing.** The Finish operation cuts the outside contour, with a tool in the Front post.
+  It clips the contour to its limits (diameters and depths), which must leave one connected
+  stretch; adds a straight lead-in, and a lead-out if asked, continuing the contour's direction
+  at each end; offsets the result by the nose radius; and runs the reach check (§5). It stores
+  two things: `FinishProgram`, the part geometry with its approach and retract points, for the
+  post; and `Path`, the nose-centre path, for display and simulation. The post reads
+  `FinishProgram` and ignores `Path`. An operation that fails leaves both empty.
 - **Roughing.** The addon's Rough operation, unchanged (LibLathe passes). The post writes its
   path with G40 and merges segments below the minimum length.
 - **Grooves and thread reliefs.** The addon's Rough (Radial, Allow Grooving) and Profile
@@ -113,8 +117,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
    neighbours, each along its own line or circle, to where they meet: a tiny corner break
    becomes the sharp corner. One at either end of the contour is dropped. Refused when the
    neighbours do not meet close by. The header says how many were removed.
-6. **Nose-centre path.** The offset of an arc is a concentric arc, so `obj.Path` is exact too.
-   If FreeCAD's viewer mishandles XZ arcs, polylines are acceptable for display only.
+6. **Nose-centre path.** The offset of an arc is a concentric arc. At an outside corner the
+   nose rolls round the corner on its own radius; in an inside corner the path stops where the
+   nose touches both sides. `Path` shows it in straight moves, each arc chorded to within
+   0.005 mm, because the addon's simulator and stock guide take straight moves only.
 7. **Roughing and grooving** stay LibLathe polylines.
 
 To watch: after rounding, nearly tangent edges meet at tiny angles. If the control's
@@ -126,11 +132,19 @@ corners to exact tangency.
 The control cannot see a flank collision, so the Finish operation refuses a contour its insert
 cannot cut, naming the place.
 
-- **Nose radius:** a concave arc with a radius smaller than the nose radius is refused.
+- **Reference point:** the ToolBit must be positioned by the centre of its nose (Compensation
+  "Tip centre"). The nose radius is read from the insert outline: the arc centred on the
+  reference point.
+- **Nose radius:** an inside radius no larger than the nose radius is refused, and so is a
+  groove or step too short for the nose to enter.
 - **Insert outline:** LibLathe's `validateToolSweeps(tool, moves)` sweeps the ToolBit's XZ
-  outline along the nose-centre path against the part contour. Arcs are chorded for this check
-  only.
+  outline along the nose-centre path against the whole outside contour. The insert is held
+  0.01 mm off the part for this, because LibLathe reads contact as a collision.
 - **Not checked:** holder, boring bar, chuck and machine travel.
+
+What it refuses in practice: a tool rotated the wrong way for the cut, a contour that descends
+more steeply than the insert's trailing edge allows (a thread relief, the back of a ball, a
+chamfer facing the chuck). End the operation before that point with its depth limit.
 
 ## 6. Threads
 
@@ -201,11 +215,11 @@ the nose centre on the programmed path.
 
 ## 8. Preview
 
-- The Finish operation's path is the nose-centre path, so FreeCAD's path display, the addon's
-  simulator (insert shape, stock removal) and its remaining-stock view work on it as on any
-  turning operation.
-- A desk test offsets the posted contour by R and compares it with the path, so what is
-  previewed is what is cut.
+- The Finish operation's path is the nose-centre path in straight moves, so FreeCAD's path
+  display, the addon's simulator (insert shape, stock removal) and its stock guide take it as
+  they take any turning operation.
+- A test checks that every feed position of the path is one nose radius from the stored part
+  geometry, so what is previewed is what is posted.
 
 ## 9. Machine profile (current values)
 
@@ -253,10 +267,8 @@ tests need no FreeCAD: `pytest` from the repository root.
 
 - Upstream changes its internals often; each merge can touch the base operation, the tool
   library and the simulator. Test 5 catches breaks.
-- The reach check sweeps an insert that touches the contour along the whole path. It may need
-  a small clearance margin to pass a good contour.
-- The simulator's handling of G2/G3 and FreeCAD's display of XZ arcs are read from code, not
-  yet run (§4, rule 6).
+- The Finish command, its toolbar button and the addon load in FreeCAD's GUI; its task panel
+  has not been opened and tried by hand yet.
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
 - CENTER under G40 is confirmed by round 3 (D1).
@@ -268,6 +280,7 @@ tests need no FreeCAD: `pytest` from the repository root.
 - **Sketch input**, once the solid route works: a closed profile on the XZ plane as the job's
   model. The finishing contour comes straight from the sketch elements; the profile is revolved
   internally for roughing, the reach check, simulation and stock.
+- Finishing the inside contour (bores, G42) and Rear tool posts.
 - Drill and bore cycles, G138, metric output, ignoring milled features automatically,
   pre-filling a Thread operation from a PartDesign Hole, feeds and speeds (§10), accuracy
   calibration with measured parts.
