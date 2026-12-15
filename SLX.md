@@ -32,14 +32,17 @@ protolathe/                plain Python, no FreeCAD import (new)
   arcs.py                  long-arc split, minimum segment
   clip.py                  cut a contour down to an operation's limits
   offset.py                exact offset of lines and arcs (nose-centre path)
-  threads.py               a thread as one G137 block
+  threads.py               a thread as one G138 block, or G92; the depth a class asks for; where a
+                           thread on a diameter begins and ends
+  thread_limits.py         limits of size of Unified and ISO metric threads, from the standards' formulas
   machine.py               machine profile: settings, values, sources
   cam.py                   .CAM writer: a program of finishing cuts, threads and tool paths
   converter.py             model of the control's .CAM → event conversion
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
   PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
-  PathTurnThread.py        Thread operation: passes, starts, plunge angle (edited)
+  PathTurnThread.py        Thread operation: thread face, passes, starts, plunge angle, with
+                           PathTurnThreadGui.py (edited)
 posts/prototrak_post.py    the post processor FreeCAD's Post Process command runs (new)
 Tools/make_shapes.py       builds insert shapes that are variants of a bundled one (new)
 Tools/Shape/Iso_V.fcstd    35° rhombic insert, made by that script from Iso_D.fcstd (new)
@@ -99,10 +102,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **Grooves and thread reliefs.** The addon's Rough (Radial, Allow Grooving) and Profile
   operations with a grooving ToolBit, posted as roughing is. The Finish operation's limits stop
   short of a groove; a second Finish operation covers what follows it.
-- **Threads.** The Thread operation holds the spec (§6). The post writes one G137 from its
+- **Threads.** The Thread operation holds the spec (§6). The post writes one G138 from its
   properties and ignores its path.
 - **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts
-  a Turn Finish operation from its part geometry, a Turn Thread operation as G137, and any
+  a Turn Finish operation from its part geometry, a Turn Thread operation as G138, and any
   other turning operation as the path it computed. Tested: Rough (toward the chuck, facing,
   grooving) and Profile. The job's own settings decide the files: every active operation in
   one program, in order, with a tool change wherever the tool differs; or, with Split Output,
@@ -186,16 +189,40 @@ through the teeth. The thread spec is the addon's Thread operation.
 
 ### The Thread operation
 
-- From the addon: standard, size and class chosen from lists; pitch; major diameter
-  (`MaxDiameter`) and minor diameter (`MinDiameter`), set to the class's mid-tolerance values;
-  start and final depth (the Z stroke); spring passes. Custom takes pitch, major and minor as
-  typed.
-- Added by the fork: passes (default 8), starts (default 1), plunge angle (default 29.5°),
-  Ends In Material (default off). They are set in the property editor.
-- Tables: `Data/thread_dimensions.json`, in mm. External: metric 8g, 6g, 4g6g and Unified 1A,
-  2A, 3A, common sizes. Check the sizes you rely on against ASME B1.1 or ISO 965 once.
-- External threads only. Internal mode and the internal classes (6H, 2B, 3B) come with bore
-  finishing.
+- **Thread Face** page: every thread is cut on one outside cylinder face of the model, about the
+  spindle axis. Select the face and click Add, or select it before starting Turn Thread. An
+  operation with no face is refused.
+- **Operation** page, with a standard chosen:
+  - Thread Size: the standard's size nearest the face, unless another is chosen.
+  - Pitch: the standard's pitches (threads per inch, or mm), starting at the coarse pitch of
+    that size.
+  - Thread Class: 2A or 6g unless another is chosen. A class the face is no blank for is
+    marked; choosing it warns, names the limits, and still posts.
+  - A special thread: type a diameter as the size (inches for Imperial, mm for Metric) or a
+    pitch the list lacks. It gets a class all the same: Unified by the UNS rule, metric by
+    the formulas ISO 965's tables were made from.
+- **Operation** page, with Custom: a typed pitch and a typed minor diameter. No class.
+- **Operation** page, always: passes (default 8), spring passes, starts (default 1), plunge
+  angle (default 29.5°), run-in (default 3 pitches), Ends In Material (default off), and a
+  line saying what the face gave, the thread's limits and the minor diameter it is cut to.
+- **Containment** page: the start and final depth come from the model and follow it; a depth
+  typed here replaces the model's. The diameters are shown, not edited.
+- **The threading tool's TipRadius** is the insert's tip radius. The depth of every thread of
+  a standard rests on it.
+- Thread limits: `protolathe/thread_limits.py` works them out, for any size and pitch of a
+  standard.
+  - Unified, by the formulas of ASME B1.1: number sizes and 1/4 to 6 in by sixteenths, 4 to
+    80 threads per inch; classes 1A, 2A, 3A and 1B, 2B, 3B. A thread is named with its series:
+    UNC, UNF, UNEF, UN, or UNS for one in no standard series.
+  - ISO metric, by ISO 965-1: M1 to M300 at the pitches its tables give each diameter range;
+    classes 4h, 4g6g, 6h, 6g, 8g and 5H, 6H, 7H, 6G. The grade 6 tolerance tables are held;
+    other grades are four preferred numbers apart.
+  - Checked against the 600 rows of FreeCAD's CAM thread tables: the same to the tables' last
+    place, but for 16 rows that are wrong there (`tests/freecad/test_thread_limits.py`).
+    Those rows do not reach classes 1A, 1B, 4h, 6h, 8g, 5H, 7H and 6G, pitches of 5.5 mm and
+    over for external threads, or pitches of 4 mm and over above M90. Check a thread you rely
+    on there against the standard once.
+- External threads only: a bore face is refused.
 - The operation's own check must pass before it is posted. LibLathe sweeps the threading insert
   along the deepest pass and refuses a stroke that ends in solid material, so the stroke must
   end in a relief wide enough for the insert's flanks, or the operation must have Ends In
@@ -204,19 +231,36 @@ through the teeth. The thread spec is the addon's Thread operation.
 ### OD (external) thread
 
 1. **Model the blank.** Draw the threaded length as a plain cylinder at the diameter you will
-   turn, inside the class's major limits (0.9830–0.9980 for 1-8 2A). Draw the lead-in chamfer
-   and any relief groove as real geometry.
+   turn, inside the class's major limits (0.9830–0.9980 for 1-8 2A). A lead-in chamfer is
+   optional. Draw it and any relief groove as real geometry. A relief must be deeper than
+   the minor diameter the thread is cut to, which a sharp insert puts under the class's own.
 2. **Finish** turns it as modelled.
-3. **Thread operation:** choose standard, size and class; set the start depth (default: three
-   pitches off the thread's start) and the final depth; tool, passes, spring passes, plunge
-   angle.
+3. **Thread operation:** select the cylinder's face; choose the pitch and the class; tool,
+   passes, spring passes, plunge angle.
+
+What the face gives:
+
+- **Start depth:** the run-in before the insert first meets material: the front of the lead-in
+  chamfer, or of a pilot no smaller than the thread's root.
+- **Final depth, relief behind the face:** the middle of the relief, measured where it is
+  deeper than the thread's root. A reduced shank wider than twice the run-in is entered by the
+  run-in only. A shoulder behind the relief is kept the room below away; a relief with less
+  than that room is refused.
+- **Final depth, no relief:** short of the shoulder by the room below, or the end of the plain
+  diameter when nothing stands behind it. The operation asks for Ends In Material.
+- **Diameters:** the face is the major diameter, written as XB. The minor, written as XM, is
+  what brings the pitch diameter to the middle of the class with the tool's insert: the pitch
+  diameter, less 0.866 pitch, plus twice the tip radius. So 1-8 UNC-2A, pitch diameter
+  0.9100–0.9168, is cut to 0.8091 by a tip of radius 0.002 and to 0.8366 by one of 0.0157.
+- A face the model no longer has stops the operation with a base geometry error. Select it
+  again.
 
 ### A thread with no relief
 
 For a part too weak for a relief: the thread stops in solid material, short of a shoulder.
 
 1. **Model** the plain cylinder up to the shoulder.
-2. **Thread operation** with Ends In Material on, and its final depth short of the shoulder.
+2. **Thread operation** on its face with Ends In Material on.
 
 - **At the lathe** each pass feeds to Z END and rapids 0.050 in straight out (manual 8.7). The
   thread ends in a run-out no deeper than its root. Whether that run-out fades within part of
@@ -225,33 +269,42 @@ For a part too weak for a relief: the thread stops in solid material, short of a
   reach at the surface, plus what the control may add to the stroke (§9). Along that stretch
   nothing may stand above the thread's surface, and the whole insert must clear the shoulder
   beyond it, also while it pulls out. The refusal says how much room is missing.
-- **Room needed** from the end of the stroke to a square shoulder: about the insert's half
-  width at the shoulder's height, plus 0.35 pitch at a 29.5° plunge angle. A plunge angle of
-  0 needs less.
-- The file's header says `RUNS OUT AT Z…, NO RELIEF`. The G137 block is the same either way.
+- **Room needed** from the end of the stroke to a square shoulder: the insert's half width at
+  the shoulder's height, plus 0.35 pitch at a 29.5° plunge angle. A plunge angle of 0 needs
+  less. A thread face leaves this room plus 0.1 mm, with a relief or without one.
+- The file's header says `RUNS OUT AT Z…, NO RELIEF`. The G138 block is the same either way.
 
 ### ID (internal) thread
+
+Not built. The plan: the Thread operation on a bore face. The face is the minor diameter, as
+bored, and is XM. The class gives the major diameter, XB, cut for its pitch diameter as an
+external thread's minor is. `SI0` marks the thread as inside.
 
 1. **Model the bore** as a plain cylinder at the diameter you will bore, inside the class's
    minor limits (0.8650–0.8900 for 1-8 2B). A PartDesign Hole with Threaded on and Model thread
    off does this: it cuts the tap-drill diameter (22.25 mm for 1-8 UNC).
-2. **Finish** bores it as modelled.
-3. **Thread operation** in Internal mode, as for an OD.
+2. **Thread operation** on the bore's face.
 
-Not checked yet: whether the modelled diameter lies inside the class limits. Left-hand and
-tapered threads are not supported.
+Left-hand and tapered threads are not supported.
 
 ### What reaches the file
 
-A rapid to one clearance outside the major diameter at the start depth, then `G137 XB XE` major
-diameter (for internal threads too, per the manual), `ZB` start depth, `ZE` final depth, `PI`
-pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside / `SI0` inside, `ST`
-starts, `S` RPM, `T` tool, then a rapid back out. G137 takes no minor diameter (the control computes
-it), so class fit relies on the major diameter, XMOD and a gauge. G138, which sets the minor
-explicitly, is for later.
+A rapid to one clearance outside the major diameter at the start depth, then G138, the control's
+custom thread: `XB XE` major diameter, `ZB` start depth, `XM` minor diameter, `ZE` final depth,
+`PI` pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside / `SI0` inside,
+`ST` starts, `S` RPM, `T` tool, then a rapid back out. The program sets the depth; the control
+divides it into passes. G138 needs the control's Advanced Features Option.
 
-The operation's path is LibLathe's passes (the fork's own straight passes in Internal mode). It
-is for display; the control plans its own passes.
+- The header names the thread and its class, the two diameters and the tip radius, then the
+  class's major and pitch diameter limits: what the thread is gauged against.
+- G137, the standard thread, is not written: the control works its depth out from the pitch,
+  which no class can ask for.
+- G92 is the other cycle that sets the depth, with one X for each pass. `thread_cycle` in the
+  machine profile switches to it. It carries no plunge angle, spring passes or starts: the
+  control gives it 29.5°, one and one, and a thread asking for anything else is refused.
+- Fit still wants a gauge or wires: tool offsets and deflection move the result.
+
+The operation's path is LibLathe's passes. It is for display; the control plans its own passes.
 
 ## 7. Compensation and tools
 
@@ -299,7 +352,8 @@ the nose centre on the programmed path.
   names its block. The Post Process dialog's line-number options turn them off or renumber them.
 - Speed and feed: G96 S (surface speed), G97 S (RPM), G99 F (per rev), G98 F (per min)
   (round 2). Feed limits 0.1–99.9 in/min, 0.001–0.099 in/rev (manual).
-- Threads: G137, SI1 outside (round 2); SI0 inside (manual). Right-hand only until tested.
+- Threads: G138 with XM (manual); G137 loaded and showed SI1 as outside (round 2); SI0 inside
+  (manual). Neither G138 nor G92 has been loaded: round 3 D5 and D4. Right-hand only until tested.
 - Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
   the tangent of the angle. Not known; round 3 D4.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
@@ -341,11 +395,13 @@ tests need no FreeCAD: `pytest` from the repository root.
   Round 3 (D1) settles it; if it is otherwise, those files cut one nose radius off.
 - LibLathe's passes run the full length of the stock unless the operation's limits stop them,
   and nothing checks the chuck. Set the Rough operation's final depth.
-- No thread has been cut yet, only air-run. What G137 leaves where a thread stops in material
-  is round 3 D4; a ring all the way round would rule out threads without a relief.
+- No thread has been cut yet, only air-run, and no G138 has been loaded. What the control
+  leaves where a thread stops in material is round 3 D4; a ring all the way round would rule
+  out threads without a relief.
 - Not yet tried on the lathe: an arc whose I and K do not land on the last decimal, so that the
-  two ends are slightly different distances from the written centre; a G137 block with an N
-  number; and a negative X, where a face's lead-in starts past centre.
+  two ends are slightly different distances from the written centre; a G138 block with an N
+  number; and a negative X, where a face's lead-in starts past centre. Round 3 D5 opens a
+  posted program with all three.
 
 ## 13. Later
 
@@ -354,6 +410,6 @@ tests need no FreeCAD: `pytest` from the repository root.
   internally for roughing, the reach check, simulation and stock.
 - Finishing the inside contour (bores, G42) and Rear tool posts.
 - The printed setup sheet: XZ drawing with N numbers, block table, tool list.
-- Drill and bore cycles, G138, metric output, ignoring milled features automatically,
+- Drill and bore cycles, metric output, ignoring milled features automatically,
   pre-filling a Thread operation from a PartDesign Hole, feeds and speeds (§10), accuracy
   calibration with measured parts.

@@ -2,7 +2,7 @@
 """Post processor for the ProtoTRAK SLX lathe control: .CAM files.
 
 A Turn Finish operation is posted from the part geometry it stored, with G41 or G42, so the
-control applies the nose radius. A Turn Thread operation is posted as one G137 from its
+control applies the nose radius. A Turn Thread operation is posted as one G138 from its
 properties. Any other turning operation (roughing, profiling, grooving, parting, drilling) is
 posted as the path it computed, with G40: that path is already where the tool goes. The control
 converts the file into its own events.
@@ -43,7 +43,7 @@ class Prototrak(PostProcessor):
         return """
         ProtoTRAK SLX lathe control. Writes .CAM files, which the control converts into its
         own events. Posts Turn Finish operations as part geometry with G41/G42, Turn Thread
-        operations as G137, and any other turning operation as the path it computed, with G40.
+        operations as G138, and any other turning operation as the path it computed, with G40.
         """
 
     @property
@@ -105,8 +105,9 @@ class Prototrak(PostProcessor):
             for source in sources:
                 operation, note = self._convert(source, machine)
                 operations.append(operation)
-                if note not in notes:
-                    notes.append(note)
+                for line in (note,) if isinstance(note, str) else note:
+                    if line not in notes:
+                        notes.append(line)
             title = self._job.Label if name == "allitems" else f"{self._job.Label} - {name}"
             output.append((name, program(title, operations, machine, notes)))
         if not output:
@@ -114,7 +115,7 @@ class Prototrak(PostProcessor):
         return output
 
     def _convert(self, operation, machine):
-        """A document operation as a protolathe operation, and its line for the header."""
+        """A document operation as a protolathe operation, and its line or lines for the header."""
         controller = operation.ToolController
         if controller is None:
             raise ValueError(f"{operation.Label}: no Tool Controller.")
@@ -224,7 +225,7 @@ class Prototrak(PostProcessor):
         major, start = operation.MaxDiameter.Value, operation.StartDepth.Value
         if operation.Pitch.Value <= 0 or major <= 0:
             raise ValueError(translate(
-                "CAM", "{label}: choose a thread size, or set the pitch and diameters, first.").format(
+                "CAM", "{label}: select a thread face and choose a pitch first.").format(
                     label=operation.Label))
         if not operation.Path.Commands:  # the operation's own collision check failed, or it never ran
             raise ValueError(translate(
@@ -235,17 +236,34 @@ class Prototrak(PostProcessor):
             raise ValueError(translate(
                 "CAM", "{label}: set a spindle speed on the Turning Speed and Feed page. A thread is "
                        "cut at a fixed RPM.").format(label=controller.Label))
+        try:
+            spec = operation.Proxy.thread_spec(operation)
+        except ValueError as error:
+            raise ValueError(f"{operation.Label}: {error}") from error
         thread = Thread(
-            tool=tool, rpm=float(controller.SpindleSpeed), major=major, z_start=start,
-            z_end=operation.FinalDepth.Value, pitch=operation.Pitch.Value, passes=int(operation.Passes),
-            spring_passes=int(operation.SpringPasses), plunge_angle=float(operation.PlungeAngle),
-            starts=int(operation.Starts), outside=True, approach=clear, retract=clear)
-        pitch = thread.pitch * machine.per_mm
-        size = f"{round(MM_PER_INCH / thread.pitch, 2):g} TPI" if machine.inch else f"PITCH {pitch:.{machine.decimals}f}"
-        note = f"T{tool} THREAD X{major * machine.per_mm:.{machine.decimals}f} {size}"
+            tool=tool, rpm=float(controller.SpindleSpeed), major=major, minor=operation.MinDiameter.Value,
+            z_start=start, z_end=operation.FinalDepth.Value, pitch=operation.Pitch.Value,
+            passes=int(operation.Passes), spring_passes=int(operation.SpringPasses),
+            plunge_angle=float(operation.PlungeAngle), starts=int(operation.Starts), outside=True,
+            approach=clear, retract=clear)
+
+        def number(length):
+            return f"{length * machine.per_mm:.{machine.decimals}f}"
+
+        pitch = (f"{round(MM_PER_INCH / thread.pitch, 2):g} TPI" if machine.inch else f"PITCH {number(thread.pitch)}")
+        note = f"T{tool} THREAD {spec.name or pitch}: X{number(major)} CUT TO X{number(thread.minor)}"
+        if spec.name:
+            note += f", TIP R{number(spec.tip_radius)}"
         if getattr(operation, "EndsInMaterial", False):
-            note += f", RUNS OUT AT Z{thread.z_end * machine.per_mm:.{machine.decimals}f}, NO RELIEF"
-        return thread, note
+            note += f", RUNS OUT AT Z{number(thread.z_end)}, NO RELIEF"
+        notes = [note]
+        if spec.limits is not None:  # what the thread is gauged against
+            held = spec.limits
+            notes.append(f"{spec.name}: MAJOR {number(held.major[0])}-{number(held.major[1])}, PITCH DIAMETER "
+                         f"{number(held.pitch_diameter[0])}-{number(held.pitch_diameter[1])}")
+            if spec.warning:
+                notes.append(f"X{number(major)} IS OUTSIDE THE MAJOR LIMITS")
+        return thread, notes
 
 
 Path.Log.setLevel(Path.Log.Level.INFO, Path.Log.thisModule())

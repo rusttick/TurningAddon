@@ -66,9 +66,10 @@ class SpeedAndFeedTest(unittest.TestCase):
     def test_a_thread_is_timed_by_its_pitch(self):
         tool = add_tool(self.job, bit="threading", number=12)
         tool.SpindleSpeed = 300
+        tool.HorizFeed = tool.VertFeed = 0  # a thread has no feed to set
         thread = PathTurnThread.Create("TurnThread", parentJob=self.job)
         thread.ToolController = tool
-        thread.Proxy.setThreadPreset(thread, "Imperial", "2A", "1-8")
+        thread.Proxy.setThread(thread, "Imperial", IN / 8)
         speeds = self.simulator.operationSpeeds(thread)
         self.assertAlmostEqual(speeds["HorizFeed"], 0.125 * IN * 300 / 60)  # one pitch per revolution
 

@@ -12,18 +12,20 @@ from PathTurnScripts import PathTurnThread
 from protolathe.converter import events
 
 PITCH = IN / 12
-MAJOR = 1.0 * IN  # the fixture's diameter, as machine test D3 leaves it
-MINOR = MAJOR - 2 * 0.61343 * PITCH
+PLAIN = "Face2"  # the fixture's 1.000 diameter, as machine test D3 leaves it
 
 
 class ThreadRunOutTest(unittest.TestCase):
-    """1-12 on the X1.0 diameter of `thread_shoulder`, whose shoulder is at Z-0.75."""
+    """12 threads per inch on the X1.0 diameter of `thread_shoulder`, whose shoulder is at Z-0.75.
+
+    The depths are typed, to try ends the face itself would not give.
+    """
 
     def setUp(self):
         self.document = open_fixture("thread_shoulder")
         self.job, _ = make_job(self.document)
         self.job.Machine = MACHINE
-        self.controller = add_tool(self.job, bit="threading", number=12)
+        self.controller = add_tool(self.job, bit="threading", number=12, TipRadius=0.25)  # mm
         self.controller.SpindleSpeed = 300
 
     def tearDown(self):
@@ -32,10 +34,8 @@ class ThreadRunOutTest(unittest.TestCase):
     def thread(self, final_depth, **settings):
         operation = PathTurnThread.Create("TurnThread", parentJob=self.job)
         operation.ToolController = self.controller
-        operation.Proxy.setThreadPreset(operation, "Custom")
-        operation.Pitch = PITCH
-        set_limit(operation, "MaxDiameter", MAJOR)
-        set_limit(operation, "MinDiameter", MINOR)
+        operation.Proxy.addBase(operation, self.job.Model.Group[0], PLAIN)
+        operation.Proxy.setThread(operation, "Imperial", PITCH, fit="3A")  # the class a 1.0000 blank is for
         set_limit(operation, "StartDepth", 0.25 * IN)
         set_limit(operation, "FinalDepth", final_depth * IN)
         operation.SpringPasses = 1
@@ -69,7 +69,9 @@ class ThreadRunOutTest(unittest.TestCase):
         operation.Proxy.execute(operation)
         text = self.post(operation)
         self.assertEqual(text, golden("thread_shoulder.CAM", text))
-        self.assertIn("(T12 THREAD X1.0000 12 TPI, RUNS OUT AT Z-0.5000, NO RELIEF)\r\n", text)
+        self.assertIn("(T12 THREAD 1-12 UNF-3A: X1.0000 CUT TO X0.8912, TIP R0.0098, RUNS OUT AT Z-0.5000, "
+                      "NO RELIEF)\r\n", text)
+        self.assertIn("(1-12 UNF-3A: MAJOR 0.9886-1.0000, PITCH DIAMETER 0.9415-0.9459)\r\n", text)
         (thread,) = [event for event in events(text) if event.kind == "THREAD"]
         self.assertEqual((thread.begin, thread.end), ((1.0, 0.25), (1.0, -0.5)))
         self.assertEqual(thread.thread["pitch"], 0.0833)

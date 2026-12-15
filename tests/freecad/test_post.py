@@ -38,12 +38,16 @@ class PostTest(unittest.TestCase):
         return operation
 
     def thread(self, job, final_depth=-1.2, execute=True):
-        """A 1-8 UNC 2A thread from a quarter inch of run-in into the relief, with tool 12 at 300 RPM."""
-        controller = add_tool(job, bit="threading", number=12)
+        """8 threads per inch on the blank of thread_od, with tool 12 at 300 RPM.
+
+        The depths are typed: from a quarter inch of run-in into the relief.
+        """
+        controller = add_tool(job, bit="threading", number=12, TipRadius=0.4)  # mm: an insert made for this pitch
         controller.SpindleSpeed = 300
         operation = PathTurnThread.Create("TurnThread", parentJob=job)
         operation.ToolController = controller
-        operation.Proxy.setThreadPreset(operation, "Imperial", "2A", "1-8")
+        operation.Proxy.addBase(operation, job.Model.Group[0], "Face3")
+        operation.Proxy.setThread(operation, "Imperial", IN / 8)
         set_limit(operation, "StartDepth", 0.25 * IN)
         set_limit(operation, "FinalDepth", final_depth * IN)
         operation.SpringPasses = 1
@@ -142,8 +146,10 @@ class PostTest(unittest.TestCase):
         self.assertEqual(cuts[-1].end, (0.9905, -1.0))  # the thread blank, as modelled
         (thread,) = [event for event in found if event.kind == "THREAD"]
         self.assertEqual((thread.begin, thread.end), ((0.9905, 0.25), (0.9905, -1.2)))
+        # 1-8 UNC-2A: the middle of its pitch diameter is 0.9134, a sharp V of 0.1083 under that is 0.8051,
+        # and the 0.0157 tip stops twice its radius short of the sharp point.
         self.assertEqual(thread.thread, {"pitch": 0.125, "passes": 8, "spring_passes": 1, "plunge_angle": 29.5,
-                                         "side": "OUTSIDE", "starts": 1})
+                                         "side": "OUTSIDE", "starts": 1, "minor": 0.8366})
         self.assertEqual((thread.tool, thread.speed), (12, 300))
 
     def test_surface_speed_unit_follows_the_machine(self):
@@ -218,7 +224,7 @@ class PostTest(unittest.TestCase):
         finish = self.finish(job, controller, final_depth=-1.0)
         self.thread(job)
         _, ((_, text),) = self.post(job, [finish])
-        self.assertNotIn("G137", text)
+        self.assertNotIn("G138", text)
         self.assertEqual(text.count("M06"), 1)
 
     def test_split_output_gives_one_file_per_tool(self):
@@ -230,8 +236,8 @@ class PostTest(unittest.TestCase):
         _, sections = self.post(job)
         self.assertEqual(len(sections), 2)
         self.assertIn("G41", sections[0][1])
-        self.assertNotIn("G137", sections[0][1])
-        self.assertIn("G137", sections[1][1])
+        self.assertNotIn("G138", sections[0][1])
+        self.assertIn("G138", sections[1][1])
         for _, text in sections:
             self.assertTrue(text.endswith("M30\r\n%\r\n") and text.count("M06") == 1)
 
@@ -297,11 +303,11 @@ class PostTest(unittest.TestCase):
             self.post(job)
         self.assertIn("nothing to post", str(refused.exception))
 
-    def test_a_thread_with_no_size_is_refused(self):
+    def test_a_thread_with_no_face_is_refused(self):
         job, _controller = self.job("thread_od")
         tool = add_tool(job, bit="threading", number=12)
         operation = PathTurnThread.Create("TurnThread", parentJob=job)
         operation.ToolController = tool
         with self.assertRaises(ValueError) as refused:
             self.post(job, [operation])
-        self.assertIn("thread size", str(refused.exception))
+        self.assertIn("thread face", str(refused.exception))

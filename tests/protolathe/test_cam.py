@@ -22,10 +22,10 @@ def c2_cut(**changes) -> Finish:
 
 
 def c4_thread(**changes) -> Thread:
-    """Machine test C4: 1-8 thread, 8 passes and a spring pass, at 300 RPM."""
+    """Machine test C4: 1-8 thread, 8 passes and a spring pass, at 300 RPM. The minor diameter is its basic one."""
     thread = Thread(
-        tool=12, rpm=300, major=1.0 * IN, z_start=0.25 * IN, z_end=-1.0 * IN, pitch=0.125 * IN, passes=8,
-        spring_passes=1, approach=P(0.55, 0.35), retract=P(0.6, 0.35))
+        tool=12, rpm=300, major=1.0 * IN, minor=0.8466 * IN, z_start=0.25 * IN, z_end=-1.0 * IN,
+        pitch=0.125 * IN, passes=8, spring_passes=1, approach=P(0.55, 0.35), retract=P(0.6, 0.35))
     return dataclasses.replace(thread, **changes)
 
 
@@ -42,11 +42,35 @@ def test_reproduces_the_finishing_program_the_lathe_accepted():
     assert program(C2_TITLE, [c2_cut()]) == accepted
 
 
-def test_reproduces_the_thread_program_the_lathe_accepted():
-    # Byte for byte, but for block numbers, which C4 did not have.
+def test_the_thread_program_is_the_one_the_lathe_accepted_with_a_minor_diameter():
+    # C4 was a G137. Ours is a G138: the same block with the minor diameter after Z BEGIN, as the
+    # manual lays it out. Byte for byte otherwise, but for block numbers, which C4 did not have.
     accepted = machine_program("C4.CAM").split("\r\n")
     ours = program("C4 - G137 THREAD, VIEW ONLY", [c4_thread()]).split("\r\n")
-    assert [line.split(" ", 1)[1] if line.startswith("N") else line for line in ours] == accepted
+    ours = [line.split(" ", 1)[1] if line.startswith("N") else line for line in ours]
+    assert "G138 XB+1.0000A ZB+0.2500A XM+0.8466A XE+1.0000A ZE-1.0000A PI0.1250 " in "\n".join(ours)
+    assert [line.replace("G138", "G137").replace(" XM+0.8466A", "") for line in ours] == accepted
+
+
+def test_a_thread_as_g92_gives_one_x_a_pass():
+    # For a control that will not take G138. Four passes of equal volume: the depth goes as the root
+    # of the pass number.
+    thread = c4_thread(minor=0.84 * IN, passes=4)
+    text = program("T", [thread], Machine(thread_cycle="G92"))
+    assert ("N50 G00 X1.1000 Z0.3500\r\nN60 G00 X1.0000 Z0.2500\r\nN70 G92 X0.9200 Z-1.0000 R0.0000 F0.1250\r\n"
+            "N80 X0.8869\r\nN90 X0.8614\r\nN100 X0.8400\r\nN110 G00 X1.2000 Z0.3500\r\n") in text
+    # G92 carries no plunge angle, spring passes or starts: the control's own are 29.5, one and one.
+    for other in ({"plunge_angle": 0.0}, {"spring_passes": 0}, {"starts": 2}):
+        with pytest.raises(ValueError, match="G92 cuts a thread at a 29.5 degree"):
+            program("T", [c4_thread(**other)], Machine(thread_cycle="G92"))
+    with pytest.raises(ValueError, match="G138 or G92"):
+        Machine(thread_cycle="G137")
+
+
+def test_a_thread_needs_a_minor_diameter_under_its_major():
+    for minor in (0.0, 1.0 * IN, 1.1 * IN):
+        with pytest.raises(ValueError, match="minor diameter"):
+            program("T", [c4_thread(minor=minor)])
 
 
 def test_golden_od_finishing_file():
@@ -118,8 +142,10 @@ def test_metric_output_as_in_machine_test_c5():
 
 
 def test_metric_thread():
-    text = program("M24", [c4_thread(major=24.0, pitch=3.0, z_start=9.0, z_end=-30.0)], Machine(units="mm"))
-    assert "G137 XB+24.000A ZB+9.000A XE+24.000A ZE-30.000A PI3.000 NP08 SP01 A29.500 SI1 ST01 S0300 T12" in text
+    text = program("M24", [c4_thread(major=24.0, minor=20.32, pitch=3.0, z_start=9.0, z_end=-30.0)],
+                   Machine(units="mm"))
+    assert ("G138 XB+24.000A ZB+9.000A XM+20.320A XE+24.000A ZE-30.000A PI3.000 NP08 SP01 A29.500 SI1 ST01 "
+            "S0300 T12") in text
 
 
 def test_internal_thread_and_starts():
@@ -187,7 +213,7 @@ def test_fewer_decimals_than_the_control_reads():
     text = program(C2_TITLE, [c2_cut()], Machine(axis_decimals=3, feed_decimals=3))
     assert "G02 X1.000 Z-0.200 I0.000 K-0.200\r\n" in text and "F0.005\r\n" in text
     thread = program("T", [c4_thread()], Machine(axis_decimals=3))
-    assert "G137 XB+1.000A ZB+0.250A XE+1.000A ZE-1.000A PI0.125 " in thread
+    assert "G138 XB+1.000A ZB+0.250A XM+0.847A XE+1.000A ZE-1.000A PI0.125 " in thread
     for impossible in ({"axis_decimals": 5}, {"feed_decimals": 5}, {"units": "mm", "axis_decimals": 4}):
         with pytest.raises(ValueError):
             Machine(**impossible)

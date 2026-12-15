@@ -383,13 +383,7 @@ class ObjectOp(PathOp.ObjectOp):
             if Version(__version__) < Version("0.0.8"):
                 raise RuntimeError(translate(
                     "PathTurn", "Compensated tool references require LibLathe 0.0.8 or later in FreeCAD's Python environment."))
-        turnTool = Tool()
-        from .PathTurnToolBit import post_from_parameters
-
-        post = post_from_parameters({"ToolPost": obj.ToolController.Tool.ToolPost})
-        turnTool.side = ToolSide.NEAR if post == "Front" else ToolSide.FAR
-        turnTool.set_tool_from_segments(
-            PathTurnHelpers.getToolSegments(obj.ToolController.Tool.Shape))
+        turnTool, post = self.turning_tool(obj)
         if post == "Rear":
             from liblathe.op.base import reflect_x_segments
 
@@ -401,6 +395,18 @@ class ObjectOp(PathOp.ObjectOp):
                 self.part_outline = outline
         else:
             self.op_generate_gcode(obj, turnTool)
+
+    @staticmethod
+    def turning_tool(obj):
+        """The operation's tool as LibLathe takes it, and its tool post."""
+        from .PathTurnToolBit import post_from_parameters
+
+        turnTool = Tool()
+        post = post_from_parameters({"ToolPost": obj.ToolController.Tool.ToolPost})
+        turnTool.side = ToolSide.NEAR if post == "Front" else ToolSide.FAR
+        turnTool.set_tool_from_segments(
+            PathTurnHelpers.getToolSegments(obj.ToolController.Tool.Shape))
+        return turnTool, post
 
     def op_generate_gcode(self, obj, turnTool):
         '''op_generate_gcode(obj) ... overwrite to set initial default values.

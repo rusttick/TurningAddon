@@ -15,7 +15,7 @@ from .arcs import prepare
 from .contour import Contour, Point
 from .machine import SLX, Machine
 from .rounding import round_contour
-from .threads import Thread, g137
+from .threads import Thread, thread_blocks
 
 
 @dataclass(frozen=True)
@@ -196,7 +196,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
                 blocks.append(wanted)
                 spindle = wanted
             blocks.append("G00 " + place(operation.approach))
-            blocks.append(g137(operation, machine))
+            blocks.extend(thread_blocks(operation, machine))
             blocks.append("G00 " + place(operation.retract))
             continue
         mode = "G96" if operation.spindle.constant_surface_speed else "G97"

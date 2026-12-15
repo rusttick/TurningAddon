@@ -200,7 +200,7 @@ class SpindlePageTests(unittest.TestCase):
         self.assertFalse(page.updating)
 
     def test_fixed_rpm_only_operations_edit_rpm_and_feed_but_not_css_settings(self):
-        # A thread or a drill: fixed RPM, feed per minute, and nothing about surface speed.
+        # A drill: fixed RPM, feed per minute, and nothing about surface speed.
         self.obj.Proxy.supports_css = False
         self.obj.ToolController.TurnSpindleMode = "CSS"
         page = self.make_page()
@@ -217,6 +217,23 @@ class SpindlePageTests(unittest.TestCase):
         page.getFields(self.obj)
         self.assertEqual(self.obj.ToolController.SpindleSpeed, 300)
         self.assertEqual(self.obj.ToolController.TurnSpindleMode, "CSS")  # another operation's choice
+
+    def test_a_thread_has_a_speed_and_no_feed(self):
+        # It advances one pitch per revolution: the Tool Controller's feed is neither shown nor written.
+        self.obj.Proxy = SimpleNamespace(supports_css=False, feed_is_pitch=True)
+        page = self.make_page()
+        page.setFields(self.obj)
+        page.feedPerMinuteLabel.setVisible.assert_called_with(False)
+        page.feedPerMinute.setVisible.assert_called_with(False)
+        page.feedPerRev.setVisible.assert_called_with(False)
+        self.assertIn("one pitch per revolution", page.spindleNote.setText.call_args.args[0])
+        self.assertEqual(page.getSignalsForUpdate(self.obj), [
+            page.units.currentIndexChanged, page.spindleSpeed.editingFinished])
+        page.spindleSpeed.value.return_value = 300
+        page.feedPerMinute.value.return_value = 999.0
+        page.getFields(self.obj)
+        self.assertEqual(self.obj.ToolController.SpindleSpeed, 300)
+        self.assertEqual(self.obj.ToolController.HorizFeed, 100.0)
 
     def test_fixed_rpm_and_feed_per_minute_are_edited_here(self):
         page = self.make_page()

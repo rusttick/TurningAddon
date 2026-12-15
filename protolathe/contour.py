@@ -58,6 +58,23 @@ class Line:
         length = self.length
         return (self.end.x - self.start.x) / length, (self.end.z - self.start.z) / length
 
+    def travel(self, point: Point) -> float:
+        """How far along the line the point is, measured from the start."""
+        return distance(self.start, point)
+
+    def point_at(self, travelled: float) -> Point:
+        """The point reached after travelling the given distance from the start."""
+        dx, dz = self.heading()
+        return Point(self.start.x + travelled * dx, self.start.z + travelled * dz)
+
+    def at_radius(self, x: float) -> list[Point]:
+        """Where the line passes through the radius x, from one side to the other."""
+        before, after = self.start.x - x, self.end.x - x
+        if before * after >= 0:
+            return []
+        along = before / (before - after)
+        return [Point(x, self.start.z + along * (self.end.z - self.start.z))]
+
     def describe(self) -> str:
         return f"line from {_place(self.start)} to {_place(self.end)}"
 
@@ -118,6 +135,22 @@ class Arc:
     @property
     def middle(self) -> Point:
         return self.point_at(self.sweep / 2)
+
+    def travel(self, point: Point) -> float:
+        """The angle travelled from the start to a point on the arc's circle, in radians."""
+        begin, angle = _view_angle(self.centre, self.start), _view_angle(self.centre, point)
+        return (begin - angle if self.clockwise else angle - begin) % math.tau
+
+    def at_radius(self, x: float) -> list[Point]:
+        """Where the arc passes through the radius x, in the order travelled."""
+        radius, off = self.radius, self.centre.x - x
+        if abs(off) >= radius:
+            return []
+        reach = math.sqrt(radius * radius - off * off)
+        sweep = self.sweep
+        found = sorted((self.travel(point), point) for point in
+                       (Point(x, self.centre.z - reach), Point(x, self.centre.z + reach)))
+        return [point for travelled, point in found if 1e-9 < travelled < sweep - 1e-9]
 
     def reversed(self) -> Arc:
         return Arc(self.end, self.start, self.centre, not self.clockwise)

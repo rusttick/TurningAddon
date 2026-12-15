@@ -53,7 +53,28 @@ else:
 _path_selection = PathSelection.select
 
 
+class ThreadFaceGate(PathSelection.PathBaseGate):
+    """Lets through what a thread can be cut on: an outside cylinder about the spindle axis."""
+
+    def allow(self, doc, obj, sub):
+        from .PathTurnThread import thread_face
+
+        if not sub or not hasattr(obj, "Shape"):
+            return False
+        try:
+            thread_face(obj.Shape, sub)
+        except ValueError:
+            return False
+        return True
+
+
+def threadselect():
+    FreeCADGui.Selection.addSelectionGate(ThreadFaceGate())
+
+
 def _select_with_turning_fallback(op):
+    if op == "TurnThread":
+        return threadselect
     if op in ("TurnDrill", "TurnChamfer"):
         return PathSelection.profileselect
     try:
@@ -382,7 +403,7 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
             self.quantitySpinBoxes[prop].updateWidget()
         if prop in ("MinDiameter", "MaxDiameter", "StartDepth", "FinalDepth",
                     "ToolController", "ThreadStandard", "Mode", "ChamferPosition",
-                    "ChamferSize"):
+                    "ChamferSize", "Base"):
             self.updateContainment()
 
     def cleanupPage(self, obj):

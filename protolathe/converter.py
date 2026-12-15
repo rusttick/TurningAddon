@@ -15,7 +15,8 @@ WORD = re.compile(r"([A-Z])([-+]?(?:\d+\.?\d*|\.\d+))")
 COMMENT = re.compile(r"\(([^)]*)\)")
 OFFSET = {40: "CENTER", 41: "LEFT", 42: "RIGHT"}
 NOT_MODELLED = {83, 85, 92, 130, 138}
-THREAD_WORD = re.compile(r"\b(XB|ZB|XE|ZE|PI|NP|SP|SI|ST|A|S|T)\s*([-+]?(?:\d+\.?\d*|\.\d+))")
+THREAD_WORD = re.compile(r"\b(XB|ZB|XM|XE|ZE|PI|NP|SP|SI|ST|A|S|T)\s*([-+]?(?:\d+\.?\d*|\.\d+))")
+THREAD = re.compile(r"\bG13[78]\b")
 COMMENT_CHARACTERS = 9
 
 
@@ -53,11 +54,13 @@ def _blocks(program: str) -> list[_Block]:
     for line in program.split("%")[0].splitlines():
         found = COMMENT.search(line)
         code = COMMENT.sub(" ", line).upper()
-        if re.search(r"\bG137\b", code):
+        cycle = THREAD.search(code)
+        if cycle:
+            before, after = code[:cycle.start()], code[cycle.end():]
             blocks.append(_Block(
-                n=next((int(value) for letter, value in WORD.findall(code.split("G137")[0]) if letter == "N"), 0),
-                motion=None, words={}, codes=[137], text=found.group(1) if found else "",
-                thread={word: float(value) for word, value in THREAD_WORD.findall(code.split("G137")[1])}))
+                n=next((int(value) for letter, value in WORD.findall(before) if letter == "N"), 0),
+                motion=None, words={}, codes=[int(cycle.group()[1:])], text=found.group(1) if found else "",
+                thread={word: float(value) for word, value in THREAD_WORD.findall(after)}))
             continue
         words = [(letter, float(value)) for letter, value in WORD.findall(code)]
         if not words:
@@ -87,6 +90,7 @@ def events(program: str) -> list[Event]:
       nine characters in all (round 2).
     - G137 makes a THREAD, with side OUTSIDE for SI1 (round 2). Round 2 did not record what a
       G00 before it becomes; here it is a POSITION, since the thread carries its own begin point.
+      G138 is read the same way, with its minor diameter (manual 12.12; not yet loaded).
     """
     blocks = _blocks(program)
     moving = [i for i, block in enumerate(blocks) if block.motion is not None or
@@ -108,7 +112,7 @@ def events(program: str) -> list[Event]:
                 comment=f"N{block.n} {block.text}"[:COMMENT_CHARACTERS] if block.text else f"N{block.n}",
                 thread={"pitch": words["PI"], "passes": int(words["NP"]), "spring_passes": int(words["SP"]),
                         "plunge_angle": words["A"], "side": "OUTSIDE" if words["SI"] == 1 else "INSIDE",
-                        "starts": int(words["ST"])}))
+                        "starts": int(words["ST"]), **({"minor": words["XM"]} if "XM" in words else {})}))
             continue
         for g in block.codes:
             if g in (20, 21):

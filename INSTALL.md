@@ -93,6 +93,10 @@ from one. In the ToolBit:
 A grooving tool has none of these settings. Its path is the corner it is positioned by; give
 it R 0 in the lathe's tool table.
 
+A threading tool needs one setting: **TipRadius**, the radius of the insert's tip. Turn Thread
+works out how deep to cut from it, so a thread comes out loose or tight if it is wrong. The
+bundled Threading tool's 0.05 mm is a placeholder.
+
 ## 8. Set speed and feed
 
 Everything is on the **Turning Speed and Feed** page of an operation's panel. It edits the
@@ -103,8 +107,9 @@ operation's Tool Controller, so operations sharing a Tool Controller share these
   and the RPM it may not exceed.
 - **Feed:** Per minute or Per revolution, with its value.
 
-A thread is always cut at the fixed RPM. The post and the simulator both read these settings;
-the Tool Controller's own editor shows the same spindle speed and feed per minute.
+A thread is always cut at the fixed RPM and has no feed to set: it advances one pitch per
+revolution. The post and the simulator both read these settings; the Tool Controller's own
+editor shows the same spindle speed and feed per minute.
 
 ## 9. Post a program
 

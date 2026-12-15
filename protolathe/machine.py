@@ -40,8 +40,11 @@ class Machine:
     feed_per_rev_inch: tuple[float, float] = _setting((0.001, 0.099), "manual 12.12.1")
     feed_per_minute_mm: tuple[float, float] = _setting((2.5, 2500.0), "manual 12.12.1")
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
+    thread_cycle: str = _setting(
+        "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
+                "sets the thread's depth. Neither has been loaded at the lathe: round 3 D4 and D5")
     thread_infeed_overruns: bool = _setting(
-        True, "not known: whether G137 passes cut at a plunge angle end beyond Z END. Assumed so, by "
+        True, "not known: whether thread passes cut at a plunge angle end beyond Z END. Assumed so, by "
               "the thread depth times the tangent of the angle, until round 3 D4 says")
     line_end: str = _setting(
         "\r\n", "manual 12.12.2 note 3 (12.12.1 also allows a line feed alone); every file the lathe "
@@ -50,6 +53,8 @@ class Machine:
     def __post_init__(self):
         if self.units not in ("inch", "mm"):
             raise ValueError(f"units must be inch or mm, not {self.units!r}")
+        if self.thread_cycle not in ("G138", "G92"):
+            raise ValueError(f"a thread is written as G138 or G92, not {self.thread_cycle!r}")
         most = self.decimals_inch if self.units == "inch" else self.decimals_mm
         for name, wanted in (("axis", self.axis_decimals), ("feed", self.feed_decimals)):
             if wanted is not None and not 0 <= wanted <= most:

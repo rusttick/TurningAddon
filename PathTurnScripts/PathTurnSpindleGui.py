@@ -136,12 +136,14 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
     def _supportsCss(self, obj):
         return getattr(obj.Proxy, "supports_css", True)
 
+    def _feedIsPitch(self, obj):
+        """True for a thread: it advances one pitch per revolution and takes no feed from here."""
+        return getattr(obj.Proxy, "feed_is_pitch", False)
+
     def getSignalsForUpdate(self, obj):
-        signals = [
-            self.units.currentIndexChanged,
-            self.spindleSpeed.editingFinished,
-            self.feedPerMinute.editingFinished,
-        ]
+        signals = [self.units.currentIndexChanged, self.spindleSpeed.editingFinished]
+        if not self._feedIsPitch(obj):
+            signals.append(self.feedPerMinute.editingFinished)
         if self._supportsCss(obj):
             signals += [
                 self.spindleMode.currentIndexChanged,
@@ -179,6 +181,8 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
                            self.maxSpindleSpeedLabel, self.maxSpindleSpeed,
                            self.feedModeLabel, self.feedMode, self.feedPerRevLabel, self.feedPerRev):
                 widget.setVisible(supports_css)
+            for widget in (self.feedPerMinuteLabel, self.feedPerMinute):
+                widget.setVisible(not self._feedIsPitch(obj))
 
             mode, feed_mode = SPINDLE_MODE_RPM, FEED_PER_MINUTE
             if controller is not None:
@@ -222,6 +226,8 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
                 note = translate("Select a Tool Controller to configure speed and feed.")
             elif supports_css:
                 note = translate("Settings are shared by all operations using this Tool Controller.")
+            elif self._feedIsPitch(obj):
+                note = translate("A thread is cut at a fixed RPM. Its feed is one pitch per revolution.")
             else:
                 note = translate("This operation always uses fixed RPM.")
             self.spindleNote.setText(note)
@@ -264,10 +270,11 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
                 current = getattr(controller, name)
                 if (_number(current) if isinstance(value, float) else current) != value:
                     setattr(controller, name, value)
-            stored = controller_feed_per_minute(controller)
-            feed = kept(stored, self.feedPerMinute.value(), feed_per_minute_shown, feed_per_minute_stored, 0.1)
-            if feed != stored:
-                set_controller_feed_per_minute(controller, feed)
+            if not self._feedIsPitch(obj):
+                stored = controller_feed_per_minute(controller)
+                feed = kept(stored, self.feedPerMinute.value(), feed_per_minute_shown, feed_per_minute_stored, 0.1)
+                if feed != stored:
+                    set_controller_feed_per_minute(controller, feed)
         finally:
             self.updating = False
 
