@@ -451,7 +451,7 @@ class PathSim (QtCore.QThread):
 		return speeds
 
 	def turningSpeeds(self, operation, controller, operationLabel, controllerLabel):
-		"""Speeds for a turning operation, from its Tool Controller's Turning Speed and Feed page.
+		"""Speeds for a turning operation, from its Tool Controller.
 
 		Feed moves are timed move by move from the "turning" settings: constant surface speed
 		and feed per revolution both change with the diameter. HorizFeed and VertFeed hold the
@@ -466,7 +466,7 @@ class PathSim (QtCore.QThread):
 		missing = settings_problems(settings)
 		if missing:
 			raise ToolSetupError(
-				"{}: set {} on the Turning Speed and Feed page of Tool Controller '{}'.".format(
+				"{}: set {} in Tool Controller '{}'.".format(
 					operationLabel, " and ".join(missing), controllerLabel))
 		speeds = {"turning": settings}
 		for name in ("HorizRapid", "VertRapid"):

@@ -118,6 +118,9 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
     def _internal(obj):
         return str(obj.Mode) == MachiningMode.INTERNAL.value
 
+    def checks_the_bar(self, obj):
+        return self._internal(obj)
+
     def opExecute(self, obj):
         obj.FinishProgram = ""  # a failed operation must leave nothing to post
         super().opExecute(obj)

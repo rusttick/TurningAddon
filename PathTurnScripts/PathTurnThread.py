@@ -159,14 +159,11 @@ def nominal_size(standard, text, face, pitch=0.0, inside=False):
 class ObjectTurnThread(PathTurnBase.ObjectOp):
     supports_css = False
     feed_is_pitch = True  # one pitch per revolution: the Tool Controller's feed is not used
-    pass_offset_label = FreeCAD.Qt.translate("TurnPath", "Radial Pass Offset")
+    uses_pass_offset = False  # the control plans the passes, from Passes; the path shown has as many
     stock_guide_skip_feeds = True
 
     def initOperation(self, obj):
-        had_pass_offset = hasattr(obj, "PassOffset")
         super().initOperation(obj)
-        if not had_pass_offset:
-            obj.PassOffset = PathTurnBase.millimetres(0.1)
         self._addThreadProperties(obj)
         self.setEditorModes(obj, self.opFeatures(obj))
 
@@ -222,6 +219,23 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         # Until a face is selected the thread may be on either side, so a tool for either will do.
         return (self.selected_face(obj) is None and getattr(tool, "ToolPost", None) in ("Front", "Rear")
                 and getattr(tool, "Mode", None) == MachiningMode.INTERNAL.value)
+
+    def checks_the_bar(self, obj):
+        return self.is_bore(obj)
+
+    def leaves_the_part(self, obj):
+        """True when the selected face is a bore whose thread runs out of the back of the part."""
+        try:
+            found = self.thread_length(obj)
+        except ValueError:  # the operation says what is wrong when it runs
+            return False
+        return found is not None and found.leaves is not None
+
+    @staticmethod
+    def _pass_depth(obj):
+        """The depth of each pass of the path shown: the thread's depth in the operation's passes."""
+        depth = abs(obj.MaxDiameter.Value - obj.MinDiameter.Value) / 2
+        return depth / max(1, obj.Passes) * (1 + 1e-6)  # or rounding makes one pass more
 
     def required_tool_mode(self, obj=None):
         inside = obj is not None and self.is_bore(obj)
@@ -563,7 +577,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             raise ValueError(FreeCAD.Qt.translate("PathTurn", "Threading requires a parent CAM job."))
         return {
             "pitch": obj.Pitch.Value,
-            "pass_offset": obj.PassOffset.Value,
+            "pass_offset": self._pass_depth(obj),
             "spring_passes": obj.SpringPasses,
             "clearance": job.SetupSheet.SafeHeightOffset.Value,
         }
@@ -621,9 +635,8 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         check_far_side(found.contour, tool, inward + feeds, 0.0, smallest_bore(obj.ToolController))
         warn_unchecked_bar(obj, obj.ToolController)
 
-        step = obj.PassOffset.Value
-        count = max(1, math.ceil(depth / step - 1e-9))
-        radii = [min(root, face.radius + step * (index + 1)) for index in range(count)]
+        count = max(1, obj.Passes)
+        radii = [face.radius + depth * (index + 1) / count for index in range(count)]
         commands = [("G0", {"X": point.x, "Z": point.z}) for point in (*cut.way_in, cut.at)]
         for radius in [*radii, *[root] * obj.SpringPasses]:
             commands += [("G0", {"X": radius, "Z": start}), ("G1", {"X": radius, "Z": end, "K": pitch}),
@@ -742,7 +755,7 @@ def _run_out_thread(base):
 
 
 def SetupProperties():
-    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle", "RunIn", "RunOut", "EndsInMaterial"]
+    return ["Pitch", "SpringPasses", "Passes", "Starts", "PlungeAngle", "RunIn", "RunOut", "EndsInMaterial"]
 
 
 def Create(name, obj=None, parentJob=None):

@@ -23,10 +23,10 @@ from PySide import QtCore, QtGui
 import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
 from PathTurnScripts import PathTurnHelp, PathTurnHelpGui
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
-from PathTurnScripts.PathTurnBore import ensure_smallest_bore, smallest_bore
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
-from PathTurnScripts.PathTurnSpindleGui import TaskPanelToolControllerWithSpindlePage
+from PathTurnScripts import PathTurnControllerGui
+from PathTurnScripts.PathTurnControllerGui import TaskPanelToolPage
 from PathTurnScripts.PathTurnToolBit import post_from_parameters
 
 __title__ = "Path Turn Base Gui"
@@ -43,6 +43,8 @@ for _iconFile in os.listdir(_iconDir):
             _svg = _f.read()
         FreeCADGui.addIcon(os.path.splitext(_iconFile)[0], _svg, "SVG")
         FreeCADGui.addIcon(":/icons/" + _iconFile, _svg, "SVG")
+
+PathTurnControllerGui.install()
 
 LOGLEVEL = False
 
@@ -223,12 +225,11 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
     }
 
     taskPanelDiametersPage = TaskPanelContainment
-    taskPanelToolControllerPage = TaskPanelToolControllerWithSpindlePage
+    taskPanelToolControllerPage = TaskPanelToolPage
 
     quantity_fields = {
         "PassOffset": "passOffset",
         "StockToLeave": "stockToLeave",
-        "FinishPassOffset": "finishPassOffset",
     }
 
     def initPage(self, obj):
@@ -249,10 +250,7 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
         self.form.showStock = self.containment_page.form.showStock
         if not getattr(obj.Proxy, "supports_stock_guide", True):
             self.form.showStock.setChecked(False)
-            self.form.showStock.setEnabled(False)
-            reason = getattr(obj.Proxy, "stock_guide_unavailable_reason", None)
-            self.form.showStock.setToolTip(
-                reason or FreeCAD.Qt.translate("PathTurn", "The stock guide is unavailable for this operation."))
+            self.form.showStock.hide()
         self.containment = ContainmentPreview(
             obj.ViewObject.RootNode, self.finishContainmentDrag,
             lambda name: name in self.containment_page.widgets
@@ -443,6 +441,7 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
         form = FreeCADGui.PySideUic.loadUi(turnUi)
         form.chamferFront.setIcon(QtGui.QIcon(os.path.join(_iconDir, "CAM-TurnChamferFront.svg")))
         form.chamferBack.setIcon(QtGui.QIcon(os.path.join(_iconDir, "CAM-TurnChamferBack.svg")))
+        form.finishPasses.setMinimum(1)
         PathTurnHelpGui.end_rows(form)
         return form
 
@@ -450,9 +449,7 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
     def addLengthRow(form, name, label):
         """Add a labelled length field below the panel's other rows."""
         title = QtGui.QLabel(label, form)
-        field = FreeCADGui.UiLoader().createWidget("Gui::QuantitySpinBox")
-        field.setProperty("unit", FreeCAD.Units.Quantity(1, FreeCAD.Units.Length).getUserPreferred()[2])
-        field.setProperty("minimum", 0.0)
+        field = PathTurnControllerGui.length_field(form)
         setattr(form, name, field)
         setattr(form, name + "Label", title)
         layout = form.layout()
@@ -485,27 +482,14 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
                 self.form.direction.setCurrentIndex(
                     self.form.direction.findText(str(obj.Direction)))
                 self.form.direction.blockSignals(False)
-            controller_page = next(
-                (page for page in self.parent.featurePages
-                 if isinstance(page, PathOpGui.TaskPanelToolControllerPage)), None)
-            if controller_page is None:
-                raise RuntimeError(FreeCAD.Qt.translate(
-                    "PathTurn", "CAM did not create a Tool Controller page."))
-            previous = obj.ToolController
-            controller_page.setupToolController()
-            if obj.ToolController != previous and obj.ToolController is not None:
+            tool_page = next(page for page in self.parent.featurePages if isinstance(page, TaskPanelToolPage))
+            if tool_page.keep_supported(obj):
                 PathLog.warning(FreeCAD.Qt.translate(
                     "PathTurn", "Replacing incompatible Tool Controller with {name}.").format(
                         name=obj.ToolController.Label))
-            elif not obj.Proxy.isToolSupported(obj, getattr(obj.ToolController, "Tool", None)):
-                PathLog.warning(FreeCAD.Qt.translate(
-                    "PathTurn", "No compatible Tool Controller for the selected machining mode."))
         elif has_direction:
             obj.Direction = self.form.direction.currentText()
         self._setPassOffsetLabel(obj)
-
-        if hasattr(obj, "FinishPassOffset"):
-            self.quantitySpinBoxes["FinishPassOffset"].updateProperty()
 
     def setFields(self, obj):
         '''setFields(obj) ... transfers obj's property values to UI'''
@@ -524,11 +508,6 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
             self.quantitySpinBoxes["StockToLeave"].updateWidget()
         if used["AllowGrooving"]:
             self.form.allowGrooving.setChecked(obj.AllowGrooving)
-        has_finish_offset = hasattr(obj, "FinishPassOffset")
-        self.form.finishPassOffset.setVisible(has_finish_offset)
-        self.form.finishPassOffsetLabel.setVisible(has_finish_offset)
-        if has_finish_offset:
-            self.quantitySpinBoxes["FinishPassOffset"].updateWidget()
         has_mode = hasattr(obj, "Mode")
         has_direction = (hasattr(obj, "Direction")
                          and getattr(obj.Proxy, "supports_direction_control", True))
@@ -570,8 +549,6 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
         if (hasattr(obj, "Direction")
                 and getattr(obj.Proxy, "supports_direction_control", True)):
             signals.append(self.form.direction.currentIndexChanged)
-        if hasattr(obj, "FinishPassOffset"):
-            signals.append(self.form.finishPassOffset.editingFinished)
 
         return signals
 
@@ -582,7 +559,7 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
 
 
 class RetractionModeFields:
-    """Retraction mode selector for pecking operations; Peck depth is enabled only while pecking."""
+    """Retraction mode selector for pecking operations; Peck depth is shown only while pecking."""
 
     def _setupRetractionMode(self, form):
         for mode in RETRACTION_MODES:
@@ -592,12 +569,11 @@ class RetractionModeFields:
     def _updatePeckFields(self, *args):
         pecking = self.form.retractionMode.currentData() != NO_RETRACT
         for field in ("peckDepth", "peckDepthLabel"):
-            getattr(self.form, field).setEnabled(pecking)
+            getattr(self.form, field).setVisible(pecking)
 
     def _setRetractionFields(self, obj):
-        for name in ("retractionMode", "peckDepth"):
-            getattr(self.form, name).show()
-            getattr(self.form, name + "Label").show()
+        self.form.retractionMode.show()
+        self.form.retractionModeLabel.show()
         self.quantitySpinBoxes["PeckDepth"].updateWidget()
         blocked = self.form.retractionMode.blockSignals(True)
         self.form.retractionMode.setCurrentIndex(
@@ -612,33 +588,3 @@ class RetractionModeFields:
 
     def _retractionSignals(self):
         return [self.form.retractionMode.currentIndexChanged, self.form.peckDepth.editingFinished]
-
-
-class SmallestBoreField:
-    """The smallest bore the tool's bar enters, shown while the operation works inside a bore.
-
-    The Tool Controller keeps it. The page says with works_in_a_bore() when the field applies.
-    """
-
-    def _addSmallestBore(self, form):
-        self.addLengthRow(form, "smallestBore", FreeCAD.Qt.translate("PathTurn", "Smallest bore"))
-
-    def _setSmallestBore(self, obj):
-        controller = getattr(obj, "ToolController", None)
-        shown = controller is not None and self.works_in_a_bore(obj)
-        self.form.smallestBoreLabel.setVisible(shown)
-        self.form.smallestBore.setVisible(shown)
-        if shown:
-            blocked = self.form.smallestBore.blockSignals(True)
-            self.form.smallestBore.setProperty("rawValue", smallest_bore(controller))
-            self.form.smallestBore.blockSignals(blocked)
-
-    def _getSmallestBore(self, obj):
-        controller = getattr(obj, "ToolController", None)
-        if controller is None or not self.works_in_a_bore(obj) or self.form.smallestBore.isHidden():
-            return
-        value = float(self.form.smallestBore.property("rawValue"))
-        ensure_smallest_bore(controller)
-        if abs(value - smallest_bore(controller)) > 1e-6:
-            controller.TurnSmallestBore = value
-            obj.touch()

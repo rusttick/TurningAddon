@@ -170,7 +170,6 @@ class ObjectOp(PathOp.ObjectOp):
     uses_stock_to_leave = False
     uses_allow_grooving = False
     pass_offset_label = translate("TurnPath", "Pass Offset")
-    has_finish_offset = False
     supports_internal_mode = False
     supports_direction_control = True
     direction_tooltip = translate("TurnPath", "Cutting direction")
@@ -204,10 +203,6 @@ class ObjectOp(PathOp.ObjectOp):
         if self.uses_allow_grooving:
             obj.addProperty("App::PropertyBool", "AllowGrooving", "Turn Path",
                             translate("TurnPath", "Minimum Diameter for Operation"))
-        if self.has_finish_offset:
-            obj.addProperty("App::PropertyLength", "FinishPassOffset", "Turn Path",
-                            translate("TurnPath", "Finish Pass Offset"))
-            obj.FinishPassOffset = millimetres(0.0)
         if self.supports_internal_mode:
             self._addModeAndDirection(obj)
         self.setEditorModes(obj, self.opFeatures(obj))
@@ -326,6 +321,10 @@ class ObjectOp(PathOp.ObjectOp):
         if is_drill_tool(tool) or getattr(tool, "ToolPost", None) not in ("Front", "Rear"):
             return False
         return getattr(tool, "Mode", None) in (None, self.required_tool_mode(obj))
+
+    def checks_the_bar(self, obj):
+        """True when the operation holds the tool's bar against the bore it works in."""
+        return False
 
     def required_tool_mode(self, obj=None):
         """Return the tool Mode string required by this operation."""

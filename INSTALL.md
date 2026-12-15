@@ -96,31 +96,34 @@ from one. In the ToolBit:
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
 
 A boring bar needs one number more, which belongs to the Tool Controller: **Smallest bore**, the
-smallest bore diameter its catalogue page allows. Turn Finish shows the field when Mode is
-Internal. At 0 the bar is not checked, and the posted file says so.
+smallest bore diameter its catalogue page allows. At 0 the bar is not checked, and the posted file
+says so.
 
 A grooving tool has none of these settings. Its path is the corner it is positioned by; give
 it R 0 in the lathe's tool table.
 
 A threading tool needs **Mode**, Internal for a bar that threads bores and External otherwise, and
 **TipRadius**, the radius of the insert's tip. An internal one also needs **Smallest bore**, as a
-boring bar does; Turn Thread shows the field when the selected face is a bore. Turn Thread
-works out how deep to cut from it, so a thread comes out loose or tight if it is wrong. The
-bundled Threading tool's 0.05 mm is a placeholder.
+boring bar does. Turn Thread works out how deep to cut from the TipRadius, so a thread comes out
+loose or tight if it is wrong. The bundled Threading tool's 0.05 mm is a placeholder.
 
 ## 8. Set speed and feed
 
-Everything is on the **Turning Speed and Feed** page of an operation's panel. It edits the
-operation's Tool Controller, so operations sharing a Tool Controller share these settings.
+A tool's speed and feed are in its Tool Controller, with its name, number and smallest bore. Open it
+by double-clicking it in the job's tree, or with **Edit Tool Controller** on an operation's **Tool**
+tab. All the operations that use it change with it; the editor names them.
 
 - **Units:** inch (ft/min, in/min, in/rev) or metric (m/min, mm/min, mm/rev).
-- **Mode:** Fixed RPM, with the spindle speed; or Constant Surface Speed, with the surface speed
-  and the RPM it may not exceed.
-- **Feed:** Per minute or Per revolution, with its value.
+- **Speed:** Constant Surface Speed, with the surface speed and the RPM it may not exceed; or
+  Fixed RPM, with the spindle speed.
+- **Feed:** Per revolution or Per minute, with its value.
 
-A thread is always cut at the fixed RPM and has no feed to set: it advances one pitch per
-revolution. The post and the simulator both read these settings; the Tool Controller's own
-editor shows the same spindle speed and feed per minute.
+The editor shows only what the tool's operations use: a drill has a fixed RPM and a feed per minute,
+and a thread a fixed RPM alone, since it advances one pitch per revolution.
+
+To rough and finish with one insert at different speeds, press **Copy for This Operation** on the
+Tool tab of one of them. Both Tool Controllers have the tool's number, and no tool change is posted
+between them.
 
 ## 9. Post a program
 

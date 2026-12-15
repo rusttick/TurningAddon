@@ -54,7 +54,7 @@ class SpeedAndFeedTest(unittest.TestCase):
         with self.assertRaises(ToolSetupError) as refused:
             self.simulator.operationSpeeds(self.finish)
         self.assertIn("a spindle speed and a feed per minute", str(refused.exception))
-        self.assertIn("Turning Speed and Feed page", str(refused.exception))
+        self.assertIn(f"Tool Controller '{self.controller.Label}'", str(refused.exception))
 
     def test_fixed_rpm_and_feed_per_minute_still_work(self):
         self.controller.SpindleSpeed = 600

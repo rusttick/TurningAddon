@@ -181,7 +181,7 @@ class PostTest(unittest.TestCase):
         self.assertIn("G99\r\n", text)
         self.assertIn("G41 G01 X0.0000 Z0.0000 F0.0040\r\n", text)
 
-    def test_missing_speed_or_feed_names_the_page(self):
+    def test_missing_speed_or_feed_names_the_tool_controller(self):
         job, controller = self.job("c2_profile")
         self.finish(job, controller)
         controller.HorizFeed = 0
@@ -189,7 +189,7 @@ class PostTest(unittest.TestCase):
         with self.assertRaises(ValueError) as refused:
             self.post(job)
         self.assertIn("set a spindle speed", str(refused.exception))
-        self.assertIn("Turning Speed and Feed page", str(refused.exception))
+        self.assertIn(f"{controller.Label}: set", str(refused.exception))
         controller.TurnSpindleMode = "CSS"
         controller.TurnSurfaceSpeed = 121.92
         with self.assertRaises(ValueError) as refused:

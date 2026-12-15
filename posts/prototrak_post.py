@@ -140,23 +140,23 @@ class Prototrak(PostProcessor):
         else:
             if float(controller.SpindleSpeed) <= 0:
                 raise ValueError(translate(
-                    "CAM", "{label}: set a spindle speed, or choose Constant Surface Speed, on the "
-                           "Turning Speed and Feed page.").format(label=controller.Label))
+                    "CAM", "{label}: set a spindle speed, or choose Constant Surface Speed. Open this Tool "
+                           "Controller in the job's tree.").format(label=controller.Label))
             spindle = Spindle(constant_surface_speed=False, speed=float(controller.SpindleSpeed))
             limit = ""
         if css_allowed and str(getattr(controller, "TurnFeedMode", "Per minute")) == "Per revolution":
             per_rev = controller.TurnFeedPerRev.Value
             if per_rev <= 0:
                 raise ValueError(translate(
-                    "CAM", "{label}: set a feed per revolution on the Turning Speed and Feed page.").format(
-                        label=controller.Label))
+                    "CAM", "{label}: set a feed per revolution. Open this Tool Controller in the job's "
+                           "tree.").format(label=controller.Label))
             feed = Feed(per_rev=True, rate=per_rev * machine.per_mm)
         else:
             per_minute = controller.HorizFeed.getValueAs("mm/min").Value
             if per_minute <= 0:
                 raise ValueError(translate(
-                    "CAM", "{label}: set a feed per minute, or choose Per revolution, on the Turning "
-                           "Speed and Feed page.").format(label=controller.Label))
+                    "CAM", "{label}: set a feed per minute, or choose Per revolution. Open this Tool "
+                           "Controller in the job's tree.").format(label=controller.Label))
             feed = Feed(per_rev=False, rate=per_minute * machine.per_mm)
         return spindle, feed, limit
 
@@ -245,8 +245,8 @@ class Prototrak(PostProcessor):
                     label=operation.Label))
         if float(controller.SpindleSpeed) <= 0:
             raise ValueError(translate(
-                "CAM", "{label}: set a spindle speed on the Turning Speed and Feed page. A thread is "
-                       "cut at a fixed RPM.").format(label=controller.Label))
+                "CAM", "{label}: set a spindle speed. A thread is cut at a fixed RPM. Open this Tool "
+                       "Controller in the job's tree.").format(label=controller.Label))
         try:
             spec = operation.Proxy.thread_spec(operation)
         except ValueError as error:

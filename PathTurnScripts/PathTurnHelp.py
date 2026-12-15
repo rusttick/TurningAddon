@@ -39,11 +39,6 @@ COMMON_FIELDS = {
     "allowGrooving": translate(
         "Off: recesses behind a shoulder, such as a thread relief, are passed over as if filled in.\n"
         "On: the tool goes down into them, as far as its shape fits. Meant for a grooving tool."),
-    "smallestBore": translate(
-        "The smallest bore diameter the bar fits into, from its catalogue page.\n"
-        "The operation is refused where the bore leaves the bar less room than this. At 0 the bar is not "
-        "checked, and the posted file says so.\n"
-        "Kept on the Tool Controller, so it is the same for every operation that uses it."),
 }
 
 FIELDS = {
@@ -67,7 +62,7 @@ FIELDS = {
         "passOffset": translate("Distance between passes, measured square to the surface."),
         "finishPasses": translate(
             "How many passes follow the shape. The farthest out is cut first and the nearest last, which "
-            "stops at Stock to leave. 0 cuts nothing."),
+            "stops at Stock to leave."),
     },
     "TurnFinish": {
         "mode": translate(
@@ -100,7 +95,7 @@ FIELDS = {
             "None: one feed to full depth.\n"
             "Partial Retract: steps of Peck depth, backing up one drill diameter after each to break the chip.\n"
             "Full Retract: steps of Peck depth, coming out of the hole after each to clear the chips."),
-        "peckDepth": translate("The most new depth in one step. Starts at one drill diameter. Not used with None."),
+        "peckDepth": translate("The most new depth in one step. Starts at one drill diameter."),
         "tipCompensation": translate(
             "None: the drill's point stops at Axial Min, so the hole is full size only to a little above it.\n"
             "Tool Tip: the point goes deeper by its own length, so the hole is full size down to Axial Min."),
@@ -111,7 +106,7 @@ FIELDS = {
             "None: one feed to full depth.\n"
             "Partial Retract: steps of Peck depth, backing off one blade width after each to break the chip.\n"
             "Full Retract: steps of Peck depth, coming out of the cut after each to clear the chips."),
-        "peckDepth": translate("The most new depth in one step, on the radius. Not used with None."),
+        "peckDepth": translate("The most new depth in one step, on the radius."),
     },
     "TurnThread": {
         "threadStandard": translate(
@@ -132,9 +127,6 @@ FIELDS = {
         "threadMinor": translate(
             "The diameter the insert's tip is cut to: the thread's minor diameter outside, its major diameter "
             "in a bore. The selected face gives the other one."),
-        "passOffset": translate(
-            "Depth of each pass in the path FreeCAD draws and checks.\n"
-            "It does not reach the machine: the control plans its own passes from Passes and Plunge Angle."),
         "threadPasses": translate(
             "How many passes the control takes to full depth. It divides the depth between them itself. "
             "More passes make lighter cuts."),
@@ -183,35 +175,42 @@ CONTAINMENT_FIELDS = {
 }
 
 TOOL_FIELDS = {
-    "toolController": translate(
-        "The tool this operation uses, with its speeds and feeds.\n"
-        "Other operations can use the same one. To give this operation settings of its own, choose Copy at "
-        "the bottom of the list. The copy loses the turning speeds and feeds and Smallest bore: set them again."),
-    "coolantController": translate("Kept with the operation, but the ProtoTRAK post does not write it."),
-    "tcName": translate("The Tool Controller's name in the job."),
-    "tcNumber": translate("The tool's number in the posted file. It must be the tool's number on the lathe."),
-    "horizFeed": translate("The feed per minute. The Turning Speed and Feed tab shows the same value."),
-    "vertFeed": translate("Kept equal to the horizontal feed when you set the feed on the Turning Speed and Feed tab."),
-    **dict.fromkeys(
-        ("leadInFeed", "leadOutFeed", "rampFeed", "noEngagementFeed", "horizRapid", "vertRapid"),
-        translate("For milling. Turning operations do not use it.")),
-    "spindleSpeed": translate("The fixed RPM. The Turning Speed and Feed tab shows the same value."),
-    "spindleDirection": translate("Not used by the ProtoTRAK post, which always starts the spindle forward (M03)."),
+    "tool": translate("The job's tools that suit this operation. Each is a Tool Controller in the job: a tool with "
+                      "its number, speed and feed."),
+    "speed": translate("The spindle speed this operation is posted with. Change it with Edit Tool Controller."),
+    "feed": translate("The feed this operation is posted with. Change it with Edit Tool Controller."),
+    "bore": translate("The smallest bore the tool's bar fits into. The operation is refused where the bore leaves "
+                      "less room. Change it with Edit Tool Controller."),
+    "sharedWith": translate("These operations use the same Tool Controller, so they change with it."),
+    "editTool": translate("Change the name, number, speed and feed. Every operation that uses this Tool Controller "
+                          "changes."),
+    "copyTool": translate(
+        "Give this operation a speed and feed of its own: a second Tool Controller for the same tool and number. "
+        "The other operations keep the one they have.\n"
+        "The lathe sees one tool, so no tool change is posted between them."),
+}
+
+CONTROLLER_FIELDS = {
+    "tcName": translate("What the job calls it. With two for one tool, say what each is for: T10 rough, T10 finish."),
+    "tcNumber": translate("The tool's number on the lathe. Two Tool Controllers may share it when they are for the "
+                          "same tool."),
+    "smallestBore": translate(
+        "The smallest bore diameter the bar fits into, from its catalogue page.\n"
+        "An operation is refused where the bore leaves the bar less room than this. 0 means not known: the bar is "
+        "not checked, and the posted file says so."),
 }
 
 SPEED_FIELDS = {
     "units": translate(
-        "The units this tab shows and takes.\n"
         "Inch: ft/min, in/min and in/rev. Metric: m/min, mm/min and mm/rev.\n"
-        "The settings themselves do not change."),
+        "Changing it converts what is shown; the settings stay the same."),
     "spindleMode": translate(
         "Fixed RPM: one speed, whatever the diameter.\n"
         "Constant Surface Speed: the spindle turns faster as the diameter gets smaller, so the metal always "
         "passes the insert at the same speed."),
-    "spindleSpeed": translate("Spindle speed for Fixed RPM. Threads always use it."),
+    "spindleSpeed": translate("The spindle's speed at a fixed RPM. Threads are always cut at this one."),
     "surfaceSpeed": translate(
-        "How fast the metal passes the insert: the cutting speed on the insert's box. Used by Constant "
-        "Surface Speed."),
+        "How fast the metal passes the insert: the cutting speed on the insert's box."),
     "maxSpindleSpeed": translate(
         "The speed Constant Surface Speed may not exceed as the diameter nears zero.\n"
         "The simulator keeps to it. A ProtoTRAK file can only state it in its header: set the same limit at "
@@ -227,11 +226,8 @@ SPEED_FIELDS = {
 
 FACE_FIELDS = {
     "baseList": translate("The face the thread is cut on. Click it to highlight it in the 3D view."),
-    "addBase": translate("Use the face selected in the 3D view, in place of the one listed."),
-    "deleteBase": translate("Remove the face selected in the list."),
-    "clearBase": translate("Remove the face."),
-    "geometryImportList": translate("Another operation of this job, to take the face from."),
-    "geometryImportButton": translate("Use the same face as the operation chosen on the left."),
+    "addBase": translate("Cut the thread on the face selected in the 3D view."),
+    "deleteBase": translate("Take the face off this operation."),
 }
 
 
@@ -243,35 +239,29 @@ def fields(operation):
 # ---------------------------------------------------------------------------------------------
 # Tabs. An operation's own tab may have a variant, named after the setting that asks for it.
 
-_TIP_CENTRE = translate(
-    "<p>To post it, the tool must be positioned by the centre of its nose: Compensation at <b>Tip centre</b> "
-    "on the ToolBit.</p>")
-
 OPERATIONS = {
     "TurnRough": TabHelp(translate(
         "<p>Takes the bulk of the material off in straight passes, and leaves <b>Stock to leave</b> for a "
-        "later cut to remove. Passes run from the outside in, over the area the Containment tab allows.</p>")
-        + _TIP_CENTRE, "rough_axial"),
+        "later cut to remove. Passes run from the outside in, over the area the Containment tab allows.</p>"), "rough_axial"),
     "TurnRough/Radial": TabHelp(translate(
         "<p>Takes the bulk of the material off in straight plunges, stepping toward the chuck. Use it to face "
         "the end of the stock. With a grooving tool and <b>Allow Grooving</b> it cuts grooves and thread "
-        "reliefs.</p>") + _TIP_CENTRE, "rough_radial"),
+        "reliefs.</p>"), "rough_radial"),
     "TurnRough/Internal": TabHelp(translate(
         "<p>Opens out a bore in straight passes, from the middle outward, and leaves <b>Stock to leave</b> for a "
         "later cut to remove. The hole must already be there for the bar to enter: on the Containment tab, set "
         "Radial Min to its radius.</p>"
-        "<p>Nothing here checks the bar itself against the bore.</p>") + _TIP_CENTRE),
+        "<p>Nothing here checks the bar itself against the bore.</p>")),
     "TurnProfile/Internal": TabHelp(translate(
         "<p>Follows the shape of the bore in one or more passes, each nearer the wall than the last. FreeCAD "
         "works out the path for the tool's nose, in short straight moves.</p>"
         "<p>For the final size use <b>Turn Finish</b>, which posts the part's true lines and arcs and checks the "
-        "bar.</p>") + _TIP_CENTRE),
+        "bar.</p>")),
     "TurnProfile": TabHelp(translate(
         "<p>Follows the shape of the part in one or more passes, each nearer than the last. FreeCAD works out "
         "the path for the tool's nose, in short straight moves.</p>"
         "<p>For the final size use <b>Turn Finish</b>, which posts the part's true lines and arcs. Turn Profile "
-        "suits leaving an even layer after roughing, and finishing a groove.</p>")
-        + _TIP_CENTRE, "profile"),
+        "suits leaving an even layer after roughing, and finishing a groove.</p>"), "profile"),
     "TurnFinish": TabHelp(translate(
         "<p>One pass to final size along the part's exact outside contour, toward the chuck. The file holds the "
         "part's own lines and arcs, and the control offsets them by the nose radius in <b>its</b> tool table. "
@@ -282,17 +272,18 @@ OPERATIONS = {
         "<p>One pass to final size along the bore, from its mouth toward the chuck. The tool goes in and comes "
         "out along Z. The file holds the part's own lines and arcs, and the control offsets them by the nose "
         "radius in <b>its</b> tool table, which must equal the ToolBit's TipRadius.</p>"
-        "<p>The insert is checked against both sides of the bore, and the bar against <b>Smallest bore</b>. The "
+        "<p>The insert is checked against both sides of the bore, and the bar against the <b>Smallest bore</b> of "
+        "its Tool Controller. The "
         "end of the bar is not checked against the bottom.</p>"), "finish_bore"),
     "TurnChamfer": TabHelp(translate(
         "<p>Breaks one sharp corner of the model with a 45 degree chamfer. Leave the corner sharp in the model: "
         "a chamfer already drawn there is cut by Turn Finish with the rest of the contour.</p>"
         "<p>The corner is where two limits on the Containment tab meet: Axial Max for <b>Front</b> or Axial Min "
-        "for <b>Back</b>, with Radial Max outside or Radial Min in a bore.</p>") + _TIP_CENTRE, "chamfer"),
+        "for <b>Back</b>, with Radial Max outside or Radial Min in a bore.</p>"), "chamfer"),
     "TurnChamfer/Internal": TabHelp(translate(
         "<p>Breaks one sharp corner of a bore with a 45 degree chamfer. Leave the corner sharp in the model.</p>"
         "<p>The corner is where two limits on the Containment tab meet: Axial Max for <b>Front</b>, the bore's "
-        "mouth, or Axial Min for <b>Back</b>, with Radial Min at the bore.</p>") + _TIP_CENTRE),
+        "mouth, or Axial Min for <b>Back</b>, with Radial Min at the bore.</p>")),
     "TurnDrill": TabHelp(translate(
         "<p>Drills on the spindle axis, from Axial Max to Axial Min on the Containment tab. The hole's size is "
         "the drill's. <b>Extra offset</b> decides whether Axial Min is the depth of the point or of the full "
@@ -301,8 +292,8 @@ OPERATIONS = {
     "TurnPartoff": TabHelp(translate(
         "<p>Cuts the finished part off the stock. Axial Max on the Containment tab is the back of the part, and "
         "the blade stays on the chuck side of it. Radial Min is how deep it goes: 0 cuts right through.</p>"
-        "<p>Constant Surface Speed speeds the spindle up as the blade nears the centre. Set Maximum spindle "
-        "speed, or use Fixed RPM.</p>"), "partoff"),
+        "<p>At Constant Surface Speed the spindle speeds up as the blade nears the centre, as far as the Tool "
+        "Controller's maximum.</p>"), "partoff"),
     "TurnThread": TabHelp(translate(
         "<p>Cuts a straight thread on the outside diameter chosen on the Thread Face tab. The face gives the "
         "major diameter, the start and the end. The size, pitch and class here, with the TipRadius of the "
@@ -332,24 +323,24 @@ CONTAINMENT = {
     "TurnFinish": _CONTAINMENT + translate(
         "<p>Only the part of the contour inside the box is cut, and it must be one unbroken stretch. To finish "
         "past a groove, use a second Turn Finish with its own limits.</p>") + _CHUCK,
-    "TurnChamfer": _CONTAINMENT + translate(
-        "<p>Only two limits are used: the ones that meet at the corner to break. Select the corner's edge in the 3D "
-        "view and press the arrows to set them. The other two follow from Chamfer Size.</p>"),
+    "TurnChamfer": translate(
+        "<p>The two limits that meet at the corner to break. <b>Radial</b> limits are radii, not diameters, and "
+        "<b>axial</b> limits are Z positions. Select the corner's edge in the 3D view and press the arrows to set "
+        "them both.</p>"
+        "<p>Which two they are follows from Machining Mode and Chamfer Position on the Operation tab.</p>"),
     "TurnDrill": translate(
-        "<p>Axial Max is where the hole starts and Axial Min how deep it goes. Both are Z positions. The radial "
-        "limits are the drill's own and cannot be set.</p>"),
-    "TurnPartoff": _CONTAINMENT + translate(
-        "<p><b>Axial Max</b> is the back of the finished part and starts at the model's. Axial Min follows from "
-        "the width of the blade. The cut runs from Radial Max in to Radial Min; 0 cuts right through.</p>"),
-    "TurnThread": _CONTAINMENT + translate(
-        "<p>The face on the Thread Face tab sets all four, and they follow the model. Axial Max includes the "
-        "run-in and Axial Min is where the thread ends. Type an axial limit only to overrule the face.</p>"),
+        "<p>Axial Max is where the hole starts and Axial Min how deep it goes. Both are Z positions. The drill "
+        "gives the hole its diameter.</p>"),
+    "TurnPartoff": translate(
+        "<p><b>Axial Max</b> is the Z of the back of the finished part, and starts at the model's. The blade cuts on "
+        "the chuck side of it.</p>"
+        "<p>The cut runs from Radial Max in to Radial Min. Both are radii, not diameters; a Radial Min of 0 cuts "
+        "right through.</p>"),
+    "TurnThread": translate(
+        "<p>Where the thread starts and ends, as Z positions. The face on the Thread Face tab sets both, and they "
+        "follow the model: Axial Max includes the run-in, and Axial Min is in the relief or past the back. Type a "
+        "value to overrule the face.</p>"),
 }
-
-_SPEED = translate(
-    "<p>The speed and feed the file is posted with. They belong to the <b>Tool Controller</b>, not to this "
-    "operation: a change here changes every operation that uses the same one.</p>")
-
 
 def operation_tab(operation, variant=""):
     """The help of an operation's own tab, for the setting it is at if that has its own."""
@@ -358,37 +349,40 @@ def operation_tab(operation, variant=""):
 
 def containment_tab(operation):
     # The drill's two limits and the parting blade's are on the diagrams of their own tabs.
-    diagram = {"TurnDrill": "drill", "TurnPartoff": "partoff", "TurnChamfer": "chamfer"}.get(operation, "containment")
+    diagram = {"TurnDrill": "drill", "TurnPartoff": "partoff", "TurnChamfer": "chamfer",
+               "TurnThread": ""}.get(operation, "containment")
     return TabHelp(CONTAINMENT[operation], diagram)
 
 
-def speed_tab(operation):
-    if operation == "TurnThread":
-        return TabHelp(_SPEED + translate(
-            "<p>A thread is cut at a fixed RPM and advances one pitch per turn, so it has no feed to set. Keep the "
-            "speed low enough for the slide to follow: RPM times pitch is its feed per minute.</p>"))
-    if operation == "TurnDrill":
-        return TabHelp(_SPEED + translate(
-            "<p>A drill on the axis turns at a fixed RPM: Constant Surface Speed has no diameter to go by.</p>"))
-    return TabHelp(_SPEED + translate(
+def controller_editor(needs):
+    """The help of the Tool Controller editor, for what its operations need: see PathTurnController.Needs."""
+    if not needs.feed:
+        return TabHelp(translate(
+            "<p>A thread advances one pitch per turn of the spindle, so it has no feed to set. Keep the speed low "
+            "enough for the slide to follow: RPM times pitch is how far it moves in a minute.</p>"))
+    if not needs.surface_speed:
+        return TabHelp(translate(
+            "<p>A drill on the spindle axis turns at a fixed speed. Work it out from the drill's diameter.</p>"))
+    return TabHelp(translate(
         "<p>An insert's box gives a surface speed and a feed per revolution. <b>Constant Surface Speed</b> with "
         "<b>Per revolution</b> takes both as they are and suits most turning. <b>Fixed RPM</b> suits a cut at "
         "one diameter.</p>"), "surface_speed")
 
 
-def tool_tab():
-    return TabHelp(translate(
-        "<p>The tool for this operation. Everything below the first two fields belongs to the <b>Tool "
-        "Controller</b>, which the job keeps once for all operations that use it: a change here changes them all. "
-        "For separate settings choose <b>Copy</b> at the bottom of the Tool controller list, then set the copy's "
-        "turning speed and feed, and Smallest bore for a bar: they are not copied.</p>"
-        "<p>Set speeds and feeds on the Turning Speed and Feed tab instead. It shows the same values in turning "
-        "units, and most of the feeds here are for milling.</p>"))
+def tool_tab(shared=False):
+    """The help of the Tool tab. `shared`: other operations use the tool too, so it can be copied."""
+    text = translate(
+        "<p>The tool and the speeds this operation is posted with. They are kept in the job as a <b>Tool "
+        "Controller</b>, which several operations can share; it is also in the job's tree, under Tools.</p>")
+    if shared:
+        text += translate(
+            "<p>To rough and finish with one insert at different speeds, press <b>Copy for This Operation</b>.</p>")
+    return TabHelp(text)
 
 
 def face_tab():
     return TabHelp(translate(
         "<p>A thread is cut on one plain cylinder of the model: an outside diameter, or a bore. Select it in the "
-        "3D view and press <b>Add</b>. Do not model the helix.</p>"
+        "3D view and press <b>Use Selected Face</b>. The model stays plain: a helix is never modelled.</p>"
         "<p>The thread needs somewhere to end. Model a relief behind it, deeper than the thread, or turn on Ends "
         "In Material on the Operation tab. A bore that goes right through needs neither.</p>"), "thread_face")

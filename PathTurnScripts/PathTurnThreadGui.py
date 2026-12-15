@@ -27,8 +27,29 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
         return FreeCAD.Qt.translate("PathTurn", "Thread Face")
 
     def modifyPanel(self, panel):
+        # A thread takes one face: no list to build up, and none to share with other operations.
         super().modifyPanel(panel)
-        panel.label.hide()  # it speaks of several objects; a thread takes one face
+        for widget in (panel.label, panel.clearBase, panel.geometryImportList, panel.geometryImportButton):
+            widget.hide()
+        panel.baseList.setMaximumHeight(3 * panel.baseList.fontMetrics().height())
+        panel.addBase.setText(FreeCAD.Qt.translate("PathTurn", "Use Selected Face"))
+        panel.addBase.setEnabled(False)
+
+    def setFields(self, obj):
+        super().setFields(obj)
+        self.form.deleteBase.setEnabled(self.form.baseList.count() > 0)
+
+    def resizeBaseList(self):
+        pass  # it holds one face
+
+    def deleteBase(self):
+        """Remove the one face, selected in the list or not."""
+        self.clearBase()
+        self.setFields(self.obj)
+
+    def updateSelection(self, obj, selection):
+        self.form.addBase.setEnabled(
+            len(selection) == 1 and self.selectionSupportedAsBaseGeometry(selection[0], True))
 
     def selectionSupportedAsBaseGeometry(self, sel, ignoreErrors):
         names = sel.SubElementNames
@@ -50,7 +71,7 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
         return super().addBaseGeometry(selection)
 
 
-class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPanelTurnBase):
+class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
     """The thread itself: what thread it is, how the control cuts it, and what the selected face gives."""
 
     operation = "TurnThread"
@@ -61,7 +82,7 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         "MinDiameter": "threadMinor",
     }
     thread_options = ("threadPassesLabel", "threadPasses", "threadStartsLabel", "threadStarts",
-                      "plungeAngleLabel", "plungeAngle", "runInLabel", "runIn", "endsInMaterial")
+                      "plungeAngleLabel", "plungeAngle", "runInLabel", "runIn")
 
     def getIcon(self, obj):
         return str(_icon)
@@ -83,7 +104,6 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         row = layout.rowCount()
         layout.addWidget(form.runOutLabel, row, 0)
         layout.addWidget(form.runOut, row, 1)
-        self._addSmallestBore(form)
         return form
 
     def initPage(self, obj):
@@ -117,11 +137,12 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
     def _typed_diameter(self):
         return self.quantitySpinBoxes.get("MaxDiameter") or self.quantitySpinBoxes["MinDiameter"]
 
-    def _show_bore_fields(self, obj):
-        inside = self.works_in_a_bore(obj)
-        self.form.runOutLabel.setVisible(inside)
-        self.form.runOut.setVisible(inside)
-        self._setSmallestBore(obj)
+    def _show_end_fields(self, obj):
+        """A thread runs out of the back of the part, or ends inside it: only one of the two applies."""
+        leaves = obj.Proxy.leaves_the_part(obj)
+        self.form.runOutLabel.setVisible(leaves)
+        self.form.runOut.setVisible(leaves)
+        self.form.endsInMaterial.setVisible(not leaves)
 
     def _fill_combo(self, combo, choices, selected=None, typed=None):
         """Give a list its choices and select one by its value, or show what was typed in place of a choice.
@@ -271,7 +292,6 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
             obj.RunIn = self.form.runIn.value()
         if abs(obj.RunOut - self.form.runOut.value()) > 0.05:
             obj.RunOut = self.form.runOut.value()
-        self._getSmallestBore(obj)
         if obj.EndsInMaterial != self.form.endsInMaterial.isChecked():
             obj.EndsInMaterial = self.form.endsInMaterial.isChecked()
         obj.Proxy.diameters_from_face(obj)
@@ -291,8 +311,8 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         if prop == "Base" and self.form.threadStandard.count():
             self._show_typed_diameter(obj)
             self._show_standard()  # another face: another nearest size, usual pitch and blank
-        if prop in ("Base", "ToolController"):
-            self._show_bore_fields(obj)
+        if prop == "Base":
+            self._show_end_fields(obj)
         if prop in ("Base", "MinDiameter", "MaxDiameter", "ToolController"):
             self._show_face(obj)
 
@@ -320,7 +340,7 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         blocked = self.form.endsInMaterial.blockSignals(True)
         self.form.endsInMaterial.setChecked(obj.EndsInMaterial)
         self.form.endsInMaterial.blockSignals(blocked)
-        self._show_bore_fields(obj)
+        self._show_end_fields(obj)
         self._show_face(obj)
 
     def getSignalsForUpdate(self, obj):
@@ -335,7 +355,7 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
                    self.form.springPasses.valueChanged,
                    self.form.threadPasses.valueChanged, self.form.threadStarts.valueChanged,
                    self.form.plungeAngle.editingFinished, self.form.runIn.editingFinished,
-                   self.form.runOut.editingFinished, self.form.smallestBore.editingFinished,
+                   self.form.runOut.editingFinished,
                    self.form.endsInMaterial.stateChanged])
 
 

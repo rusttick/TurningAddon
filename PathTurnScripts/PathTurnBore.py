@@ -112,5 +112,5 @@ def warn_unchecked_bar(obj, controller):
     """Say so when the bar's size is not known, so nothing checked it."""
     if smallest_bore(controller) <= 0:
         FreeCAD.Console.PrintWarning(translate(
-            "{label}: the bar is not checked against the bore. Set Smallest Bore, from the bar's catalogue "
-            "page.\n").format(label=obj.Label))
+            "{label}: the bar is not checked against the bore. Set Smallest bore in its Tool "
+            "Controller, from the bar's catalogue page.\n").format(label=obj.Label))

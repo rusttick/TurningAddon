@@ -44,6 +44,8 @@ PathTurnScripts/
   PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
   PathTurnHelp.py          the panels' tooltips and the text at the bottom of each tab; PathTurnHelpGui.py
                            shows them, with the diagrams (new)
+  PathTurnController.py    what a Tool Controller means to turning: its users, the settings that count, copies;
+                           PathTurnControllerGui.py is its editor and the operations' Tool tab (new)
   PathTurnBore.py          checks of the insert and the bar inside a bore; the tool's smallest bore (new)
   PathTurnThread.py        Thread operation: thread face, passes, starts, plunge angle, with
                            PathTurnThreadGui.py (edited)
@@ -126,9 +128,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
   one file per tool or per operation. Each file is a `.CAM` with a header: units and ABS 0,
   then a line per tool: its nose radius and compensation side, its thread, or, under G40, what
   its path is (the nose centre, or the reference point of a tool with R 0 in the lathe table).
-- **Speed and feed** are the Tool Controller's, all edited on the Turning Speed and Feed page of
-  an operation's panel: fixed RPM or constant surface speed with an RPM limit; feed per minute or
-  per revolution. They are stored in RPM, m/min, mm/min and mm; the page shows and takes them in
+- **Speed and feed** are the Tool Controller's: fixed RPM or constant surface speed with an RPM limit;
+  feed per minute or per revolution. A turning tool's Tool Controller has one editor, opened from the
+  job's tree, the job's editor or an operation's Tool tab, which shows the settings without changing
+  them. The editor has only the fields that the operations using the tool take. They are stored in RPM, m/min, mm/min and mm; the editor shows and takes them in
   metric or inch units, starting with inch on an inch machine. No operation's path carries
   spindle commands. The post reads the Tool Controller and converts surface speed to ft/min for
   an inch program. The simulator reads it too and times each move from where the tool is, since
@@ -193,7 +196,7 @@ cannot cut, naming the place.
 - **In a bore** every move is swept, the ones in and out included, against the near wall and
   against the far side of the bore.
 - **The bar** is checked against one number, the **Smallest Bore** it enters, from its catalogue
-  page. The Tool Controller keeps it and the operation's panel shows it in Internal mode. From
+  page. The Tool Controller keeps it and the operation's Tool tab shows it in Internal mode. From
   the cut to the far side there must be that much room all the way in, backing off included; a
   floor cut to the centre has only the bore's radius. With no number the operation warns and
   the file's header says `BAR NOT CHECKED AGAINST THE BORE`.

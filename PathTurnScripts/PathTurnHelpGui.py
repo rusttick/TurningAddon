@@ -9,7 +9,6 @@ from PySide import QtCore, QtGui, QtSvg
 from PathTurnScripts import PathTurnHelp
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
 from PathTurnScripts.PathTurnHelp import rich
-from PathTurnScripts.PathTurnSpindleGui import TaskPanelTurningSpindlePage
 
 DIAGRAMS = Path(__file__).resolve().parent.parent / "Gui" / "Resources" / "Diagrams"
 INK = "#2e3436"  # the diagrams' lines and lettering; shown in the panel's own text colour
@@ -109,18 +108,10 @@ class HelpFooter(QtGui.QWidget):
         for widget in (self.rule, self.diagram, self.text):
             column.addWidget(widget)
         end_rows(form)
-        self.row = None
-        self.move_to_end()
-
-    def move_to_end(self):
-        """Stay below rows added to the tab since, with the spare height below that."""
-        layout = self.parentWidget().layout()
-        if self.row is not None:
-            layout.removeWidget(self)
-            layout.setRowStretch(self.row + 1, 0)
-        self.row = layout.rowCount()
-        layout.addWidget(self, self.row, 0, 1, max(1, layout.columnCount()))
-        layout.setRowStretch(self.row + 1, 1)
+        layout = form.layout()
+        row = layout.rowCount()
+        layout.addWidget(self, row, 0, 1, max(1, layout.columnCount()))
+        layout.setRowStretch(row + 1, 1)  # the spare height goes below
 
     def show_help(self, help_):
         self.text.setText(help_.text)
@@ -137,13 +128,7 @@ def describe(page, operation, variant=""):
             for name in PathTurnHelp.LIMITS:
                 side = "radial" if name.startswith("radial") else "axial"
                 getattr(other.form, name + "Set").setToolTip(rich(PathTurnHelp.LIMIT_BUTTONS[side]))
-        elif isinstance(other, TaskPanelTurningSpindlePage):
-            tips, shown = PathTurnHelp.SPEED_FIELDS, PathTurnHelp.speed_tab(operation)
-            for name, text in tips.items():  # this page keeps its fields on itself
-                for widget in (getattr(other, name), getattr(other, name + "Label", None)):
-                    if widget is not None:
-                        widget.setToolTip(rich(text))
-        elif isinstance(other, PathOpGui.TaskPanelToolControllerPage):
+        elif other.panelTitle == "Tool":
             tips, shown = PathTurnHelp.TOOL_FIELDS, PathTurnHelp.tool_tab()
         elif isinstance(other, PathOpGui.TaskPanelBaseGeometryPage):
             tips, shown = PathTurnHelp.FACE_FIELDS, PathTurnHelp.face_tab()
@@ -153,11 +138,3 @@ def describe(page, operation, variant=""):
         footer = HelpFooter(other.form)
         footer.show_help(shown)
         other.form.helpFooter = footer
-
-
-def tool_editor_replaced(page):
-    """The Tool Controller tab puts a new editor below everything each time the tool changes."""
-    footer = getattr(page.form, "helpFooter", None)
-    if footer is not None:
-        footer.move_to_end()
-    set_tooltips(page.tcEditor.controller, PathTurnHelp.TOOL_FIELDS)

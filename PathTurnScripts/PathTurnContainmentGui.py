@@ -41,16 +41,14 @@ class TaskPanelContainment(PathOpGui.TaskPanelPage):
         self.updating = True
         try:
             expressions = dict(obj.ExpressionEngine)
-            standard_dimensions = (
-                hasattr(obj, "ThreadStandard") and obj.ThreadStandard != "Custom")
             effective = self.effectiveLimits(obj)
             for name, (prop, scale) in self.bindings.items():
                 widget = self.widgets[name]
                 # Operations hide limits they set themselves, such as on-centre drilling radii.
                 operation_set = "Hidden" in obj.getEditorMode(prop)
-                preset_locked = standard_dimensions and prop in ("MinDiameter", "MaxDiameter")
-                widget.setEnabled(not (operation_set or preset_locked))
-                getattr(self.form, name + "Set").setEnabled(widget.isEnabled())
+                widget.setEnabled(not operation_set)
+                for part in ("", "Label", "Set"):
+                    getattr(self.form, name + part).setVisible(not operation_set)
                 widget.setProperty(
                     "unit", FreeCAD.Units.Quantity(1, FreeCAD.Units.Length).getUserPreferred()[2])
                 widget.setProperty("minimum", -1e9 if name.startswith("axial") else 0)
@@ -65,13 +63,8 @@ class TaskPanelContainment(PathOpGui.TaskPanelPage):
                 widget.setProperty("rawValue", value)
                 state = (
                     FreeCAD.Qt.translate(
-                        "PathTurn", "This operation sets this limit.") if operation_set else
-                    FreeCAD.Qt.translate(
                         "PathTurn", "Set by the expression {value}. Editing the value replaces the "
                         "expression.").format(value=f"({expression}) * {scale:g}") if expression else
-                    FreeCAD.Qt.translate(
-                        "PathTurn", "The selected standard thread size controls this diameter. "
-                        "Choose Custom to edit it.") if preset_locked else
                     PathTurnHelp.LIMIT_EXPRESSION)
                 tip = PathTurnHelp.rich(f"{PathTurnHelp.LIMITS[name]}\n{state}")
                 widget.setToolTip(tip)

@@ -80,9 +80,10 @@ A FreeCAD CAM workbench addon for creating CNC lathe toolpaths for ProtoTrak SLX
 
 ### Speed and feed
 
-- An operation's **Turning Speed and Feed** page holds the spindle speed and the feed.
+- A turning tool's Tool Controller holds the spindle speed and the feed.
 - Choose Fixed RPM or Constant Surface Speed, and feed Per minute or Per revolution.
-- Settings are stored on the Tool Controller and shared by operations using it.
+- Operations using the same Tool Controller share them. **Copy for This Operation**, on an operation's
+  Tool tab, gives it its own.
 - The maximum RPM defaults to the configured machine limit when the machine has one rotary toolhead.
 - Drilling and threading always use fixed RPM.
 

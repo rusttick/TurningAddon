@@ -12,11 +12,11 @@ from jobs import ADDON, add_tool, make_job, open_fixture, set_limit
 from shapes import IN
 
 from PathTurnScripts import PathTurnFinish, PathTurnHelp
+from PathTurnScripts.PathTurnController import Needs
 
 PANELS = os.path.join(ADDON, "Gui", "Resources", "panels")
 DIAGRAMS = os.path.join(ADDON, "Gui", "Resources", "Diagrams")
 EDITABLE = ("QComboBox", "QSpinBox", "QDoubleSpinBox", "QCheckBox", "QPushButton", "Gui::QuantitySpinBox")
-UNUSED = {"finishPassOffset"}  # no operation shows it
 
 
 def editable_fields(panel):
@@ -29,10 +29,12 @@ class HelpTest(unittest.TestCase):
         for operation in PathTurnHelp.FIELDS:
             yield PathTurnHelp.operation_tab(operation)
             yield PathTurnHelp.containment_tab(operation)
-            yield PathTurnHelp.speed_tab(operation)
         yield from PathTurnHelp.OPERATIONS.values()
         yield PathTurnHelp.tool_tab()
+        yield PathTurnHelp.tool_tab(shared=True)
         yield PathTurnHelp.face_tab()
+        for needs in (Needs(True, False, True), Needs(False, True, True), Needs(False, True, False)):
+            yield PathTurnHelp.controller_editor(needs)
 
     def test_every_tab_has_text_that_parses(self):
         for tab in self.tabs():
@@ -48,7 +50,7 @@ class HelpTest(unittest.TestCase):
 
     def test_every_field_of_the_operation_panel_has_a_tooltip(self):
         told = set().union(*(PathTurnHelp.fields(operation) for operation in PathTurnHelp.FIELDS))
-        self.assertEqual(editable_fields("PageOpTurnBaseEdit.ui") - told - UNUSED, set())
+        self.assertEqual(editable_fields("PageOpTurnBaseEdit.ui") - told, set())
 
     def test_every_field_of_the_containment_panel_has_a_tooltip(self):
         self.assertEqual(
