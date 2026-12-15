@@ -27,6 +27,8 @@ STOCK_AXIS_TOLERANCE = 1e-4
 # stock made from it is that far off the axis. An offset up to this size, around a model that
 # is itself on the axis, is that and nothing else.
 BOUNDING_BOX_NOISE = 0.1
+# An insert that reaches no further than this past its nose ends in its nose.
+NOSE_IS_THE_END = 0.01
 
 
 def getResourcePath(resName):
@@ -64,6 +66,36 @@ def getContainment(operation):
     return BoundBox(
         Point(sign * operation.MinDiameter.Value / 2, operation.FinalDepth.Value),
         Point(sign * operation.MaxDiameter.Value / 2, operation.StartDepth.Value))
+
+
+def getTipContainment(operation):
+    """The operation's limits for a tool positioned by the centre of its nose.
+
+    The limits say how far the tool may cut, so its nose may touch them: the centre of the nose
+    stays one radius short where the tip points and goes one radius beyond on the other side. A
+    minimum diameter of zero stays the spindle axis, or a facing cut would leave a pip. Any other
+    tool is held to the limits by its reference point.
+    """
+    bounds = getContainment(operation)
+    tool = operation.ToolController.Tool
+    if str(getattr(tool, "Compensation", "")) != "Tip centre" or getattr(tool, "ToolPost", "Front") != "Front":
+        return bounds
+    from .PathTurnFinish import nose_radius
+
+    segments = getToolSegments(tool.Shape)
+    nose = nose_radius(segments)
+    boxes = [segment.Boundbox() for segment in segments]
+
+    def shift(low, high):
+        """From the tip to the centre of the nose, when the nose is the tool's end on that axis."""
+        if low >= -nose - NOSE_IS_THE_END:
+            return nose
+        return -nose if high <= nose + NOSE_IS_THE_END else 0.0
+
+    dx = shift(min(box.XMin for box in boxes), max(box.XMax for box in boxes))
+    dz = shift(min(box.ZMin for box in boxes), max(box.ZMax for box in boxes))
+    x_min = max(0.0, bounds.XMin + dx) if bounds.XMin > 0 else bounds.XMin
+    return BoundBox(Point(x_min, bounds.ZMin + dz), Point(bounds.XMax + dx, bounds.ZMax + dz))
 
 
 def stockAxisOffset(stock):

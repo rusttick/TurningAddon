@@ -67,8 +67,10 @@ class MachineSettingsTest(unittest.TestCase):
 
     def test_which_way_an_inside_thread_pulls_out(self):
         job, operation = self.thread("thread_id", 0.876, 8, mode="Internal")
-        self.assertIn("AIR RUN THIS THREAD FIRST", self.post(job))
-        self.assertNotIn("AIR RUN", self.post(job, internal_pull_out="Toward the axis"))
+        self.assertIn("WHICH WAY THE TOOL PULLS OUT IS NOT PROVEN", self.post(job, internal_pull_out="Not known"))
+        text = self.post(job)  # toward the axis, as machine test D6 showed; how far is not proven
+        self.assertNotIn("WHICH WAY", text)
+        self.assertIn("AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE 0.0500 THE TOOL PULLS OUT", text)
         with patch(*machine_with(internal_pull_out="Away from the axis")), self.assertRaises(RuntimeError) as refused:
             operation.Proxy.execute(operation)
         self.assertIn("cannot cut internal threads", str(refused.exception))

@@ -97,11 +97,13 @@ class BoreThreadTest(unittest.TestCase):
         self.assertIn("(T16 RUNS 0.1250 PAST THE BACK OF THE PART, TO Z-1.1250. CHECK THE CHUCK)\r\n", text)
         self.assertIn("G138 XB+1.0118A ZB+0.3750A XM+0.8760A XE+1.0118A ZE-1.1250A PI0.1250 NP08 SP01 A29.500 SI0 ",
                       text)
-        before, thread, after = [event for event in events(text)][-5:][1:4]
-        self.assertEqual((thread.kind, before.kind, after.kind), ("THREAD", "POSITION", "POSITION"))
+        before, thread, after = events(text)[-3:]
+        self.assertEqual((before.kind, thread.kind, after.kind), ("POSITION", "THREAD", "POSITION"))
         lane = round(0.8760 - 2 * BORE_LANE / IN, 4)
-        for event in (before, after):  # the tool waits and leaves inside the bore's diameter
-            self.assertAlmostEqual(event.end[0], lane, places=3)
+        self.assertAlmostEqual(before.end[0], lane, places=3)  # the tool waits inside the bore's diameter
+        # The G00 back to there after the thread makes no event (machine test D5); the one aside does.
+        self.assertEqual(text.count(f"G00 X{lane:.4f}"), 2)
+        self.assertGreater(after.end[0], 2.0)
 
     def test_the_display_passes(self):
         operation = self.thread(SpringPasses=2)
@@ -189,7 +191,7 @@ class BoreThreadTest(unittest.TestCase):
         self.assertEqual(self.depths(operation), (-0.625, -2.125))
         text = self.post(operation)
         ahead = text.split("G138")[0].split("\r\n")[-4:-1]  # in front of the part before it goes in
-        self.assertTrue(ahead[0].endswith("Z0.1575") and ahead[1].endswith("Z0.1575"), ahead)
+        self.assertTrue(ahead[0].endswith("Z0.1575") and "Z" not in ahead[1], ahead)
         self.assertTrue(ahead[2].endswith("Z-0.6250"), ahead)
 
     def test_the_bar_must_fit(self):

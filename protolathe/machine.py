@@ -34,9 +34,10 @@ class Machine:
     limit_inch: float = _setting(99.9999, "manual 12.12.1")
     limit_mm: float = _setting(999.999, "manual 12.12.1")
     minimum_segment_inch: float = _setting(
-        0.001, "round 2 C3; bracket in round 3 D2", "Shortest segment (in)",
+        0.0005, "0.0003 ran under G41 round outside corners (round 3 D2), 0.0002 failed under G40 (round 2 C3); "
+                "this keeps clear of the failure", "Shortest segment (in)",
         "The shortest line or arc the control takes under nose radius compensation. Shorter ones are "
-        "merged into their neighbours. Machine test D2.", min=0.0001, max=0.1, decimals=4)
+        "merged into their neighbours.", min=0.0001, max=0.1, decimals=4)
     feed_in_inch: float = _setting(
         1 / MM_PER_INCH, "program choice: 1 mm", "Fed approach (in)",
         "How far short of the material a rapid stops, beyond the nose radius. The rest is fed.",
@@ -49,15 +50,21 @@ class Machine:
         True, "program choice; an event's comment field shows its block's N number (round 2)")
     block_number_start: int = _setting(10, "program choice")
     block_number_step: int = _setting(10, "program choice")
+    repeat_commands: bool = _setting(
+        True, "program choice; the control takes G00 and G01 as modal (manual 12.12.1 and 12.12.2 note 5), "
+              "not yet tried at the lathe")
+    repeat_axis_values: bool = _setting(
+        True, "program choice; a G00 or G01 may leave out an X or Z that stays the same (manual 12.12.1; "
+              "AIR.CAM ran that way in round 1). The machine definition leaves them out")
     feed_per_minute_inch: tuple[float, float] = _setting((0.1, 99.9), "manual 12.12.1")
     feed_per_rev_inch: tuple[float, float] = _setting((0.001, 0.099), "manual 12.12.1")
     feed_per_minute_mm: tuple[float, float] = _setting((2.5, 2500.0), "manual 12.12.1")
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
-                "sets the thread's depth. Neither has been loaded at the lathe: round 3 D4 and D5",
+                "sets the thread's depth. G138 opens, with the minor diameter it gives (round 3 D5)",
         "Thread cycle", "G138 gives the control the whole thread, and it plans the passes. G92 gives it one X "
-        "for each pass, and cannot cut inside threads. Machine test D5.", choices=("G138", "G92"))
+        "for each pass, and cannot cut inside threads.", choices=("G138", "G92"))
     thread_infeed_overruns: bool = _setting(
         True, "not known: whether thread passes cut at a plunge angle end beyond Z END. Assumed so, by "
               "the thread depth times the tangent of the angle, until round 3 D4 says",
@@ -69,13 +76,12 @@ class Machine:
         "What a thread with no relief ends in: a groove that fades out, or a ring of full depth all the way "
         "round. The Turn Thread panel and the posted file say so. Machine test D4.", choices=(NOT_KNOWN, FADES, RING))
     internal_pull_out: str = _setting(
-        NOT_KNOWN, "not known: round 3 D6. Manual 8.7 says the tool pulls out of the thread", "Inside threads pull out",
+        TOWARD_AXIS, "seen in an air run (round 3 D6)", "Inside threads pull out",
         "Which way the tool moves at the end of a pass in a bore. Away from the axis it would hit the part, so "
-        "inside threads are then refused. Not known: the posted file says to air run it first. Machine test D6.",
+        "inside threads are then refused. Not known: the posted file says to air run it first.",
         choices=(NOT_KNOWN, TOWARD_AXIS, AWAY_FROM_AXIS))
     line_end: str = _setting(
-        "\r\n", "manual 12.12.2 note 3 (12.12.1 also allows a line feed alone); every file the lathe "
-                "has accepted ended its lines this way")
+        "\r\n", "manual 12.12.2 note 3; a line feed alone opens as well (round 3 D8)")
 
     def __post_init__(self):
         if self.units not in ("inch", "mm"):

@@ -7,6 +7,7 @@ from shapes import HERE, IN, P, c2_path, machine_program
 
 from protolathe.cam import Feed, Finish, Passes, Spindle, program
 from protolathe.contour import Contour, Line
+from protolathe.converter import events
 from protolathe.machine import Machine
 from protolathe.threads import Thread
 
@@ -27,6 +28,9 @@ def c4_thread(**changes) -> Thread:
         tool=12, rpm=300, major=1.0 * IN, minor=0.8466 * IN, z_start=0.25 * IN, z_end=-1.0 * IN,
         pitch=0.125 * IN, passes=8, spring_passes=1, approach=P(0.55, 0.35), retract=P(0.6, 0.35))
     return dataclasses.replace(thread, **changes)
+
+
+THOUSANDTH = Machine(minimum_segment_inch=0.001)  # for tests of what happens under the minimum
 
 
 def golden(name: str, text: str) -> str:
@@ -157,7 +161,7 @@ def test_merged_segments_are_reported_in_the_header():
     path = Contour([
         Line(P(0.5, 0.1), P(0.5, -0.5)), Line(P(0.5, -0.5), P(0.5003, -0.5003)),
         Line(P(0.5003, -0.5003), P(0.8, -0.5003))])
-    text = program("T", [c2_cut(path=path)])
+    text = program("T", [c2_cut(path=path)], THOUSANDTH)
     assert "(1 SEGMENTS SHORTER THAN 0.0010 MERGED)\r\n" in text
     assert "G01 X1.0000 Z-0.5003 F0.0050" in text and "G01 X1.6000 Z-0.5003" in text
 
@@ -252,7 +256,7 @@ def test_a_path_keeps_no_segment_under_the_minimum():
     text = program("T", [passes(
         ("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("feed", 0.5 + step, -0.5 - step),
         ("feed", 0.5 + 2 * step, -0.5 - 2 * step), ("feed", 0.5 + 3 * step, -0.5 - 3 * step),
-        ("feed", 0.8, -0.5 - 3 * step), ("rapid", 0.9, 0.1))])
+        ("feed", 0.8, -0.5 - 3 * step), ("rapid", 0.9, 0.1))], THOUSANDTH)
     cuts = [block for block in blocks_of(text) if "G01" in block]
     # Each step is 0.0006 long. The first and third vertices go; the second is 0.0011 from the
     # last one kept. The run still ends where it did.
@@ -269,7 +273,7 @@ def test_a_short_last_segment_joins_the_one_before_it():
 def test_a_cut_shorter_than_the_minimum_is_left_out():
     text = program("T", [passes(
         ("rapid", 0.5, 0.1), ("feed", 0.5, 0.0995), ("rapid", 0.9, 0.1), ("rapid", 0.6, 0.1), ("feed", 0.6, -0.5),
-        ("rapid", 0.9, -0.5))])
+        ("rapid", 0.9, -0.5))], THOUSANDTH)
     assert [b for b in blocks_of(text) if "G01" in b] == ["G40 G01 X1.2000 Z-0.5000 F5.0"]
     assert "(1 SEGMENTS SHORTER THAN 0.0010 MERGED)\r\n" in text
 
@@ -343,3 +347,37 @@ def test_an_inside_thread_is_written_as_machine_round_3_asks_about_it():
             "G00 X0.8000 Z0.2500\r\nG00 X0.8000 Z0.3000\r\nG00 X1.8000 Z0.3000\r\nM30\r\n") in text
     with pytest.raises(ValueError, match="inside thread needs G138"):  # G92 has no word for the side
         program("T", [dataclasses.replace(thread, plunge_angle=29.5, spring_passes=1)], Machine(thread_cycle="G92"))
+
+
+def short_forms(operations):
+    """The program in full, without repeated coordinates, and without repeated G00 and G01 either."""
+    return [program("T", operations, Machine(repeat_axis_values=axes, repeat_commands=commands))
+            for axes, commands in ((True, True), (False, True), (False, False))]
+
+
+def test_a_coordinate_that_stays_the_same_is_left_out_when_asked():
+    moves = passes(("rapid", 0.9, 0.1), ("rapid", 0.5, 0.1), ("feed", 0.5, -0.5), ("feed", 0.8, -0.5),
+                   ("rapid", 0.9, -0.5), ("rapid", 0.9, 0.1))
+    _, axes, both = short_forms([moves])
+    assert blocks_of(axes)[4:-1] == [
+        "G00 X1.8000 Z0.1000", "G00 X1.0000", "G40 G01 X1.0000 Z-0.5000 F5.0", "G01 X1.6000", "G00 X1.8000",
+        "G00 Z0.1000"]
+    assert blocks_of(both)[4:-1] == [
+        "G00 X1.8000 Z0.1000", "X1.0000", "G40 G01 X1.0000 Z-0.5000 F5.0", "X1.6000", "G00 X1.8000", "Z0.1000"]
+
+
+def test_arcs_tool_changes_and_threads_are_never_shortened():
+    _, _, text = short_forms([c2_cut(), c4_thread(), c2_cut()])
+    lines = blocks_of(text)
+    assert "G02 X1.0000 Z-0.2000 I0.0000 K-0.2000" in lines and "G03 X1.4000 Z-0.9000 I0.2000 K0.0000" in lines
+    for index, line in enumerate(lines):
+        if line.startswith(("G138", "T")):
+            following = next(block for block in lines[index + 1:] if "X" in block and "XB" not in block)
+            assert following.startswith("G00 X") and " Z" in following
+
+
+def test_the_short_forms_make_the_same_events():
+    rough = passes(("rapid", 0.9, 0.1), ("rapid", 0.75, 0.1), ("feed", 0.75, -1.2), ("feed", 0.8, -1.2),
+                   ("rapid", 0.9, -1.2), ("rapid", 0.9, 0.1))
+    full, axes, both = (events(text) for text in short_forms([rough, c2_cut(), c4_thread()]))
+    assert len(full) > 10 and full == axes == both

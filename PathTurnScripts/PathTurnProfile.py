@@ -39,7 +39,7 @@ class ObjectTurnProfile(PathTurnBase.ObjectOp):
         profileOP = LLP.ProfileOP()
         profileOP.setParams(self.getProps(obj))
 
-        containmentBounds = PathTurnHelpers.getContainment(obj)
+        containmentBounds = PathTurnHelpers.getTipContainment(obj)
         profileOP.add_containment(containmentBounds)
         profileOP.add_stock(PathTurnHelpers.getStock(obj))
 

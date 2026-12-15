@@ -303,6 +303,7 @@ def install():
     if getattr(ControllerGui, "_turning_editor", False):
         return
     ControllerGui._turning_editor = True
+    PathTurnController.check_before_posting()
 
     native_dialog, native_edit = ControllerGui.DlgToolControllerEdit, ControllerGui.ViewProvider.setEdit
     native_copy = PathToolController.copyTC

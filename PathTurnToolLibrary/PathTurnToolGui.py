@@ -11,6 +11,7 @@ from .PathTurnToolTable import ToolLibrary
 
 
 translate = QtCore.QCoreApplication.translate
+READABLE_CONTRAST = 3.0  # between a line and its background, as WCAG measures it
 
 
 def _icon(name, fallback):
@@ -28,12 +29,29 @@ def _short_shape_label(label):
     return label
 
 
+def _ink(palette):
+    """A colour that shows on the palette's base colour: its text colour, if that does.
+
+    On Windows a light style sheet over a dark system theme gives white text on a white base.
+    """
+    def luminance(colour):
+        channels = (colour.redF(), colour.greenF(), colour.blueF())
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    text, base = palette.text().color(), luminance(palette.base().color())
+    low, high = sorted((luminance(text), base))
+    if (high + 0.05) / (low + 0.05) >= READABLE_CONTRAST:
+        return text
+    return QtGui.QColor(QtCore.Qt.black if base > 0.18 else QtCore.Qt.white)
+
+
 def _origin_diagram(palette):
     image = QtGui.QImage(320, 240, QtGui.QImage.Format_ARGB32)
     image.fill(palette.base().color())
     painter = QtGui.QPainter(image)
     painter.setRenderHint(QtGui.QPainter.Antialiasing)
-    painter.setPen(QtGui.QPen(palette.text().color(), 1.5))
+    painter.setPen(QtGui.QPen(_ink(palette), 1.5))
     outline = QtGui.QPainterPath(QtCore.QPointF(87.4, 105))
     for point in ((109, 174), (233, 213), (194, 89), (125, 67.4)):
         outline.lineTo(*point)
@@ -42,7 +60,7 @@ def _origin_diagram(palette):
     painter.setBrush(palette.alternateBase())
     painter.drawPath(outline)
     painter.setBrush(QtCore.Qt.NoBrush)
-    guide_colour = palette.text().color()
+    guide_colour = _ink(palette)
     guide_colour.setAlpha(160)
     painter.setPen(QtGui.QPen(guide_colour, 1, QtCore.Qt.DashLine))
     painter.drawEllipse(QtCore.QPointF(116, 96), 30, 30)
@@ -50,7 +68,7 @@ def _origin_diagram(palette):
     painter.drawLine(QtCore.QPointF(70, 50), QtCore.QPointF(87.4, 105))
     painter.drawLine(86, 40, 86, 115)
     painter.drawLine(60, 66, 145, 66)
-    painter.setPen(QtGui.QPen(palette.text().color(), 1))
+    painter.setPen(QtGui.QPen(_ink(palette), 1))
     for number, point, label in (
         (1, (86, 66), (30, 100)),
         (2, (70, 50), (30, 25)),
@@ -60,7 +78,7 @@ def _origin_diagram(palette):
         centre = QtCore.QPointF(*point)
         caption = QtCore.QPointF(*label)
         painter.drawLine(centre, caption)
-        painter.setBrush(palette.text())
+        painter.setBrush(_ink(palette))
         painter.drawEllipse(centre, 2.5, 2.5)
         painter.setBrush(palette.base())
         painter.drawEllipse(caption, 11, 11)
@@ -159,7 +177,7 @@ class ToolPreview(QtGui.QWidget):
         painter.drawLine(QtCore.QPointF(origin.x(), arrow_tip), QtCore.QPointF(origin.x() - 3, arrow_tail))
         painter.drawLine(QtCore.QPointF(origin.x(), arrow_tip), QtCore.QPointF(origin.x() + 3, arrow_tail))
         painter.drawText(QtCore.QPointF(origin.x() + 8, 20 if self.x_flipped else side - 12), "+X")
-        painter.setPen(palette.text().color())
+        painter.setPen(_ink(palette))
         if not self.outlines:
             painter.drawText(QtCore.QRect(12, 12, side // 2 - 28, side // 2 - 28),
                              QtCore.Qt.AlignLeft | QtCore.Qt.TextWordWrap, self.message)
@@ -172,7 +190,7 @@ class ToolPreview(QtGui.QWidget):
                 origin.x() + axial * scale,
                 origin.y() + radial * scale * (-1 if self.x_flipped else 1))
 
-        painter.setPen(QtGui.QPen(palette.text().color(), 2))
+        painter.setPen(QtGui.QPen(_ink(palette), 2))
         for edge in self.outlines:
             painter.drawPolyline(QtGui.QPolygonF([screen(point) for point in edge]))
         if self.nose_centre is not None:
@@ -202,7 +220,7 @@ class ToolPreview(QtGui.QWidget):
 
 def _shape_icon(outlines, palette):
     pixmap = QtGui.QPixmap(120, 96)
-    pixmap.fill(QtCore.Qt.transparent)
+    pixmap.fill(palette.base().color())
     points = [point for edge in outlines for point in edge]
     if not points:
         raise ValueError(translate("CAM", "The ToolShape has no preview outline."))
@@ -211,7 +229,7 @@ def _shape_icon(outlines, palette):
     scale = min(72 / max(x_max - x_min, 1e-6), 96 / max(z_max - z_min, 1e-6))
     painter = QtGui.QPainter(pixmap)
     painter.setRenderHint(QtGui.QPainter.Antialiasing)
-    painter.setPen(QtGui.QPen(palette.text().color(), 2))
+    painter.setPen(QtGui.QPen(_ink(palette), 2))
     for edge in outlines:
         painter.drawPolyline(QtGui.QPolygonF([
             QtCore.QPointF(60 + (axial - (z_min + z_max) / 2) * scale,

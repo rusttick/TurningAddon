@@ -80,3 +80,21 @@ def test_a_thread_reads_back_as_written():
 def test_other_cycles_are_not_modelled_yet():
     with pytest.raises(ValueError):
         events("G83 Z-2. Q.25 R.01 F15.\n")
+
+
+def test_d5_a_posted_program_as_the_lathe_showed_it():
+    # A finish and a G138 with N numbers. The G00 after the thread goes back to where the one before it was.
+    found = events(machine_program("D5.CAM"))
+    assert len(found) == 11 and found[-1].kind == "THREAD"
+    assert found[-1].thread["minor"] == 0.8366
+
+
+def test_d8_opens_with_line_feeds_alone():
+    text = machine_program("D8.CAM")
+    assert "\r" not in text and len(events(text)) == 5
+
+
+def test_a_rapid_to_somewhere_new_after_a_thread_is_an_event():
+    thread = "G138 XB+1.0A ZB+0.2A XM+0.9A XE+1.0A ZE-0.5A PI0.1 NP04 SP00 A29.5 SI1 ST01 S0300 T12\n"
+    assert [event.kind for event in events("G00 X1.2 Z0.2\n" + thread + "G00 X1.2 Z0.2\nG00 X2.0\n")] == [
+        "POSITION", "THREAD", "POSITION"]

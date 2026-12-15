@@ -83,6 +83,34 @@ def _number(value: float, decimals: int) -> str:
     return text[1:] if text.startswith("-") and float(text) == 0 else text
 
 
+class _Motion:
+    """Writes motion blocks, leaving out what the control still knows, if the machine is set to.
+
+    Only a plain G00 or G01 is shortened. An arc and a block that changes compensation say
+    everything, and so does the first block after forget().
+    """
+
+    def __init__(self, machine: Machine):
+        self.machine = machine
+        self.forget()
+
+    def forget(self) -> None:
+        self.code = self.x = self.z = None
+
+    def __call__(self, code: str, x: float, z: float, compensation: str = "", words: str = "") -> str:
+        """The block to X (a diameter) and Z, in program units; `words` follow the coordinates."""
+        decimals = self.machine.decimals
+        x_word, z_word = f"X{_number(x, decimals)}", f"Z{_number(z, decimals)}"
+        parts = [compensation, code, x_word, z_word, words]
+        if not compensation and code in ("G00", "G01"):
+            if not self.machine.repeat_axis_values and (x_word, z_word) != (self.x, self.z):
+                parts[2:4] = ["" if x_word == self.x else x_word, "" if z_word == self.z else z_word]
+            if not self.machine.repeat_commands and code == self.code:
+                parts[1] = ""
+        self.code, self.x, self.z = code, x_word, z_word
+        return " ".join(part for part in parts if part)
+
+
 def _check(operation: Operation, machine: Machine) -> None:
     if not 1 <= operation.tool <= 99:
         raise ValueError(f"tool number must be 1 to 99, not {operation.tool}")
@@ -176,9 +204,10 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     for operation in operations:
         _check(operation, machine)
     decimals = machine.decimals
+    motion_block = _Motion(machine)
 
-    def place(point: Point) -> str:
-        return f"X{_number(2 * point.x * machine.per_mm, decimals)} Z{_number(point.z * machine.per_mm, decimals)}"
+    def rapid_to(point: Point, compensation: str = "") -> str:
+        return motion_block("G00", 2 * point.x * machine.per_mm, point.z * machine.per_mm, compensation)
 
     clockwise, counter = ("G02", "G03") if machine.g02_is_clockwise else ("G03", "G02")
     motion = {"line": "G01", "cw": clockwise, "ccw": counter}
@@ -187,6 +216,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     per_rev = False
     merged = 0
     for operation in operations:
+        motion_block.forget()  # a tool change goes home, and a thread ends where the control likes
         if operation.tool != tool:
             blocks.append(f"T{operation.tool} M06")
             tool, spindle = operation.tool, None  # the tool change stops the spindle
@@ -195,9 +225,10 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             if wanted != spindle:
                 blocks.append(wanted)
                 spindle = wanted
-            blocks.extend("G00 " + place(point) for point in (*operation.way_in, operation.approach))
+            blocks.extend(rapid_to(point) for point in (*operation.way_in, operation.approach))
             blocks.extend(thread_blocks(operation, machine))
-            blocks.extend("G00 " + place(point) for point in (operation.retract, *operation.way_out))
+            motion_block.forget()
+            blocks.extend(rapid_to(point) for point in (operation.retract, *operation.way_out))
             continue
         mode = "G96" if operation.spindle.constant_surface_speed else "G97"
         wanted = f"{mode} S{round(operation.spindle.speed)} M03"
@@ -217,7 +248,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
                 rapid, point = moves[index]
                 if rapid:
                     if point != at:
-                        blocks.append(f"G00 X{_number(point[0], decimals)} Z{_number(point[1], decimals)}")
+                        blocks.append(motion_block("G00", *point))
                         at = point
                     index += 1
                     continue
@@ -228,26 +259,23 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
                 run, removed = _thinned(at, run, machine.minimum_segment * machine.per_mm)
                 merged += removed
                 for point in run:
-                    block = f"G01 X{_number(point[0], decimals)} Z{_number(point[1], decimals)}"
-                    if not fed:
-                        block, fed = f"G40 {block} {feed_word}", True
-                    blocks.append(block)
-                    at = point
+                    blocks.append(motion_block("G01", *point) if fed else
+                                  motion_block("G01", *point, compensation="G40", words=feed_word))
+                    at, fed = point, True
             continue
         path, removed = prepare(operation.path, machine.minimum_segment, machine.maximum_arc_degrees)
         merged += removed
         rounded = round_contour(path, machine)
-        blocks.extend("G00 " + place(point) for point in operation.approach)
-        blocks.append(f"G00 X{_number(rounded.start[0], decimals)} Z{_number(rounded.start[1], decimals)}")
+        blocks.extend(rapid_to(point) for point in operation.approach)
+        blocks.append(motion_block("G00", *rounded.start))
         for index, move in enumerate(rounded.moves):
-            block = f"{motion[move.kind]} X{_number(move.x, decimals)} Z{_number(move.z, decimals)}"
-            if move.kind != "line":
-                block += f" I{_number(move.i, decimals)} K{_number(move.k, decimals)}"
+            words = [] if move.kind == "line" else [f"I{_number(move.i, decimals)}", f"K{_number(move.k, decimals)}"]
             if index == 0:
-                block = f"{operation.compensation} {block} {feed_word}"
-            blocks.append(block)
-        blocks.append("G40 G00 " + place(operation.retract[0]))
-        blocks.extend("G00 " + place(point) for point in operation.retract[1:])
+                words.append(feed_word)
+            blocks.append(motion_block(motion[move.kind], move.x, move.z, words=" ".join(words),
+                                       compensation=operation.compensation if index == 0 else ""))
+        blocks.append(rapid_to(operation.retract[0], compensation="G40"))
+        blocks.extend(rapid_to(point) for point in operation.retract[1:])
     blocks.append("M30")
 
     comments = [_comment(title)] + [_comment(note) for note in notes]

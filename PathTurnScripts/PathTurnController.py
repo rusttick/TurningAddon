@@ -174,3 +174,35 @@ def problems(controller, operation):
     if operation.Proxy.checks_the_bar(operation) and smallest_bore(controller) <= 0:
         found.append(translate("No smallest bore is set, so the bar is not checked against the bore."))
     return found
+
+
+def check_before_posting():
+    """Have FreeCAD's check before posting judge a turning tool by the settings its operations use.
+
+    FreeCAD warns of any Tool Controller whose spindle speed or feed per minute is zero. Turning may
+    use neither: a surface speed and a feed per revolution take their place, and a thread has no
+    feed. For a turning tool those two warnings give way to problems(), for each operation.
+    """
+    from Path.Main.Sanity.Sanity import CAMSanity
+
+    if getattr(CAMSanity, "_turning_check", False):
+        return
+    CAMSanity._turning_check = True
+    native = CAMSanity._toolData
+
+    def tool_data(self):
+        data = native(self)
+        warnings = data["squawkData"]
+        for controller in filter(is_turning, self.job.Tools.Group):
+            not_asked = {
+                FreeCAD.Qt.translate("CAM_Sanity", text).format(controller.Label)
+                for text in ("Tool Controller '{}' has no feedrate", "Tool Controller '{}' has no spindlespeed")}
+            warnings[:] = [warning for warning in warnings if not warning or warning["Note"] not in not_asked]
+            for operation in operations(controller):
+                if isinstance(getattr(operation, "Proxy", None), ObjectOp) and getattr(operation, "Active", True):
+                    warnings.extend(
+                        self.squawk("CAMSanity", f"{operation.Label}, {controller.Label}: {text}", squawkType="WARNING")
+                        for text in problems(controller, operation))
+        return data
+
+    CAMSanity._toolData = tool_data

@@ -111,7 +111,8 @@ pyproject.toml             pytest and ruff settings for the desk tests
   leaves along Z, and only then moves aside.
 - **Roughing.** The addon's Rough operation, unchanged (LibLathe passes), with a Tip centre
   tool: its path is where the centre of the nose goes. Stock To Leave is what Finish removes;
-  LibLathe keeps it roughly, 0.02 mm closer than asked on the test part. The post writes the
+  LibLathe keeps it roughly, 0.02 mm closer than asked on the test part. The operation's limits
+  are for the tip: `getTipContainment` gives LibLathe the limits for the centre of the nose. The post writes the
   path with G40 in straight moves, drops moves that go nowhere and merges segments below the
   minimum length.
 - **Fed approach.** The addon ends each rapid with the tool's reference point on the stock, so
@@ -140,8 +141,7 @@ pyproject.toml             pytest and ruff settings for the desk tests
   surface speed and feed per revolution change with the diameter. A thread is cut at the fixed
   RPM, and is timed by its pitch.
 - **Writing the files.** FreeCAD's Post Process dialog writes them, with the computer's own line
-  ends. The control's format is carriage return and line feed, which the dialog produces only
-  on Windows; a file written on macOS or Linux has to be converted before it goes to the lathe.
+  ends. The control takes carriage return and line feed, or a line feed alone.
   The job needs exactly one work coordinate system selected (G54): FreeCAD lists the operations
   once per system, and the file carries none.
 - **Drill, bore:** G83 and G85, later.
@@ -356,8 +356,8 @@ only. It is for display; the control plans its own passes.
 ## 7. Compensation and tools
 
 The control maps G40 → CENTER, G41 → LEFT, G42 → RIGHT. LEFT and RIGHT move the tool by R either
-side of CENTER, and compensation still runs under CENTER when R > 0: CENTER most likely puts
-the nose centre on the programmed path.
+side of CENTER. CENTER puts the centre of the nose on the programmed path: with R 0.25 the tip went
+0.25 deeper in X and Z than with R 0 (round 3).
 
 - **ToolBits:** turning inserts use the compensation reference **Tip centre**, and their
   `TipRadius` is the R in the lathe tool table. A grooving tool has R 0 in the lathe table, so
@@ -388,28 +388,34 @@ the nose centre on the programmed path.
 ## 9. Machine profile (current values)
 
 - Units word: always G20 or G21; G21 switches the control to mm (round 2).
-- Line ends: carriage return and line feed (manual 12.12.2 note 3, and every file the lathe has
-  accepted). The manual's 12.12.1 also allows a line feed alone; that has not been tried.
+- Line ends: carriage return and line feed, or a line feed alone (round 3).
+- Repeated words: a G00 or G01 leaves out an X or Z that has not changed (round 1; the machine
+  definition's Duplicate Parameters). Leaving out a repeated G00 or G01 (Duplicate Commands) is the
+  manual's word only. An arc, a block that changes compensation and the first block after a tool
+  change or a thread are always written in full.
 - Decimals: the control reads 4 in inch and 3 in mm, decimal point always (manual). The machine
   definition asks for 4; the Post Process dialog's axis and feed precision can ask for fewer,
   and more than the control reads is refused. Feed per minute always has one decimal.
 - G00 followed by a feed makes no event; it becomes that event's begin point (round 1).
 - Arcs: G02 = clockwise seen from above, operator at the bottom (round 1). I and K are radius
   increments (round 1). Largest arc per block: 120° (§4, rule 4).
-- Compensation: OD G41, ID G42 (round 2; ID by symmetry). Roughing G40 with Tip centre (round
-  2; round 3 D1).
-- Minimum segment: 0.001 in (round 2; round 3 D2).
+- Compensation: OD G41, ID G42 (round 2; ID by symmetry). Roughing G40 with Tip centre: the nose
+  centre follows the path (round 3).
+- Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).
 - Comments: 9 visible characters including the block's N number (round 2).
 - Block numbers: on, from N10 in tens, in the machine definition, so each event's comment field
   names its block. The Post Process dialog's line-number options turn them off or renumber them.
 - Speed and feed: G96 S (surface speed), G97 S (RPM), G99 F (per rev), G98 F (per min)
   (round 2). Feed limits 0.1–99.9 in/min, 0.001–0.099 in/rev (manual).
-- Threads: G138 with XM (manual); G137 loaded and showed SI1 as outside (round 2); SI0 inside
-  (manual). Neither G138 nor G92 has been loaded: round 3 D5 and D4. Right-hand only until tested.
+- Threads: G138 with XM (manual); G137 loaded and showed SI1 as outside (round 2); SI0 is
+  inside, and G138 opens with the minor diameter it gives (round 3). G92 has not been loaded.
+  Right-hand only until tested.
 - Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
   the tangent of the angle. Not known; round 3 D4.
-- What a thread with no relief ends in, a fade or a ring: not known; round 3 D4. Which way an inside
-  thread pulls out: not known; round 3 D6.
+- What a thread with no relief ends in, a fade or a ring: not known; round 3 D4.
+- Inside threads pull out toward the axis (round 3). The manual says by 0.050 in. Whether that is
+  from the pass or from the surface is not known; from the pass, a deeper thread is not cleared.
+  The header of a deeper inside thread says to air run it.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
 ## 10. Feeds and speeds (later)
@@ -445,21 +451,20 @@ tests need no FreeCAD: `pytest` from the repository root.
   has not been opened and tried by hand yet.
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
-- Roughing and grooving files rest on CENTER under G40 putting the nose centre on the path.
-  Round 3 (D1) settles it; if it is otherwise, those files cut one nose radius off.
+- The control's tool table must have the right R for roughing too: the file holds the path of the
+  centre of the nose, and the control puts the tip one R past it.
 - LibLathe's passes run the full length of the stock unless the operation's limits stop them,
   and nothing checks the chuck. Set the Rough operation's final depth.
-- Internal threads rest on round 3 D6: that the control takes SI0 as inside, cuts from XM out to
-  XB, and pulls out toward the axis. If it pulled out the other way it would hit the part, and
-  internal threads could not be posted. Post none before D6, and treat the first as a test cut:
-  no machine test cuts one.
-- No thread has been cut yet, only air-run, and no G138 has been loaded. What the control
+- A pull-out shorter than the thread is deep would drag the tool back through it (§9). Air run the
+  first inside thread, and treat it as a test cut.
+- After a thread the control ends at the major diameter at Z BEGIN. The G00 that follows makes no
+  event when it goes back to where the one before the thread went (round 3 D5), so the next move
+  starts from there.
+- No thread has been cut yet, only air-run. What the control
   leaves where a thread stops in material is round 3 D4; a ring all the way round would rule
   out threads without a relief.
-- Not yet tried on the lathe: an arc whose I and K do not land on the last decimal, so that the
-  two ends are slightly different distances from the written centre; a G138 block with an N
-  number; and a negative X, where a face's lead-in starts past centre. Round 3 D5 opens a
-  posted program with all three.
+- Opened but not yet cut: an arc whose I and K do not land on the last decimal, and a negative X,
+  where a face's lead-in starts past centre (round 3 D5).
 
 ## 13. Later
 

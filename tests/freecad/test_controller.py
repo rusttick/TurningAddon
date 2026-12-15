@@ -116,6 +116,27 @@ class ControllerTest(unittest.TestCase):
         for words in ("spindle speed", "feed", "Tip centre", "smallest bore"):
             self.assertIn(words, found)
 
+    def test_freecads_check_asks_only_for_what_is_used(self):
+        from Path.Main.Sanity.Sanity import CAMSanity
+
+        PathTurnController.check_before_posting()
+        threading = add_tool(self.job, bit="threading", number=3)
+        rough = self.operation(PathTurnRough)
+        self.operation(PathTurnThread, threading)
+        self.set_up_for_turning()
+        self.controller.SpindleSpeed = self.controller.HorizFeed = threading.HorizFeed = 0
+
+        def notes():
+            return [warning["Note"] for warning in CAMSanity.validate_job(self.job)[0]
+                    if self.controller.Label in warning["Note"] or threading.Label in warning["Note"]]
+
+        self.assertEqual(notes(), [])
+        self.controller.TurnSurfaceSpeed = 0
+        threading.SpindleSpeed = 0
+        found = notes()
+        self.assertIn(f"{rough.Label}, {self.controller.Label}: No surface speed is set.", found)
+        self.assertTrue([note for note in found if threading.Label in note and "No spindle speed is set" in note])
+
 
 class ThreadPassesTest(unittest.TestCase):
     def test_the_path_shown_has_the_operations_passes(self):

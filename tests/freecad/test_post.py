@@ -78,10 +78,10 @@ class PostTest(unittest.TestCase):
             return processor.export2()[0][1]
 
         text = posted()  # the machine definition's default: four decimals
-        self.assertIn("G01 X0.6000 Z0.0000\r\n", text)
+        self.assertIn("G01 X0.6000\r\n", text)
         self.assertIn("F0.0040\r\n", text)
         coarse = posted(axis=3, feed=3)
-        self.assertIn("G01 X0.600 Z0.000\r\n", coarse)
+        self.assertIn("G01 X0.600\r\n", coarse)
         self.assertIn("G02 X1.000 Z-0.200 I0.000 K-0.200\r\n", coarse)
         self.assertIn("F0.004\r\n", coarse)
         with self.assertRaises(ValueError) as refused:  # more than the control reads
@@ -90,7 +90,24 @@ class PostTest(unittest.TestCase):
         with self.assertRaises(ValueError) as refused:  # four decimals are too many for mm
             posted(units="metric")
         self.assertIn("reads up to 3 decimals in mm", str(refused.exception))
-        self.assertIn("G01 X15.240 Z0.000\r\n", posted(units="metric", axis=3, feed=3))
+        self.assertIn("G01 X15.240\r\n", posted(units="metric", axis=3, feed=3))
+
+    def test_the_duplicate_options_shorten_the_blocks(self):
+        job, controller = self.job("c2_profile")
+        self.finish(job, controller)
+
+        def posted(commands, parameters):
+            processor = PostProcessorFactory.get_post_processor(job, "prototrak")
+            processor._machine = shipped_machine()
+            processor._machine.output.duplicates.commands = commands
+            processor._machine.output.duplicates.parameters = parameters
+            return processor.export2()[0][1]
+
+        self.assertIn("G01 X0.6000 Z0.0000\r\n", posted(True, True))
+        self.assertIn("G01 X0.6000\r\n", posted(True, False))
+        self.assertRegex(posted(False, False), r"N\d+ X0.6000\r\n")
+        shipped = shipped_machine().output.duplicates
+        self.assertEqual((shipped.commands, shipped.parameters), (True, False))
 
     def test_block_numbers_follow_the_post_process_options(self):
         job, controller = self.job("c2_profile")
@@ -137,7 +154,7 @@ class PostTest(unittest.TestCase):
         found = events(text)
         kinds = [event.kind for event in found]
         self.assertEqual(kinds, ["POSITION", "POSITION", "TURN", "TURN", "TURN", "TURN", "POSITION", "POSITION",
-                                 "POSITION", "THREAD", "POSITION"])
+                                 "POSITION", "THREAD"])  # 11, as the lathe showed for machine test D5
         cuts = [event for event in found if event.kind == "TURN"]
         self.assertTrue(all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
         self.assertTrue(cuts[0].surface_speed and cuts[0].feed_per_rev)

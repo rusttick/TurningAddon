@@ -97,7 +97,7 @@
         },
         "duplicates": {
             "commands": true,
-            "parameters": true
+            "parameters": false
         },
         "formatting": {
             "command_space": " ",

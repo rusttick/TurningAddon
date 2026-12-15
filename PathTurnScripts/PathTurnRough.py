@@ -45,7 +45,7 @@ class ObjectTurnRough(PathTurnBase.ObjectOp):
         RoughOP = LLP.RoughOP()
         RoughOP.setParams(self.getProps(obj))
 
-        containmentBounds = PathTurnHelpers.getContainment(obj)
+        containmentBounds = PathTurnHelpers.getTipContainment(obj)
         RoughOP.add_containment(containmentBounds)
         RoughOP.add_stock(PathTurnHelpers.getStock(obj))
 

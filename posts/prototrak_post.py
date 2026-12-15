@@ -68,9 +68,9 @@ class Prototrak(PostProcessor):
     def export2(self):
         """One (name, text) pair per output file, for FreeCAD's Post Process command.
 
-        The control's files end each line with carriage return and line feed. FreeCAD's Post
-        Process dialog writes the text with the computer's own line ends, so it gets plain line
-        feeds to turn into those. Anything else that asks gets the finished text.
+        FreeCAD's Post Process dialog writes the text with the computer's own line ends, so it gets
+        plain line feeds to turn into those. Anything else that asks gets carriage return and line
+        feed. The control takes either.
         """
         return self.programs("\n" if getattr(self, "_dialog_handled", False) else "\r\n")
 
@@ -90,6 +90,9 @@ class Prototrak(PostProcessor):
                 "block_numbers": bool(self.values.get("OUTPUT_LINE_NUMBERS", True)),
                 "block_number_start": int(self.values.get("LINE_NUMBER_START", 10)),
                 "block_number_step": int(self.values.get("LINE_INCREMENT", 10)),
+                # FreeCAD's "Duplicate Commands" and "Duplicate Parameters"
+                "repeat_commands": bool(self.values.get("OUTPUT_DUPLICATE_COMMANDS", True)),
+                "repeat_axis_values": bool(self.values.get("OUTPUT_DOUBLES", True)),
                 **Machine.settings_in(self._machine.postprocessor_properties),
             }
         machine = Machine(units="inch" if imperial else "mm", line_end=line_end, **options)
@@ -257,6 +260,8 @@ class Prototrak(PostProcessor):
             spec = operation.Proxy.thread_spec(operation)
         except ValueError as error:
             raise ValueError(f"{operation.Label}: {error}") from error
+        from PathTurnScripts.PathTurnThread import BORE_LANE
+
         inside = operation.Proxy.bore_cut(operation) if spec.inside else None
         clear = inside.at if inside else Point(major / 2 + clearance, start)
         thread = Thread(
@@ -299,6 +304,9 @@ class Prototrak(PostProcessor):
             notes.append(self._bar_note(controller, tool, machine))
             if machine.internal_pull_out == NOT_KNOWN:
                 notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: WHICH WAY THE TOOL PULLS OUT IS NOT PROVEN")
+            elif (major - thread.minor) / 2 > BORE_LANE:
+                notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE {number(BORE_LANE)} THE TOOL "
+                             "PULLS OUT")
         return thread, notes
 
 

@@ -55,12 +55,17 @@ then recompute the job:
 
 | Setting | Until changed | What it does |
 |---|---|---|
-| Shortest segment (in) | 0.001 | merges shorter lines and arcs |
+| Shortest segment (in) | 0.0005 | merges shorter lines and arcs |
 | Fed approach (in) | 0.0394 | how far short of a cut a rapid stops, beyond the nose radius |
 | Thread cycle | G138 | the block a thread is written as |
 | Thread passes run past Z END | on | keeps a thread farther from a shoulder |
 | Thread ending in material | Not known | what the Turn Thread panel and the file say about its end |
-| Inside threads pull out | Not known | refuses inside threads if it is away from the axis; until it is known, the file says to air run them |
+| Inside threads pull out | Toward the axis | refuses inside threads if it is away from the axis |
+
+**Duplicate Parameters** is off in the machine's output options: a G00 or G01 leaves out an X or Z
+that has not changed. Turn it on to write both every time. **Duplicate Commands** is on; turned off,
+a G00 or G01 is not repeated either, which has not been tried at the lathe. The Post Process dialog
+has both as well.
 
 After updating the clone, compare your saved machine with the template: a machine saved from an
 older template keeps its old settings. Delete it on the Assets page and add it again.
@@ -146,13 +151,11 @@ Thread, and the paths of Rough and Profile operations (roughing, facing, groovin
 - One program holds them all, in the job's order. For roughing and finishing in separate
   files, turn on **Split Output** on the job's Output tab and order by operation.
 - A Rough operation leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of
-  the stock unless its final depth says otherwise. Keep it clear of the chuck.
+  the stock unless its final depth says otherwise. Keep it clear of the chuck. Its depths and
+  diameters are limits for the tool's tip. The file has the centre of the nose, one nose radius
+  short of them, and the control moves the tip the rest of the way.
 
-The control's files end each line with carriage return and line feed. FreeCAD writes the
-computer's own line ends, which are those only on Windows. On macOS or Linux convert each file
-before copying it to the USB stick, for example:
-
-    perl -pi -e 's/\r?\n/\r\n/' PART.CAM
+FreeCAD writes the computer's own line ends. The control takes the files either way.
 
 Open the files at the control with Open As CAM.
 

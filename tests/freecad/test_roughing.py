@@ -22,11 +22,11 @@ FEED_IN = 1.0  # mm, what the post keeps between the tool and the stock at the e
 def approaches(text):
     """Where each rapid that leads into a cut ends: (radius, Z) in mm."""
     blocks = [line.split(" ", 1)[1] for line in text.split("\r\n") if line.startswith("N")]
-    found = []
+    found, at = [], {}
     for block, following in itertools.pairwise(blocks):
+        at.update((word[0], float(word[1:])) for word in block.split() if word[0] in "XZ")
         if block.startswith("G00") and "G01" in following:
-            words = {word[0]: float(word[1:]) for word in block.split()[1:]}
-            found.append((words["X"] / 2 * IN, words["Z"] * IN))
+            found.append((at["X"] / 2 * IN, at["Z"] * IN))
     return found
 
 
@@ -91,7 +91,36 @@ class RoughingTest(Posting):
                 self.assertGreaterEqual(gap(centre, c2_part()), NOSE + STOCK_TO_LEAVE - 0.06, event)
         # The addon ends each rapid with the nose centre on the stock; the post feeds the last stretch.
         self.assert_rapids_stop_short_of_the_stock(text, NOSE)
-        self.assertIn("G00 X1.5748 Z0.0945\r\n", text)  # 1.4 mm before the stock's face, not on it
+        self.assertIn("G00 X1.5748\r\nN70 G00 Z0.1102\r\n", text)  # the nose 1.4 mm before the stock's face
+
+    def tip(self, operation):
+        """The cuts of an operation as the lathe runs them under G40: (radius, Z) of the tool's tip."""
+        moves, x, z = [], None, None
+        for command in operation.Path.Commands:
+            x, z = command.Parameters.get("X", x), command.Parameters.get("Z", z)
+            if command.Name in ("G1", "G01"):
+                moves.append((x - NOSE, z - NOSE))
+        return moves
+
+    def test_the_tip_keeps_to_the_limits(self):
+        # The control takes the tip one nose radius past the path (machine test D1).
+        stock = self.job.Stock.Shape.BoundBox
+        for direction in ("-Z", "Radial"):
+            operation = self.rough(Direction=direction)
+            set_limit(operation, "FinalDepth", -20.0)
+            operation.Proxy.execute(operation)
+            cuts = self.tip(operation)
+            self.assertAlmostEqual(min(z for _, z in cuts), -20.0, places=3)
+            first_x, first_z = cuts[0]
+            taken = stock.XMax - first_x if direction == "-Z" else stock.ZMax - first_z
+            self.assertLessEqual(taken, operation.PassOffset.Value + 1e-3, direction)
+            self.document.removeObject(operation.Name)
+
+    def test_a_minimum_diameter_is_the_tips_too(self):
+        operation = self.rough()
+        set_limit(operation, "MinDiameter", 30.0)
+        operation.Proxy.execute(operation)
+        self.assertGreaterEqual(min(x for x, _ in self.tip(operation)), 15.0 - 1e-3)
 
     def test_facing_passes_come_down_onto_the_stock_at_feed(self):
         self.rough(Direction="Radial")

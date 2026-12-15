@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """A model of the control's .CAM converter: which events a program becomes when it is opened.
 
-Built from what the lathe showed in machine rounds 1 and 2. It lets desk tests check a
+Built from what the lathe showed in machine rounds 1 to 3. It lets desk tests check a
 program the way the operator will see it, event by event.
 """
 
@@ -90,7 +90,9 @@ def events(program: str) -> list[Event]:
       nine characters in all (round 2).
     - G137 makes a THREAD, with side OUTSIDE for SI1 (round 2). Round 2 did not record what a
       G00 before it becomes; here it is a POSITION, since the thread carries its own begin point.
-      G138 is read the same way, with its minor diameter (manual 12.12; not yet loaded).
+      G138 is read the same way, with its minor diameter (round 3 D5).
+    - A G00 after a thread, back to where the G00 before it went, makes no event: the converter
+      does not count the thread as a move (round 3 D5: 11 events, the THREAD last).
     """
     blocks = _blocks(program)
     moving = [i for i, block in enumerate(blocks) if block.motion is not None or
@@ -100,9 +102,11 @@ def events(program: str) -> list[Event]:
     tool = speed = feed = None
     surface_speed = feed_per_rev = False
     x = z = None
+    before_thread = None
     for index, block in enumerate(blocks):
         if block.thread is not None:
             words = block.thread
+            before_thread = (x, z)
             tool, speed, surface_speed = int(words.get("T", tool or 0)), words.get("S", speed), False
             x, z = words["XE"], words["ZE"]
             out.append(Event(
@@ -135,6 +139,9 @@ def events(program: str) -> list[Event]:
             continue
         begin = None if x is None or z is None else (x, z)
         x, z = block.words.get("X", x), block.words.get("Z", z)
+        back, before_thread = (x, z) == before_thread, None
+        if motion == 0 and back:
+            continue
         if motion == 0:
             later = [blocks[i] for i in range(index + 1, len(blocks)) if i in moving or blocks[i].thread]
             if later and not later[0].thread and (
