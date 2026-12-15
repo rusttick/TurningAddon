@@ -88,6 +88,25 @@ class VnmgInMvjnrTest(unittest.TestCase):
         self.assertIn("inside radius", str(refused.exception))
 
 
+class CcmtInSclcrBarTest(unittest.TestCase):
+    def test_the_tool_library_offers_it(self):
+        presets = {preset.values["name"]: preset for preset in PathTurnAdapter.tool_shape_presets()}
+        values = presets["CCMT in SCLCR bar"].values
+        self.assertEqual((values["EdgeLength"], values["Compensation"]), ("06 - 6.35 mm", "Tip centre"))
+
+    def test_the_insert_sits_as_it_does_in_the_bar(self):
+        # SCLCR: a 95 degree bar. The insert clears the bore's wall and its floor by 5 degrees each.
+        document = open_fixture("bushing_bore")
+        try:
+            job, _ = make_job(document)
+            (leading, trailing), nose = edge_angles(add_tool(job, bit="ccmt_sclcr_bar", number=15).Tool)
+            self.assertAlmostEqual(leading, -85.0, places=3)  # back over the floor, toward the axis
+            self.assertAlmostEqual(trailing, -5.0, places=3)  # out along the wall
+            self.assertAlmostEqual(nose, 0.4, places=4)  # mm, a 1/64 nose
+        finally:
+            FreeCAD.closeDocument(document.Name)
+
+
 class LibraryListingTest(unittest.TestCase):
     def test_freecad_can_list_every_bundled_turning_tool(self):
         # FreeCAD lists and compares library tools from their stored parameters alone, without

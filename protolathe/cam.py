@@ -195,9 +195,9 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             if wanted != spindle:
                 blocks.append(wanted)
                 spindle = wanted
-            blocks.append("G00 " + place(operation.approach))
+            blocks.extend("G00 " + place(point) for point in (*operation.way_in, operation.approach))
             blocks.extend(thread_blocks(operation, machine))
-            blocks.append("G00 " + place(operation.retract))
+            blocks.extend("G00 " + place(point) for point in (operation.retract, *operation.way_out))
             continue
         mode = "G96" if operation.spindle.constant_surface_speed else "G97"
         wanted = f"{mode} S{round(operation.spindle.speed)} M03"

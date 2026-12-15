@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from .contour import Arc, Contour, ContourError, Point, Segment
 from .machine import Machine
+from .thread_limits import TO_MINOR
 
 ON = 1e-4  # mm: a surface within this of the thread's is the thread's
 THREAD_HEIGHT = 0.61343  # pitches: the depth of a 60 degree external thread, 17/24 of the sharp V
@@ -26,6 +27,21 @@ G92_PLUNGE_ANGLE = 29.5  # degrees: what the control gives a G92 thread, with on
 def basic_minor(major: float, pitch: float) -> float:
     """The minor diameter of a 60 degree external thread of that major diameter and pitch."""
     return major - 2 * THREAD_HEIGHT * pitch
+
+
+def basic_major(minor: float, pitch: float) -> float:
+    """The major diameter of a 60 degree internal thread in a bore of that diameter."""
+    return minor + TO_MINOR * pitch
+
+
+def bluntest_tip(pitch_diameter: float, pitch: float, major: float) -> float:
+    """The largest tip radius that leaves an internal thread's root clear of a bolt of that major diameter.
+
+    A round tip meets the straight flanks 1.5 radii from the sharp point. They must be straight as
+    far as the bolt's major diameter: a blunter tip leaves material where the corners of the
+    bolt's crest go.
+    """
+    return (pitch_diameter + SHARP_V * pitch - major) / 3
 
 
 def cut_diameter(pitch_diameter: float, pitch: float, tip_radius: float, internal: bool = False) -> float:
@@ -57,6 +73,8 @@ class Thread:
     plunge_angle: float = 29.5
     starts: int = 1
     outside: bool = True
+    way_in: tuple[Point, ...] = ()  # rapids before `approach`, for a tool that has to enter a bore
+    way_out: tuple[Point, ...] = ()  # and after `retract`
 
 
 def _check(thread: Thread) -> None:
@@ -101,12 +119,14 @@ def g92(thread: Thread, machine: Machine) -> list[str]:
     asks for anything else is refused.
     """
     _check(thread)
+    if not thread.outside:
+        raise ValueError("G92 does not say which side a thread is on: an inside thread needs G138")
     if (thread.plunge_angle, thread.spring_passes, thread.starts) != (G92_PLUNGE_ANGLE, 1, 1):
         raise ValueError(
             "G92 cuts a thread at a 29.5 degree plunge angle with one spring pass and one start: it cannot "
             f"carry {thread.plunge_angle:g} degrees, {thread.spring_passes} and {thread.starts}")
     decimals, scale = machine.decimals, machine.per_mm
-    surface, bottom = (thread.major, thread.minor) if thread.outside else (thread.minor, thread.major)
+    surface, bottom = thread.major, thread.minor
     cuts = [surface + (bottom - surface) * math.sqrt(done / thread.passes) for done in range(1, thread.passes + 1)]
     words = [f"X{cut * scale:.{decimals}f}" for cut in cuts]
     begin = f"G00 X{surface * scale:.{decimals}f} Z{thread.z_start * scale:.{decimals}f}"

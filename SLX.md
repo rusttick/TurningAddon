@@ -32,6 +32,7 @@ protolathe/                plain Python, no FreeCAD import (new)
   arcs.py                  long-arc split, minimum segment
   clip.py                  cut a contour down to an operation's limits
   offset.py                exact offset of lines and arcs (nose-centre path)
+  bore.py                  working inside a bore: where a thread in it ends, the way out, the bar's room
   threads.py               a thread as one G138 block, or G92; the depth a class asks for; where a
                            thread on a diameter begins and ends
   thread_limits.py         limits of size of Unified and ISO metric threads, from the standards' formulas
@@ -41,12 +42,14 @@ protolathe/                plain Python, no FreeCAD import (new)
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
   PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
+  PathTurnBore.py          checks of the insert and the bar inside a bore; the tool's smallest bore (new)
   PathTurnThread.py        Thread operation: thread face, passes, starts, plunge angle, with
                            PathTurnThreadGui.py (edited)
 posts/prototrak_post.py    the post processor FreeCAD's Post Process command runs (new)
 Tools/make_shapes.py       builds insert shapes that are variants of a bundled one (new)
 Tools/Shape/Iso_V.fcstd    35° rhombic insert, made by that script from Iso_D.fcstd (new)
 Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set up for Finish (new)
+Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
 machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
                            7.5 HP, manual tool change, inch output (new)
 InitTurningAddon.py        registers the Finish command (edited)
@@ -84,13 +87,19 @@ pyproject.toml             pytest and ruff settings for the desk tests
   face, wherever round the part it sits. When the body also has milled features (cross holes,
   flats, keyways), the model is an earlier stage: a SubShapeBinder on the last turned feature,
   or a separate body that the milled body starts from.
-- **Finishing.** The Finish operation cuts the outside contour, with a tool in the Front post.
+- **Finishing.** The Finish operation cuts the outside contour or, with Mode at Internal, the
+  inside one, toward the chuck, with a tool in the Front post.
   It clips the contour to its limits (diameters and depths), which must leave one connected
   stretch; adds a straight lead-in, and a lead-out if asked, continuing the contour's direction
   at each end; offsets the result by the nose radius; and runs the reach check (§5). It stores
   two things: `FinishProgram`, the part geometry with its approach and retract points, for the
   post; and `Path`, the nose-centre path, for display and simulation. The post reads
   `FinishProgram` and ignores `Path`. An operation that fails leaves both empty.
+- **Limits at a relief.** A final depth at the edge of a square relief ends the cut there: the
+  relief's near wall faces the chuck and is left out.
+- **In and out of a bore.** The tool enters along Z from in front of the part. After the cut it
+  backs 0.5 mm off the surface, moves inward until it clears everything it cut by that much,
+  leaves along Z, and only then moves aside.
 - **Roughing.** The addon's Rough operation, unchanged (LibLathe passes), with a Tip centre
   tool: its path is where the centre of the nose goes. Stock To Leave is what Finish removes;
   LibLathe keeps it roughly, 0.02 mm closer than asked on the test part. The post writes the
@@ -176,7 +185,14 @@ cannot cut, naming the place.
 - **Insert outline:** LibLathe's `validateToolSweeps(tool, moves)` sweeps the ToolBit's XZ
   outline along the nose-centre path against the whole outside contour. The insert is held
   0.01 mm off the part for this, because LibLathe reads contact as a collision.
-- **Not checked:** holder, boring bar, chuck and machine travel.
+- **In a bore** every move is swept, the ones in and out included, against the near wall and
+  against the far side of the bore.
+- **The bar** is checked against one number, the **Smallest Bore** it enters, from its catalogue
+  page. The Tool Controller keeps it and the operation's panel shows it in Internal mode. From
+  the cut to the far side there must be that much room all the way in, backing off included; a
+  floor cut to the centre has only the bore's radius. With no number the operation warns and
+  the file's header says `BAR NOT CHECKED AGAINST THE BORE`.
+- **Not checked:** the OD holder, the bar's reach, chuck and machine travel.
 
 What it refuses in practice: a tool rotated the wrong way for the cut, a contour that descends
 more steeply than the insert's trailing edge allows (a thread relief, the back of a ball, a
@@ -189,8 +205,8 @@ through the teeth. The thread spec is the addon's Thread operation.
 
 ### The Thread operation
 
-- **Thread Face** page: every thread is cut on one outside cylinder face of the model, about the
-  spindle axis. Select the face and click Add, or select it before starting Turn Thread. An
+- **Thread Face** page: every thread is cut on one cylinder face of the model about the spindle
+  axis, an outside diameter or a bore. Select the face and click Add, or select it before starting Turn Thread. An
   operation with no face is refused.
 - **Operation** page, with a standard chosen:
   - Thread Size: the standard's size nearest the face, unless another is chosen.
@@ -222,7 +238,6 @@ through the teeth. The thread spec is the addon's Thread operation.
     Those rows do not reach classes 1A, 1B, 4h, 6h, 8g, 5H, 7H and 6G, pitches of 5.5 mm and
     over for external threads, or pitches of 4 mm and over above M90. Check a thread you rely
     on there against the standard once.
-- External threads only: a bore face is refused.
 - The operation's own check must pass before it is posted. LibLathe sweeps the threading insert
   along the deepest pass and refuses a stroke that ends in solid material, so the stroke must
   end in a relief wide enough for the insert's flanks, or the operation must have Ends In
@@ -276,20 +291,40 @@ For a part too weak for a relief: the thread stops in solid material, short of a
 
 ### ID (internal) thread
 
-Not built. The plan: the Thread operation on a bore face. The face is the minor diameter, as
-bored, and is XM. The class gives the major diameter, XB, cut for its pitch diameter as an
-external thread's minor is. `SI0` marks the thread as inside.
-
 1. **Model the bore** as a plain cylinder at the diameter you will bore, inside the class's
    minor limits (0.8650–0.8900 for 1-8 2B). A PartDesign Hole with Threaded on and Model thread
    off does this: it cuts the tap-drill diameter (22.25 mm for 1-8 UNC).
-2. **Thread operation** on the bore's face.
+2. **Thread operation** on the bore's face, with a threading tool whose Mode is Internal. The
+   bore must be open at the front of the part.
+
+What the face gives:
+
+- **Diameters:** the bore is the minor diameter, XM. The major, XB, is what brings the pitch
+  diameter to the middle of the class: the pitch diameter, plus 0.866 pitch, less twice the tip
+  radius. So 1-8 UNC-2B, pitch diameter 0.9188–0.9276, is cut to 1.0118 by a tip of radius
+  0.0098.
+- **Size and class:** the size whose bore is nearest the face's; class 2B or 6H unless chosen. A
+  bore outside the class's minor limits warns, and posts.
+- **Tip radius:** a tip too blunt for a bolt's crest to clear warns, names the largest radius
+  that does (0.0105 for 1-8 2B), and posts.
+- **Through bore:** the thread runs past the back of the part by **Run-out**, 1 pitch unless
+  changed. A relief at least that wide before the back is used instead.
+- **Blind bore, or a step behind the thread:** as outside. The thread ends in the middle of a
+  relief deeper than the major diameter, or with Ends In Material short of the floor.
+- **Custom:** a typed pitch and a typed major diameter.
+
+The tool enters and leaves along Z, 0.050 in inside the narrowest place on its way, which is
+also how far the control pulls out between passes (manual 8.7). The checks are Finish's for a
+bore (§5): the insert on every move, against the near wall and the far side, and the bar's
+Smallest Bore. Not checked: the front end of the bar against the floor of a blind bore. The
+header says so, and says how far a thread runs past the back.
 
 Left-hand and tapered threads are not supported.
 
 ### What reaches the file
 
-A rapid to one clearance outside the major diameter at the start depth, then G138, the control's
+A rapid to one clearance outside the major diameter at the start depth (for a bore: to inside it,
+by way of a point in front of the part), then G138, the control's
 custom thread: `XB XE` major diameter, `ZB` start depth, `XM` minor diameter, `ZE` final depth,
 `PI` pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside / `SI0` inside,
 `ST` starts, `S` RPM, `T` tool, then a rapid back out. The program sets the depth; the control
@@ -301,10 +336,12 @@ divides it into passes. G138 needs the control's Advanced Features Option.
   which no class can ask for.
 - G92 is the other cycle that sets the depth, with one X for each pass. `thread_cycle` in the
   machine profile switches to it. It carries no plunge angle, spring passes or starts: the
-  control gives it 29.5°, one and one, and a thread asking for anything else is refused.
+  control gives it 29.5°, one and one, and a thread asking for anything else is refused. It has
+  no word for the side either, so an internal thread is refused.
 - Fit still wants a gauge or wires: tool offsets and deflection move the result.
 
-The operation's path is LibLathe's passes. It is for display; the control plans its own passes.
+The operation's path is LibLathe's passes, or in a bore the fork's own: LibLathe threads outsides
+only. It is for display; the control plans its own passes.
 
 ## 7. Compensation and tools
 
@@ -316,8 +353,8 @@ the nose centre on the programmed path.
   `TipRadius` is the R in the lathe tool table. A grooving tool has R 0 in the lathe table, so
   its programmed point is the ToolBit's reference corner.
 - **Finishing:** G41 for OD work toward the chuck, G42 for ID work toward the chuck. The
-  header comment prints, for example, `T10 TYPE 1 R0.0313 G41 OD`; the operator checks it
-  against the tool table.
+  header comment prints, for example, `T10 NOSE R0.0313 G41 OD` or `T15 NOSE R0.0157 G42 ID`;
+  the operator checks it against the tool table.
 - **Roughing and grooving:** G40. FreeCAD's path is the path the control follows. Compensation
   happens once, in FreeCAD.
 - The only way FreeCAD and the lathe can disagree is R itself: the ToolBit against the lathe's
@@ -395,6 +432,10 @@ tests need no FreeCAD: `pytest` from the repository root.
   Round 3 (D1) settles it; if it is otherwise, those files cut one nose radius off.
 - LibLathe's passes run the full length of the stock unless the operation's limits stop them,
   and nothing checks the chuck. Set the Rough operation's final depth.
+- Internal threads rest on round 3 D6: that the control takes SI0 as inside, cuts from XM out to
+  XB, and pulls out toward the axis. If it pulled out the other way it would hit the part, and
+  internal threads could not be posted. Post none before D6, and treat the first as a test cut:
+  no machine test cuts one.
 - No thread has been cut yet, only air-run, and no G138 has been loaded. What the control
   leaves where a thread stops in material is round 3 D4; a ring all the way round would rule
   out threads without a relief.
@@ -408,7 +449,7 @@ tests need no FreeCAD: `pytest` from the repository root.
 - **Sketch input**, once the solid route works: a closed profile on the XZ plane as the job's
   model. The finishing contour comes straight from the sketch elements; the profile is revolved
   internally for roughing, the reach check, simulation and stock.
-- Finishing the inside contour (bores, G42) and Rear tool posts.
+- Rear tool posts.
 - The printed setup sheet: XZ drawing with N numbers, block table, tool list.
 - Drill and bore cycles, metric output, ignoring milled features automatically,
   pre-filling a Thread operation from a PartDesign Hole, feeds and speeds (§10), accuracy

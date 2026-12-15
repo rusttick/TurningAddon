@@ -83,3 +83,16 @@ def clip(contour: Contour, x_min: float, x_max: float, z_min: float, z_max: floa
             f"the limits leave {len(runs)} separate stretches of the contour; the first ends at "
             f"radius {gap.x:.4f} Z{gap.z:.4f} mm")
     return Contour(runs[0])
+
+
+def without_undercut_end(contour: Contour, z_min: float, outside: bool) -> Contour:
+    """The contour less a last face that lies on the depth limit and looks toward the chuck.
+
+    A limit set at the edge of a square relief touches the relief's near wall. A tool cutting
+    toward the chuck cannot face that wall: the cut ends at the edge.
+    """
+    last = contour[-1]
+    if len(contour) > 1 and isinstance(last, Line) and max(
+            abs(last.start.z - z_min), abs(last.end.z - z_min)) <= EDGE and (last.end.x < last.start.x) == outside:
+        return Contour(contour.segments[:-1])
+    return contour

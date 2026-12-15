@@ -2,10 +2,10 @@
 import math
 
 import pytest
-from shapes import IN, P, ball_knob_part, c2_part, thread_od_part
+from shapes import IN, P, ball_knob_part, c2_part, lines, thread_od_part
 
-from protolathe.clip import clip
-from protolathe.contour import Arc, ContourError, Line, distance
+from protolathe.clip import clip, without_undercut_end
+from protolathe.contour import Arc, Contour, ContourError, Line, distance
 
 FAR = 100 * IN
 
@@ -70,3 +70,20 @@ def test_a_limit_a_hair_past_a_vertex_leaves_no_sliver():
     # A depth limit that went through single precision lands 0.0000009 mm past the vertex.
     clipped = clip(thread_od_part(), 0, FAR, -1.0 * IN - 9e-7, FAR)
     assert len(clipped) == 3 and clipped.segments == thread_od_part().segments[:3]
+
+
+def test_a_limit_at_a_square_relief_ends_the_cut_at_its_edge():
+    groove = Contour(lines(P(0.5, 0), P(0.5, -0.8), P(0.4, -0.8), P(0.4, -1.0), P(0.5, -1.0), P(0.5, -1.2)))
+    bored = Contour(lines(P(0.5, 0), P(0.5, -0.8), P(0.6, -0.8), P(0.6, -1.0), P(0.5, -1.0), P(0.5, -1.2)))
+    for contour, outside in ((groove, True), (bored, False)):
+        z_min = -0.8 * IN
+        cut = clip(contour, 0, IN, z_min, 0)
+        assert len(cut) == 2  # the limits are included, and with them the relief's near wall
+        assert without_undercut_end(cut, z_min, outside).segments == cut.segments[:1]
+        # Seen from the other side the same face is a shoulder or a floor, and is cut.
+        assert without_undercut_end(cut, z_min, not outside) is cut
+
+
+def test_only_a_face_on_the_limit_is_left_out():
+    stepped = Contour(lines(P(0.5, 0), P(0.5, -0.8), P(0.4, -0.8)))
+    assert without_undercut_end(stepped, -0.9 * IN, outside=True) is stepped

@@ -26,6 +26,7 @@ STANDARDS = ("Metric", "Imperial")
 # The basic profile, in pitches: from the major diameter down to the pitch and minor diameters.
 TO_PITCH_DIAMETER = 0.64951905
 TO_MINOR = 1.08253175
+TO_BORE = 0.98  # down to a bore as usually made: the middle of class 2B's or 6H's minor diameter, not its least
 ROOT_BELOW_PITCH_LINE = 0.61602540  # with the smallest root radius an external thread may have, 0.125 P
 
 
@@ -303,9 +304,17 @@ def size_of(standard: str, size: str | float) -> tuple[Size, bool]:
     return Size(name, float(size)), True
 
 
-def nearest_size(standard: str, diameter: float) -> Size:
-    """The listed size nearest a diameter: what a turned blank or a bore most likely is for."""
-    return min(sizes(standard), key=lambda size: abs(size.diameter - diameter))
+def nearest_size(standard: str, diameter: float, pitch: float = 0.0, internal: bool = False) -> Size:
+    """The listed size nearest a diameter: what a turned blank, or a bore, most likely is for.
+
+    A bore is smaller than its thread by the depth of the profile, so its size depends on the
+    pitch in mm. With none given it is taken as a coarse thread's.
+    """
+    if not internal:
+        return min(sizes(standard), key=lambda size: abs(size.diameter - diameter))
+    if pitch > 0:
+        return min(sizes(standard), key=lambda size: abs(size.diameter - TO_BORE * pitch - diameter))
+    return _nearest_coarse(standard, diameter, internal)[0]
 
 
 def limits(standard: str, size: str | float, pitch: float, fit: str) -> Limits:
@@ -336,13 +345,17 @@ def designation(standard: str, size: str | float, pitch: float) -> str:
     return f"{nominal.name}-{tpi:g} {unified_series(nominal, tpi)}"
 
 
-def usual_pitch(standard: str, diameter: float) -> float:
-    """The coarse pitch, in mm, of the standard's size nearest a diameter."""
+def _nearest_coarse(standard: str, diameter: float, internal: bool) -> tuple[Size, float]:
+    """The coarse thread, as (size, pitch), whose blank or bore is nearest a diameter."""
     coarse = ({size: MM_PER_INCH / tpi for size, tpi in {**UNF, **UNC}.items()} if standard == "Imperial"
               else {f"M{size:g}": pitch for size, pitch in _COARSE.items()})
-    nearest = min((size for size in sizes(standard) if size.name in coarse),
-                  key=lambda size: abs(size.diameter - diameter))
-    return coarse[nearest.name]
+    return min(((size, coarse[size.name]) for size in sizes(standard) if size.name in coarse),
+               key=lambda thread: abs(thread[0].diameter - (TO_BORE * thread[1] if internal else 0) - diameter))
+
+
+def usual_pitch(standard: str, diameter: float, internal: bool = False) -> float:
+    """The coarse pitch, in mm, of the standard's size nearest a blank's or a bore's diameter."""
+    return _nearest_coarse(standard, diameter, internal)[1]
 
 
 def blanks(diameter: float, pitch: float, internal: bool = False) -> list[tuple[str, list[str]]]:

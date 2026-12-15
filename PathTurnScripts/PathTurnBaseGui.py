@@ -22,6 +22,7 @@ from PySide import QtCore, QtGui
 
 import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
+from PathTurnScripts.PathTurnBore import ensure_smallest_bore, smallest_bore
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
 from PathTurnScripts.PathTurnSpindleGui import TaskPanelToolControllerWithSpindlePage
@@ -54,7 +55,7 @@ _path_selection = PathSelection.select
 
 
 class ThreadFaceGate(PathSelection.PathBaseGate):
-    """Lets through what a thread can be cut on: an outside cylinder about the spindle axis."""
+    """Lets through what a thread can be cut on: a cylinder about the spindle axis, outside or a bore."""
 
     def allow(self, doc, obj, sub):
         from .PathTurnThread import thread_face
@@ -587,3 +588,44 @@ class RetractionModeFields:
 
     def _retractionSignals(self):
         return [self.form.retractionMode.currentIndexChanged, self.form.peckDepth.editingFinished]
+
+
+class SmallestBoreField:
+    """The smallest bore the tool's bar enters, shown while the operation works inside a bore.
+
+    The Tool Controller keeps it. The page says with works_in_a_bore() when the field applies.
+    """
+
+    def _addSmallestBore(self, form):
+        form.smallestBoreLabel = QtGui.QLabel(FreeCAD.Qt.translate("PathTurn", "Smallest bore"), form)
+        form.smallestBore = FreeCADGui.UiLoader().createWidget("Gui::QuantitySpinBox")
+        form.smallestBore.setProperty("unit", FreeCAD.Units.Quantity(1, FreeCAD.Units.Length).getUserPreferred()[2])
+        form.smallestBore.setProperty("minimum", 0.0)
+        form.smallestBore.setToolTip(FreeCAD.Qt.translate(
+            "PathTurn", "Smallest bore diameter the bar enters, from its catalogue page.\n"
+            "The operation is refused where the bore leaves less room. 0: the bar is not checked.\n"
+            "Shared by all operations using this Tool Controller."))
+        layout = form.layout()
+        row = layout.rowCount()
+        layout.addWidget(form.smallestBoreLabel, row, 0)
+        layout.addWidget(form.smallestBore, row, 1)
+
+    def _setSmallestBore(self, obj):
+        controller = getattr(obj, "ToolController", None)
+        shown = controller is not None and self.works_in_a_bore(obj)
+        self.form.smallestBoreLabel.setVisible(shown)
+        self.form.smallestBore.setVisible(shown)
+        if shown:
+            blocked = self.form.smallestBore.blockSignals(True)
+            self.form.smallestBore.setProperty("rawValue", smallest_bore(controller))
+            self.form.smallestBore.blockSignals(blocked)
+
+    def _getSmallestBore(self, obj):
+        controller = getattr(obj, "ToolController", None)
+        if controller is None or not self.works_in_a_bore(obj) or self.form.smallestBore.isHidden():
+            return
+        value = float(self.form.smallestBore.property("rawValue"))
+        ensure_smallest_bore(controller)
+        if abs(value - smallest_bore(controller)) > 1e-6:
+            controller.TurnSmallestBore = value
+            obj.touch()

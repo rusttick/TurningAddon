@@ -218,7 +218,19 @@ class Prototrak(PostProcessor):
             path=Contour.from_data(stored["path"]),
             approach=tuple(Point(*point) for point in stored["approach"]),
             retract=tuple(Point(*point) for point in stored["retract"]))
-        return cut, f"T{tool} NOSE R{nose:.{machine.decimals}f} {stored['compensation']} OD{limit}"
+        inside = stored["compensation"] == "G42"
+        note = f"T{tool} NOSE R{nose:.{machine.decimals}f} {stored['compensation']} {'ID' if inside else 'OD'}{limit}"
+        return cut, [note, *([self._bar_note(controller, tool, machine)] if inside else [])]
+
+    @staticmethod
+    def _bar_note(controller, tool, machine):
+        """What the header says about the bar of a tool that works in a bore."""
+        from PathTurnScripts.PathTurnBore import smallest_bore
+
+        bar = smallest_bore(controller)
+        if bar <= 0:
+            return f"T{tool} BAR NOT CHECKED AGAINST THE BORE"
+        return f"T{tool} BAR FOR BORES FROM {bar * machine.per_mm:.{machine.decimals}f}"
 
     def _thread(self, operation, controller, tool, machine):
         clearance = self._job.SetupSheet.SafeHeightOffset.Value
@@ -231,7 +243,6 @@ class Prototrak(PostProcessor):
             raise ValueError(translate(
                 "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
                     label=operation.Label))
-        clear = Point(major / 2 + clearance, start)
         if float(controller.SpindleSpeed) <= 0:
             raise ValueError(translate(
                 "CAM", "{label}: set a spindle speed on the Turning Speed and Feed page. A thread is "
@@ -240,29 +251,44 @@ class Prototrak(PostProcessor):
             spec = operation.Proxy.thread_spec(operation)
         except ValueError as error:
             raise ValueError(f"{operation.Label}: {error}") from error
+        inside = operation.Proxy.bore_cut(operation) if spec.inside else None
+        clear = inside.at if inside else Point(major / 2 + clearance, start)
         thread = Thread(
             tool=tool, rpm=float(controller.SpindleSpeed), major=major, minor=operation.MinDiameter.Value,
             z_start=start, z_end=operation.FinalDepth.Value, pitch=operation.Pitch.Value,
             passes=int(operation.Passes), spring_passes=int(operation.SpringPasses),
-            plunge_angle=float(operation.PlungeAngle), starts=int(operation.Starts), outside=True,
-            approach=clear, retract=clear)
+            plunge_angle=float(operation.PlungeAngle), starts=int(operation.Starts), outside=inside is None,
+            approach=clear, retract=clear,
+            way_in=inside.way_in if inside else (), way_out=inside.way_out if inside else ())
 
         def number(length):
             return f"{length * machine.per_mm:.{machine.decimals}f}"
 
         pitch = (f"{round(MM_PER_INCH / thread.pitch, 2):g} TPI" if machine.inch else f"PITCH {number(thread.pitch)}")
-        note = f"T{tool} THREAD {spec.name or pitch}: X{number(major)} CUT TO X{number(thread.minor)}"
+        blank, cut = (thread.minor, major) if inside else (major, thread.minor)
+        note = (f"T{tool} THREAD {spec.name or pitch}: {'BORE ' if inside else ''}X{number(blank)} "
+                f"CUT TO X{number(cut)}")
         if spec.name:
             note += f", TIP R{number(spec.tip_radius)}"
-        if getattr(operation, "EndsInMaterial", False):
+        if getattr(operation, "EndsInMaterial", False) and not (inside and inside.past_back > 0):
             note += f", RUNS OUT AT Z{number(thread.z_end)}, NO RELIEF"
         notes = [note]
         if spec.limits is not None:  # what the thread is gauged against
             held = spec.limits
-            notes.append(f"{spec.name}: MAJOR {number(held.major[0])}-{number(held.major[1])}, PITCH DIAMETER "
+            which, sizes = ("MINOR", held.minor) if inside else ("MAJOR", held.major)
+            notes.append(f"{spec.name}: {which} {number(sizes[0])}-{number(sizes[1])}, PITCH DIAMETER "
                          f"{number(held.pitch_diameter[0])}-{number(held.pitch_diameter[1])}")
-            if spec.warning:
-                notes.append(f"X{number(major)} IS OUTSIDE THE MAJOR LIMITS")
+            if spec.off_size:
+                notes.append(f"X{number(blank)} IS OUTSIDE THE {which} LIMITS")
+            if spec.bluntest:
+                notes.append(f"T{tool} TIP IS TOO BLUNT: THE BOLT NEEDS R{number(spec.bluntest)} OR LESS")
+        if inside:
+            if inside.past_back > 0:
+                notes.append(f"T{tool} RUNS {number(inside.past_back)} PAST THE BACK OF THE PART, TO "
+                             f"Z{number(thread.z_end)}. CHECK THE CHUCK")
+            elif inside.floor is not None:
+                notes.append(f"T{tool} END OF THE BAR NOT CHECKED AGAINST THE BORE'S FLOOR AT Z{number(inside.floor)}")
+            notes.append(self._bar_note(controller, tool, machine))
         return thread, notes
 
 

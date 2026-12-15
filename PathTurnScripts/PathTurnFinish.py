@@ -4,6 +4,9 @@
 The operation keeps two things. `FinishProgram` is the part geometry to post: lines and arcs
 exactly as modelled. `Path` is where the centre of the insert's nose goes, for display and
 simulation; its arcs are chorded finely because the simulator takes straight moves only.
+
+Mode chooses the outside contour, or in Internal the bore's: from its mouth to its bottom, or to
+the back of the part.
 """
 
 import itertools
@@ -16,13 +19,23 @@ import Path
 from liblathe.base.point import Point as LathePoint
 from liblathe.base.segment import Segment as LatheSegment
 from liblathe.base.segmentgroup import SegmentGroup
+from liblathe.op.base import MachiningMode
 from PathScripts import PathUtils
 from PySide import QtCore
 
 from PathTurnScripts import PathTurnBase
+from PathTurnScripts.PathTurnBore import (
+    BACK_OFF,
+    check_far_side,
+    check_near_wall,
+    ensure_smallest_bore,
+    smallest_bore,
+    warn_unchecked_bar,
+)
 from PathTurnScripts.PathTurnSection import SectionError, turned_profile, where
-from protolathe.clip import clip
-from protolathe.contour import Arc, ContourError, Line
+from protolathe.bore import way_out
+from protolathe.clip import clip, without_undercut_end
+from protolathe.contour import Arc, ContourError, Line, Point
 from protolathe.offset import offset
 
 CHORD = 0.005  # mm: how far a chord of the displayed path may lie from its arc
@@ -75,6 +88,8 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
     """Proxy class for the compensated finishing operation."""
 
     uses_pass_offset = False
+    supports_internal_mode = True
+    supports_direction_control = False  # always toward the chuck
 
     def initOperation(self, obj):
         super().initOperation(obj)
@@ -99,6 +114,10 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
                 "TurnPath", "The part geometry this operation posts"))
             obj.setEditorMode("FinishProgram", 2)
 
+    @staticmethod
+    def _internal(obj):
+        return str(obj.Mode) == MachiningMode.INTERNAL.value
+
     def opExecute(self, obj):
         obj.FinishProgram = ""  # a failed operation must leave nothing to post
         super().opExecute(obj)
@@ -113,32 +132,49 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
             self.profile = turned_profile(self.model[0].Shape, obj.Document)
         except SectionError as error:
             raise RuntimeError(str(error)) from error
-        return lathe_segments(self.profile.outside)
+        if not self._internal(obj):
+            self.contour = self.profile.outside
+        elif self.profile.inside is None:
+            raise RuntimeError(translate(
+                "PathTurn", "The model has no bore open at the front. Set Mode to External, or model the bore."))
+        else:
+            self.contour = self.profile.inside
+        return lathe_segments(self.contour)
 
     def op_generate_gcode(self, obj, turnTool):
+        internal = self._internal(obj)
         tool = turnTool.get_segmentgroup()
         nose = round(nose_radius(tool.getSegments()), 6)  # LibLathe keeps single precision
         try:
             # The limits straight from the properties: LibLathe's bound box keeps single precision.
-            cut = clip(self.profile.outside, obj.MinDiameter.Value / 2, obj.MaxDiameter.Value / 2,
+            cut = clip(self.contour, obj.MinDiameter.Value / 2, obj.MaxDiameter.Value / 2,
                        obj.FinalDepth.Value, obj.StartDepth.Value)
+            cut = without_undercut_end(cut, obj.FinalDepth.Value, outside=not internal)
             cut = cut.extended(obj.LeadIn.Value, obj.LeadOut.Value)
-            path = offset(cut, nose, left=True)
-            held_off = offset(cut, nose + CLEARANCE, left=True)
+            path = offset(cut, nose, left=not internal)
+            held_off = offset(cut, nose + CLEARANCE, left=not internal)
         except ContourError as error:
             raise RuntimeError(str(error)) from error
-        self._check_reach(tool, held_off)
 
         job = PathUtils.findParentJob(obj)
         stock = job.Stock.Shape.BoundBox
         clearance = job.SetupSheet.SafeHeightOffset.Value
         x_clear = max(stock.XMax, max(max(s.start.x, s.end.x) for s in path)) + clearance
         z_safe = stock.ZMax + clearance
-        # Come down onto the start from the side the tool is on: along Z onto a face, along X onto a diameter.
-        heading = cut[0].heading()
-        onto_a_face = abs(heading[0]) > abs(heading[1])
-        approach = [(x_clear, z_safe), (path.start.x, z_safe) if onto_a_face else (x_clear, path.start.z)]
-        retract = [(x_clear, path.end.z), (x_clear, z_safe)]
+        if internal:
+            # In along Z from in front of the part, and back out that way, clear of what was cut.
+            approach = [(x_clear, z_safe), (path.start.x, z_safe)]
+            retract = [tuple(point) for point in way_out(path, BACK_OFF, z_safe)] + [(x_clear, z_safe)]
+            ensure_smallest_bore(obj.ToolController)
+            moves = self._bore_moves(held_off, z_safe)
+            check_near_wall(self.contour, tool, moves, translate(
+                "PathTurn", "The insert cannot reach the bore near {place} ({reason}). Check the tool's rotation, "
+                            "or end the operation before this point."))
+            check_far_side(self.contour, tool, moves, nose, smallest_bore(obj.ToolController))
+            warn_unchecked_bar(obj, obj.ToolController)
+        else:
+            approach, retract = self._outside_rapids(cut, path, x_clear, z_safe)
+            self._check_reach(tool, held_off)
 
         feed = obj.ToolController.HorizFeed.Value
         commands = [Path.Command("G18")]
@@ -150,17 +186,33 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
         obj.FinishProgram = json.dumps({
             "version": 1,
-            "compensation": "G41",  # the tool is left of the travel: outside an OD cut toward the chuck
+            # Toward the chuck the tool is left of the travel outside the part, and right of it in a bore.
+            "compensation": "G42" if internal else "G41",
             "nose_radius": nose,
             "approach": approach,
             "path": cut.to_data(),
             "retract": retract,
         })
 
+    @staticmethod
+    def _outside_rapids(cut, path, x_clear, z_safe):
+        # Come down onto the start from the side the tool is on: along Z onto a face, along X onto a diameter.
+        heading = cut[0].heading()
+        onto_a_face = abs(heading[0]) > abs(heading[1])
+        approach = [(x_clear, z_safe), (path.start.x, z_safe) if onto_a_face else (x_clear, path.start.z)]
+        return approach, [(x_clear, path.end.z), (x_clear, z_safe)]
+
+    @staticmethod
+    def _bore_moves(path, z_safe):
+        """Every move made inside the bore: in, along the cut and out."""
+        stops = [path.end, *way_out(path, BACK_OFF, z_safe)]
+        return [(Point(path.start.x, z_safe), path.start), *((a, b) for a, b, _ in straight_moves(path)),
+                *itertools.pairwise(stops)]
+
     def _check_reach(self, tool, held_off):
         """Sweep the whole insert outline along the path, held just off the part."""
         part = SegmentGroup()
-        for segment in lathe_segments(self.profile.outside):
+        for segment in lathe_segments(self.contour):
             part.addSegment(segment)
         moves = straight_moves(held_off)
         try:
@@ -177,7 +229,7 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
 
 def SetupProperties():
-    return ["LeadIn", "LeadOut"]
+    return ["Mode", "LeadIn", "LeadOut"]
 
 
 def Create(name, obj=None, parentJob=None):

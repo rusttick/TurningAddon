@@ -9,7 +9,7 @@ A FreeCAD CAM workbench addon for creating CNC lathe toolpaths for ProtoTrak SLX
 - [ ] Roughing: clears material with axial or radial cuts, including facing and grooving
 - [ ] Profiling: follows the part shape with offset passes
 - [ ] Drilling: drills holes on the spindle centreline
-- [ ] Threading: cuts external threads (does not currently produce valid G-code; see [#65](https://github.com/dubstar-04/TurningAddon/issues/65))
+- [ ] Threading: cuts external and internal threads (does not currently produce valid G-code; see [#65](https://github.com/dubstar-04/TurningAddon/issues/65))
 - [ ] Parting: cuts through the workpiece to separate a finished part
 - [ ] Constant surface speed: uses CSS on supported turning operations with a new-style postprocessor
 - [ ] Tool Library: Create and edit turning tools.

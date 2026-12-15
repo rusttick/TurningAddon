@@ -328,3 +328,18 @@ def test_only_a_rapid_into_a_cut_is_shortened():
 def test_paths_the_writer_cannot_take_are_refused(moves):
     with pytest.raises(ValueError):
         program("T", [passes(*moves)])
+
+
+def test_an_inside_thread_is_written_as_machine_round_3_asks_about_it():
+    # Program D6: the bore as the minor diameter, SI0, and rapids that enter and leave the bore along Z.
+    thread = Thread(
+        tool=12, rpm=300, major=1.0 * IN, minor=0.91 * IN, z_start=0.25 * IN, z_end=-0.5 * IN, pitch=0.0833 * IN,
+        passes=4, outside=False, approach=P(0.4, 0.25), retract=P(0.4, 0.25),
+        way_in=(P(0.9, 0.3), P(0.4, 0.3)), way_out=(P(0.4, 0.3), P(0.9, 0.3)))
+    text = program("T", [thread], Machine(block_numbers=False))
+    assert ("G00 X1.8000 Z0.3000\r\nG00 X0.8000 Z0.3000\r\nG00 X0.8000 Z0.2500\r\n"
+            "G138 XB+1.0000A ZB+0.2500A XM+0.9100A XE+1.0000A ZE-0.5000A PI0.0833 NP04 SP00 A29.500 SI0 ST01 "
+            "S0300 T12\r\n"
+            "G00 X0.8000 Z0.2500\r\nG00 X0.8000 Z0.3000\r\nG00 X1.8000 Z0.3000\r\nM30\r\n") in text
+    with pytest.raises(ValueError, match="inside thread needs G138"):  # G92 has no word for the side
+        program("T", [dataclasses.replace(thread, plunge_angle=29.5, spring_passes=1)], Machine(thread_cycle="G92"))

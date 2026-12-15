@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "name": "CCMT in SCLCR bar",
+  "shape": "Iso_C.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "EdgeLength": "06 - 6.35 mm",
+    "TipRadius": "04 - 0.4 mm",
+    "Thickness": "02 - 2.38 mm",
+    "Rotation": "-45 deg",
+    "Compensation": "Tip centre",
+    "ToolPost": "Front"
+  },
+  "attribute": {
+    "description": "80-degree rhombic insert in a right-hand 95-degree boring bar (style L), positioned by the centre of its nose."
+  }
+}

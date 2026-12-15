@@ -194,3 +194,19 @@ def test_what_a_diameter_is_a_blank_for():
     assert blanks(20.0, IN / 11.5) == []  # no standard has that pitch
     assert blanks(0.7 * IN, IN / 8) == []
     assert blanks(0.99 * IN, IN / 14) == []  # 1-14 is a special thread, and only listed ones are named
+
+
+def test_a_bore_is_for_a_bigger_thread():
+    # 1-8 UNC-2B is bored 0.865 to 0.890, 3/8-16 UNC-2B 0.307 to 0.321, M10 x 1.5 8.376 to 8.676.
+    for standard, bore, name, pitch in (("Imperial", 0.876 * IN, "1", IN / 8), ("Imperial", 0.865 * IN, "1", IN / 8),
+                                        ("Imperial", 0.890 * IN, "1", IN / 8), ("Imperial", 0.3125 * IN, "3/8", IN / 16),
+                                        ("Metric", 8.5, "M10", 1.5)):
+        assert nearest_size(standard, bore, internal=True).name == name  # taken as a coarse thread's
+        assert nearest_size(standard, bore, pitch, internal=True).name == name
+        assert usual_pitch(standard, bore, internal=True) == pytest.approx(pitch)
+    assert nearest_size("Imperial", 0.922 * IN, IN / 12, internal=True).name == "1"  # 1-12 UNF
+    assert nearest_size("Imperial", 0.900 * IN, IN / 8, internal=True).name == "1"  # bored too big, not 1-1/16 too small
+
+
+def test_the_bore_of_a_thread_is_a_blank_for_it():
+    assert ("1-8 UNC", ["1B", "2B", "3B"]) in blanks(0.876 * IN, IN / 8, internal=True)

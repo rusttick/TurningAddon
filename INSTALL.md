@@ -75,6 +75,8 @@ The shapes on offer:
 
 - **VNMG in MVJNR**: a 35° insert as it sits in a right-hand 93° OD holder, already set up for
   Turn Finish. Check its size and nose radius against your insert.
+- **CCMT in SCLCR bar**: an 80° insert as it sits in a right-hand 95° boring bar, already set
+  up for Turn Finish in Internal mode. Check its size and nose radius against your insert.
 - **ISO C, D, M, S, T**: 80°, 55°, 86°, square and triangular inserts. They come pointing at
   the chuck and positioned by their tip tangent; set them up as below.
 - **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
@@ -87,13 +89,20 @@ from one. In the ToolBit:
 - **Rotation:** the way the insert's body points, away from the cut: 0° is toward +Z and 90°
   toward +X. For a right-hand OD holder it is 180° minus the holder's angle, minus half the
   insert's corner angle: 45° for an 80° insert in a 95° holder, 69.5° for a 35° insert in a 93°
-  holder. The ISO shapes' default, 135°, points at the chuck.
+  holder. For a right-hand boring bar it is the same number below zero: -45° for an 80° insert
+  in a 95° bar. The ISO shapes' default, 135°, points at the chuck.
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
+
+A boring bar needs one number more, which belongs to the Tool Controller: **Smallest bore**, the
+smallest bore diameter its catalogue page allows. Turn Finish shows the field when Mode is
+Internal. At 0 the bar is not checked, and the posted file says so.
 
 A grooving tool has none of these settings. Its path is the corner it is positioned by; give
 it R 0 in the lathe's tool table.
 
-A threading tool needs one setting: **TipRadius**, the radius of the insert's tip. Turn Thread
+A threading tool needs **Mode**, Internal for a bar that threads bores and External otherwise, and
+**TipRadius**, the radius of the insert's tip. An internal one also needs **Smallest bore**, as a
+boring bar does; Turn Thread shows the field when the selected face is a bore. Turn Thread
 works out how deep to cut from it, so a thread comes out loose or tight if it is wrong. The
 bundled Threading tool's 0.05 mm is a placeholder.
 

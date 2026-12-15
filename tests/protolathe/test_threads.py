@@ -11,7 +11,9 @@ from protolathe.contour import Contour, ContourError
 from protolathe.machine import SLX
 from protolathe.threads import (
     ThreadedLength,
+    basic_major,
     basic_minor,
+    bluntest_tip,
     cut_diameter,
     end_overrun,
     flank_reach,
@@ -72,6 +74,19 @@ def test_the_diameter_the_tip_is_cut_to():
 
 def test_the_minor_diameter_a_pitch_gives():
     assert basic_minor(1.0 * IN, IN / 8) == pytest.approx(0.8466 * IN, abs=0.002)  # 1-8 UNC, basic
+
+
+def test_the_major_diameter_a_bore_gives():
+    assert basic_major(0.8647 * IN, IN / 8) == pytest.approx(1.0 * IN, abs=0.002)  # 1-8 UNC, basic
+
+
+def test_the_bluntest_tip_for_an_internal_thread():
+    # On the basic profile the flat at the root is an eighth of a pitch wide, and an arc that stays
+    # outside it has a radius of 0.072 pitch. A looser pitch diameter leaves room for more.
+    pitch = IN / 8
+    basic = IN - 0.64951905 * pitch
+    assert bluntest_tip(basic, pitch, IN) == pytest.approx(0.0722 * pitch, rel=1e-3)
+    assert bluntest_tip(0.9232 * IN, pitch, IN) == pytest.approx(0.0105 * IN, abs=0.003)
 
 
 def test_a_thread_ends_in_the_middle_of_its_relief():

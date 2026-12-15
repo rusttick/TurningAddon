@@ -157,13 +157,12 @@ class ThreadFaceTest(unittest.TestCase):
         self.assertIn("Select the face to thread", self.refusal(operation))
         self.assertEqual(operation.Proxy.face_summary(operation), "")
 
-    def test_only_an_outside_cylinder_about_the_axis_is_taken(self):
+    def test_only_a_cylinder_about_the_axis_is_taken(self):
         operation = self.thread("thread_od", CHAMFER)
         self.assertEqual(operation.Base, [])
         self.assertEqual(operation.Proxy.face_summary(operation), "")
-        with self.assertRaises(ValueError) as refused:
-            PathTurnThread.thread_face(Part.makeCylinder(5, 10).cut(Part.makeCylinder(3, 10)), "Face4")
-        self.assertIn("bore", str(refused.exception))
+        with self.assertRaises(ValueError):
+            PathTurnThread.thread_face(Part.makeCylinder(5, 10, FreeCAD.Vector(3, 0, 0)), "Face1")  # off the axis
 
     def test_a_custom_thread_is_cut_to_the_minor_diameter_typed(self):
         operation = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True)

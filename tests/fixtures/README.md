@@ -29,7 +29,7 @@ coincidence constraints only.
   machine test D3 leaves. A thread on it must stop in solid material, short of the shoulder.
 - **thread_id**: a collar X2.0 by 1.0 long with a PartDesign Hole on the axis: UNC 1, class 2B,
   threaded, thread not modelled, through. The bore is the tap-drill diameter (22.25 mm). One
-  G137 with SI0.
+  G138 with SI0, its stroke ending one pitch past the back.
 - **ball_knob**: an R0.5 ball on an X0.4 neck. The ball is one arc of 156° that passes its
   equator and descends to the neck; an insert reaches only part of it.
 

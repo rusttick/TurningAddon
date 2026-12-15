@@ -1,24 +1,53 @@
-"""Straight external threading with spindle-synchronized G33, on a selected face of the model."""
+"""Straight threading with spindle-synchronized G33, on a selected face of the model.
+
+An outside face is the thread's major diameter and the insert cuts inward from it; a bore is the
+minor diameter and the insert cuts outward.
+"""
 
 import math
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import FreeCAD
 import Part
 import Path
 import Path.Op.Base as PathOp
 import PathScripts.PathUtils as PathUtils
+from liblathe.op.base import MachiningMode
 
 from . import PathTurnBase
 from . import PathTurnAddonHelpers as helpers
+from .PathTurnBore import (
+    check_far_side,
+    check_near_wall,
+    ensure_smallest_bore,
+    mirrored_outline,
+    smallest_bore,
+    warn_unchecked_bar,
+)
 from .PathTurnSection import turned_profile
 from protolathe import thread_limits
+from protolathe.bore import bored_length, bored_stroke, narrowest, threaded_bore
+from protolathe.contour import Contour, Point
 from protolathe.machine import SLX
-from protolathe.threads import basic_minor, cut_diameter, end_overrun, flank_reach, stroke, threaded_length
+from protolathe.threads import (
+    ON,
+    SHARP_V,
+    ThreadedLength,
+    basic_major,
+    basic_minor,
+    bluntest_tip,
+    cut_diameter,
+    end_overrun,
+    flank_reach,
+    stroke,
+    threaded_length,
+)
 
 RUNOUT_MARGIN = 0.02  # mm: LibLathe keeps single precision and reads contact as a collision
 SHOULDER_ROOM = 0.1  # mm: added to the room a thread with no relief keeps from a shoulder
 ON_AXIS = 1e-3  # mm: a cylinder whose axis is this close to the spindle's is on it
+BORE_LANE = 1.27  # mm: how far the insert pulls out of the thread in a bore, as the control does (manual 8.7)
 SAME = 1e-6  # mm: diameters closer than this are equal
 
 
@@ -30,8 +59,17 @@ def _length(value):
     return FreeCAD.Units.Quantity(value, FreeCAD.Units.Length).UserString
 
 
+class ThreadFace(NamedTuple):
+    """A cylinder face about the spindle axis, mm."""
+
+    radius: float
+    front: float
+    back: float
+    inside: bool  # a bore
+
+
 def thread_face(shape, sub):
-    """Radius, front Z and back Z of an outside cylinder face about the spindle axis, in mm.
+    """The cylinder face about the spindle axis that a thread can be cut on.
 
     Anything else raises ValueError, saying what is wrong with it.
     """
@@ -45,10 +83,9 @@ def thread_face(shape, sub):
         raise ValueError(translate("A thread is cut on a cylinder about the spindle axis. Select such a face."))
     u0, u1, v0, v1 = face.ParameterRange
     point, normal = face.valueAt((u0 + u1) / 2, (v0 + v1) / 2), face.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
-    if normal.x * point.x + normal.y * point.y < 0:
-        raise ValueError(translate("That face is a bore. Internal threads are not supported yet."))
     depths = [vertex.Z for vertex in face.Vertexes]
-    return surface.Radius, max(depths), min(depths)
+    return ThreadFace(
+        surface.Radius, max(depths), min(depths), inside=normal.x * point.x + normal.y * point.y < 0)
 
 
 def _edges(tool):
@@ -67,24 +104,48 @@ def _edges(tool):
 class ThreadSpec:
     """The thread an operation cuts. Lengths are mm."""
 
-    major: float  # the face's diameter
-    minor: float  # what the insert's tip is cut to
+    major: float  # the face's diameter, or in a bore what the insert's tip is cut to
+    minor: float  # what the insert's tip is cut to, or in a bore the face's diameter
     pitch: float
     tip_radius: float
     name: str = ""  # 7/16-20 UNF-3A; empty for a Custom thread
     limits: thread_limits.Limits | None = None
-    warning: str = ""  # the face lies outside the class's major limits
+    inside: bool = False
+    warning: str = ""  # the face lies outside the class's limits, or the tip is too blunt
+    off_size: bool = False  # the first of those
+    bluntest: float = 0.0  # in a bore, the largest tip radius a bolt clears, if this one is larger
 
 
-def nominal_size(standard, text, face):
+@dataclass(frozen=True)
+class FaceLength:
+    """The selected face and what the model does around it."""
+
+    face: ThreadFace
+    length: ThreadedLength
+    contour: Contour  # the outside or the inside contour, whichever holds the face
+    leaves: float | None = None  # the Z where a through bore leaves the part
+
+
+@dataclass(frozen=True)
+class BoreCut:
+    """What an internal thread needs beyond an external one. Points are protolathe's, mm."""
+
+    way_in: tuple[Point, ...]
+    at: Point  # where the cycle starts and returns to, clear of the bore
+    way_out: tuple[Point, ...]
+    past_back: float  # how far the thread runs past the back of the part, or 0
+    floor: float | None  # the Z of the step or floor behind the thread
+
+
+def nominal_size(standard, text, face, pitch=0.0, inside=False):
     """A thread's nominal size from what the operation holds: a size's name, a diameter, or nothing.
 
-    Nothing means the listed size nearest the face. A diameter is inches for a Unified thread
+    Nothing means the listed size nearest the face, or whose bore is nearest it. A diameter is inches for a Unified thread
     and mm for a metric one, and gives a special size.
     """
     text = (text or "").strip()
     if not text:
-        return thread_limits.nearest_size(standard, face).name
+        return thread_limits.nearest_size(standard, face, pitch, inside).name
     if any(size.name == text for size in thread_limits.sizes(standard)):
         return text
     try:
@@ -135,36 +196,61 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         """The selected faces as (model object, face name)."""
         return [(base, name) for base, names in (getattr(obj, "Base", None) or ()) for name in names or ("",)]
 
-    def face_diameter(self, obj):
-        """The diameter of the one selected face in mm, or None."""
+    def selected_face(self, obj):
+        """The one selected face, or None."""
         picked = self._picked(obj)
         if len(picked) != 1:
             return None
         try:
-            return 2 * thread_face(picked[0][0].Shape, picked[0][1])[0]
+            return thread_face(picked[0][0].Shape, picked[0][1])
         except ValueError:
             return None
+
+    def face_diameter(self, obj):
+        """The diameter of the one selected face in mm, or None."""
+        face = self.selected_face(obj)
+        return None if face is None else 2 * face.radius
+
+    def is_bore(self, obj):
+        """True when the selected face is a bore."""
+        face = self.selected_face(obj)
+        return face is not None and face.inside
+
+    def isToolSupported(self, obj, tool):
+        if super().isToolSupported(obj, tool):
+            return True
+        # Until a face is selected the thread may be on either side, so a tool for either will do.
+        return (self.selected_face(obj) is None and getattr(tool, "ToolPost", None) in ("Front", "Rear")
+                and getattr(tool, "Mode", None) == MachiningMode.INTERNAL.value)
+
+    def required_tool_mode(self, obj=None):
+        inside = obj is not None and self.is_bore(obj)
+        return (MachiningMode.INTERNAL if inside else MachiningMode.EXTERNAL).value
 
     def thread_spec(self, obj):
         """The thread on the selected face, or None with no face or no pitch yet.
 
         A thread of a standard is cut to the middle of its class's pitch diameter, by an insert
-        of the tool's tip radius. A Custom thread is cut to the minor diameter typed. Raises
-        ValueError for a thread that cannot be: no such size or class, or too coarse a pitch.
+        of the tool's tip radius. A Custom thread is cut to the minor diameter typed, or in a bore
+        to the major one. Raises ValueError for a thread that cannot be: no such size or class, or
+        too coarse a pitch.
         """
-        major, pitch = self.face_diameter(obj), obj.Pitch.Value
-        if major is None or pitch <= 0:
+        face, pitch = self.selected_face(obj), obj.Pitch.Value
+        if face is None or pitch <= 0:
             return None
+        major = 2 * face.radius
         tool = getattr(getattr(obj, "ToolController", None), "Tool", None)
         tip = getattr(tool, "TipRadius", 0.0)
         tip = float(getattr(tip, "Value", tip))
         standard = str(obj.ThreadStandard)
+        if face.inside:
+            return self._bore_spec(obj, standard, 2 * face.radius, pitch, tip)
         if standard == "Custom":
             typed = obj.MinDiameter.Value
             spec = ThreadSpec(major, typed if 0 < typed < major - SAME else basic_minor(major, pitch), pitch, tip)
         else:
             size = nominal_size(standard, getattr(obj, "ThreadSize", ""), major)
-            fit = getattr(obj, "ThreadClass", "") or thread_limits.default_class(standard)
+            fit = self._fit(obj, standard, inside=False)
             held = thread_limits.limits(standard, size, pitch, fit)
             low, high = held.major
             name = f"{thread_limits.designation(standard, size, pitch)}-{fit}"
@@ -172,14 +258,54 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                 "The face is {diameter} in diameter. {name} takes a blank of {low} to {high}.").format(
                     diameter=_length(major), name=name, low=_length(low), high=_length(high))
             spec = ThreadSpec(major, cut_diameter(sum(held.pitch_diameter) / 2, pitch, tip), pitch, tip, name, held,
-                              warning)
+                              warning=warning, off_size=bool(warning))
         if not 0 < spec.minor < major:
             raise ValueError(translate("The pitch is too coarse for a face {diameter} in diameter.").format(
                 diameter=_length(major)))
         return spec
 
+    @staticmethod
+    def _fit(obj, standard, inside):
+        """The operation's thread class, which must be one for that side of the part."""
+        usual = thread_limits.default_class(standard, inside)
+        fit = getattr(obj, "ThreadClass", "") or usual
+        if fit not in thread_limits.classes(standard, inside):
+            raise ValueError(translate("{fit} is not a class for {side} threads. Choose another, such as {usual}.").format(
+                fit=fit, side=translate("internal") if inside else translate("external"), usual=usual))
+        return fit
+
+    def _bore_spec(self, obj, standard, minor, pitch, tip):
+        """The thread in a bore: the bore is the minor diameter and the major is cut."""
+        if standard == "Custom":
+            typed = obj.MaxDiameter.Value
+            # Anything deeper than the sharp V is the operation's own default, not a thread's diameter.
+            major = typed if minor + SAME < typed < minor + 2 * SHARP_V * pitch else basic_major(minor, pitch)
+            return ThreadSpec(major, minor, pitch, tip, inside=True)
+        size = nominal_size(standard, getattr(obj, "ThreadSize", ""), minor, pitch, inside=True)
+        fit = self._fit(obj, standard, inside=True)
+        held = thread_limits.limits(standard, size, pitch, fit)
+        middle = sum(held.pitch_diameter) / 2
+        major = cut_diameter(middle, pitch, tip, internal=True)
+        name = f"{thread_limits.designation(standard, size, pitch)}-{fit}"
+        low, high = held.minor
+        off_size = not low - SAME <= minor <= high + SAME
+        bluntest = bluntest_tip(middle, pitch, held.major[0])
+        warnings = []
+        if off_size:
+            warnings.append(translate("The bore is {diameter} in diameter. {name} takes a bore of {low} to {high}.").format(
+                diameter=_length(minor), name=name, low=_length(low), high=_length(high)))
+        if tip > bluntest + SAME:
+            warnings.append(translate(
+                "The insert's tip, of radius {tip}, is too blunt for {name}: its bolt needs {bluntest} or less.").format(
+                    tip=_length(tip), name=name, bluntest=_length(bluntest)))
+        if major <= minor:
+            raise ValueError(translate("{name} cannot be cut in a bore {diameter} in diameter.").format(
+                name=name, diameter=_length(minor)))
+        return ThreadSpec(major, minor, pitch, tip, name, held, inside=True, warning=" ".join(warnings),
+                          off_size=off_size, bluntest=bluntest if tip > bluntest + SAME else 0.0)
+
     def diameters_from_face(self, obj):
-        """Give the thread its diameters: the face is the major, and the thread asked for gives the minor."""
+        """Give the thread its diameters: one is the face's, and the thread asked for gives the other."""
         try:
             spec = self.thread_spec(obj)
         except ValueError:
@@ -207,7 +333,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         self.diameters_from_face(obj)
 
     def thread_length(self, obj):
-        """The selected face's radius and what the model does around it, or None with no face selected.
+        """The selected face and what the model does around it, or None with no face selected.
 
         Raises ValueError when the face cannot be threaded.
         """
@@ -217,9 +343,21 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         if len(picked) > 1:
             raise ValueError(translate("A thread is cut on one face. Remove the others from Thread Face."))
         base, name = picked[0]
-        radius, front, back = thread_face(base.Shape, name)
-        outside = turned_profile(base.Shape, obj.Document).outside
-        return radius, threaded_length(outside, radius, front, back, obj.MinDiameter.Value / 2)
+        face = thread_face(base.Shape, name)
+        profile = turned_profile(base.Shape, obj.Document)
+        root = self._root(obj, face)
+        if not face.inside:
+            return FaceLength(
+                face, threaded_length(profile.outside, face.radius, face.front, face.back, root), profile.outside)
+        if profile.inside is None:
+            raise ValueError(translate("That bore is not open at the front of the part."))
+        length, leaves = bored_length(profile.inside, face.radius, face.front, face.back, root)
+        return FaceLength(face, length, profile.inside, leaves)
+
+    @staticmethod
+    def _root(obj, face):
+        """The radius the insert's tip is cut to."""
+        return (obj.MaxDiameter if face.inside else obj.MinDiameter).Value / 2
 
     def face_depths(self, obj):
         """Start and final depth for the selected face, or None with no face or no pitch yet."""
@@ -228,17 +366,24 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         found = self.thread_length(obj)
         if found is None:
             return None
-        radius, length = found
-        return stroke(length, obj.RunIn * obj.Pitch.Value, self._room(obj, radius, length))
+        run_in, room = obj.RunIn * obj.Pitch.Value, self._room(obj, found)
+        if found.face.inside:
+            return bored_stroke(found.length, found.leaves, run_in, obj.RunOut * obj.Pitch.Value, room)
+        return stroke(found.length, run_in, room)
 
-    def _room(self, obj, radius, length):
+    def _room(self, obj, found):
         """How far the end of the stroke must stay from the wall behind the thread, for the insert to clear it."""
-        if length.wall is None or getattr(obj, "ToolController", None) is None:
+        if found.length.wall is None or getattr(obj, "ToolController", None) is None:
             return 0.0
-        root = obj.MinDiameter.Value / 2
+        root = self._root(obj, found.face)
+        insert = self._insert(obj, found.face.inside)
+        return (end_overrun(abs(found.face.radius - root), obj.PlungeAngle.Value, SLX)
+                + flank_reach(_edges(insert), abs(found.length.wall_top - root)) + SHOULDER_ROOM)
+
+    def _insert(self, obj, inside):
+        """The insert's outline with its tip pointing down, as `flank_reach` takes it."""
         insert = self.turning_tool(obj)[0].get_segmentgroup()
-        return (end_overrun(radius - root, obj.PlungeAngle.Value, SLX)
-                + flank_reach(_edges(insert), length.wall_top - root) + SHOULDER_ROOM)
+        return mirrored_outline(insert) if inside else insert
 
     def opUpdateDepths(self, obj):
         super().opUpdateDepths(obj)
@@ -259,35 +404,44 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             return str(error)
         if found is None:
             return ""
-        radius, length = found
+        face, length = found.face, found.length
+        diameter = _length(2 * face.radius)
+        what = translate("Bore") if face.inside else translate("Diameter")
         if obj.Pitch.Value <= 0:  # what lies behind depends on the thread's depth
-            return translate("Diameter {diameter}, Z {front} to Z {back}").format(
-                diameter=_length(2 * radius), front=_length(length.front), back=_length(length.back))
-        if length.relief is not None:
+            return translate("{what} {diameter}, Z {front} to Z {back}").format(
+                what=what, diameter=diameter, front=_length(length.front), back=_length(length.back))
+        if found.leaves is not None and obj.FinalDepth.Value < found.leaves:
+            behind = translate("through the part")
+        elif length.relief is not None:
             behind = translate("a relief behind it")
         elif length.wall is not None:
-            behind = translate("a shoulder behind it, no relief")
+            behind = (translate("a floor or step behind it, no relief") if face.inside
+                      else translate("a shoulder behind it, no relief"))
         else:
             behind = translate("no relief behind it")
-        summary = translate("Diameter {diameter}, Z {front} to Z {back}, {behind}").format(
-            diameter=_length(2 * radius), front=_length(length.front), back=_length(length.back), behind=behind)
+        summary = translate("{what} {diameter}, Z {front} to Z {back}, {behind}").format(
+            what=what, diameter=diameter, front=_length(length.front), back=_length(length.back), behind=behind)
         try:
             spec = self.thread_spec(obj)
         except ValueError as error:
             return f"{summary}. {error}"
         if spec.limits is not None:
+            blank = spec.limits.minor if face.inside else spec.limits.major
             summary += translate(
-                ". {name}: major {major_low} to {major_high}, pitch diameter {low} to {high}").format(
-                    name=spec.name, major_low=_length(spec.limits.major[0]), major_high=_length(spec.limits.major[1]),
+                ". {name}: {which} {blank_low} to {blank_high}, pitch diameter {low} to {high}").format(
+                    name=spec.name, which=translate("minor") if face.inside else translate("major"),
+                    blank_low=_length(blank[0]), blank_high=_length(blank[1]),
                     low=_length(spec.limits.pitch_diameter[0]), high=_length(spec.limits.pitch_diameter[1]))
-        summary += translate(". Cut to a minor diameter of {minor} with a tip of radius {tip}.").format(
-            minor=_length(spec.minor), tip=_length(spec.tip_radius))
+        summary += translate(". Cut to a {which} diameter of {cut} with a tip of radius {tip}.").format(
+            which=translate("major") if face.inside else translate("minor"),
+            cut=_length(spec.major if face.inside else spec.minor), tip=_length(spec.tip_radius))
         if spec.warning:
             summary += " " + spec.warning
         else:
-            blanks = [name for name, _ in thread_limits.blanks(2 * radius, obj.Pitch.Value)]
+            blanks = [name for name, _ in thread_limits.blanks(2 * face.radius, obj.Pitch.Value, face.inside)]
             if spec.limits is None and blanks:
-                summary += translate(" A blank for {threads}.").format(threads=", ".join(blanks))
+                summary += (translate(" A bore for {threads}.") if face.inside
+                            else translate(" A blank for {threads}.")).format(threads=", ".join(blanks))
         return summary
 
     def _check_face(self, obj):
@@ -298,7 +452,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             raise RuntimeError(str(error)) from error
         if found is None:
             raise RuntimeError(translate("Select the face to thread, on the Thread Face page."))
-        radius, length = found
+        length = found.length
         if obj.Pitch.Value <= 0:
             raise RuntimeError(translate("Choose the thread's pitch."))
         try:
@@ -307,14 +461,15 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             raise RuntimeError(str(error)) from error
         if spec.warning:
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {spec.warning}\n")
-        if obj.EndsInMaterial:
+        if obj.EndsInMaterial or found.leaves is not None:
             return
         if length.relief is None:
             raise RuntimeError(translate(
-                "The thread face has no relief behind it deeper than the thread, which is cut to a minor "
-                "diameter of {minor}. Model one, or turn on Ends In Material to let the thread run out.").format(
-                    minor=_length(spec.minor)))
-        room = self._room(obj, radius, length)
+                "The thread face has no relief behind it deeper than the thread, which is cut to a {which} "
+                "diameter of {cut}. Model one, or turn on Ends In Material to let the thread run out.").format(
+                    which=translate("major") if spec.inside else translate("minor"),
+                    cut=_length(spec.major if spec.inside else spec.minor)))
+        room = self._room(obj, found)
         if length.wall is not None and length.wall + room > length.relief[0]:
             raise RuntimeError(translate(
                 "The relief behind the thread face is too narrow: the insert needs {room} from the shoulder "
@@ -354,6 +509,12 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                 FreeCAD.Qt.translate(
                     "PathTurn", "With a thread face: pitches of travel before the insert meets the part"))
             obj.RunIn = 3.0
+        if not hasattr(obj, "RunOut"):
+            obj.addProperty(
+                "App::PropertyFloat", "RunOut", "Thread",
+                FreeCAD.Qt.translate(
+                    "PathTurn", "In a bore that goes through the part: pitches the thread runs past the back"))
+            obj.RunOut = 1.0
         if not hasattr(obj, "EndsInMaterial"):
             obj.addProperty(
                 "App::PropertyBool", "EndsInMaterial", "Thread",
@@ -407,7 +568,75 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             "clearance": job.SetupSheet.SafeHeightOffset.Value,
         }
 
+    def bore_cut(self, obj, found=None):
+        """How the tool gets to an internal thread and away again, and what lies past its end.
+
+        It enters along Z from in front of the part, clear of the narrowest place on the way.
+        """
+        found = found or self.thread_length(obj)
+        job = PathUtils.findParentJob(obj)
+        stock, clearance = job.Stock.Shape.BoundBox, job.SetupSheet.SafeHeightOffset.Value
+        start, end = obj.StartDepth.Value, obj.FinalDepth.Value
+        lane = min(found.face.radius, narrowest(found.contour, end)) - BORE_LANE
+        z_safe, aside = max(stock.ZMax + clearance, start), stock.XMax + clearance
+        at = Point(lane, start)
+        rapids = [Point(aside, z_safe), Point(lane, z_safe)]
+        if z_safe - start < SAME:
+            rapids.pop()
+        past_back = 0.0 if found.leaves is None else max(0.0, found.leaves - end)
+        return BoreCut(tuple(rapids), at, tuple(reversed(rapids)), past_back, found.length.wall)
+
+    def _bore_thread(self, obj, turnTool):
+        """The passes of a thread in a bore, checked against the bore. LibLathe threads outsides only."""
+        if obj.ToolController.Tool.ToolPost != "Front":
+            raise RuntimeError(translate("An internal thread needs a tool in the Front tool post."))
+        found, pitch = self.thread_length(obj), obj.Pitch.Value
+        face, root = found.face, self._root(obj, found.face)
+        start, end = obj.StartDepth.Value, obj.FinalDepth.Value
+        tool = turnTool.get_segmentgroup()
+        depth = root - face.radius
+        overrun = end_overrun(depth, obj.PlungeAngle.Value, SLX)
+        cut = self.bore_cut(obj, found)
+        lane = cut.at.x
+
+        # What the insert may cut: to the end of the stroke, or with no relief as far as its flank runs out.
+        low = end
+        if obj.EndsInMaterial and cut.past_back <= 0:
+            low -= overrun + flank_reach(_edges(mirrored_outline(tool)), depth) + RUNOUT_MARGIN
+        if narrowest(found.contour, low, start) < face.radius - ON:
+            raise RuntimeError(translate(
+                "The bore is narrower than the thread face before the thread has ended. Check the start and "
+                "final depth."))
+        inward = [(cut.way_in[-1], cut.at), (cut.at, Point(root, start)), (Point(lane, end), cut.at)]
+        feeds = [(Point(root, start), Point(root, end)), (Point(root, end), Point(root, end - overrun)),
+                 (Point(root, end - overrun), Point(lane, end - overrun)), (Point(root, end), Point(lane, end))]
+        feeds = [move for move in feeds if move[0] != move[1]]
+        inward = [move for move in inward if move[0] != move[1]]
+        check_near_wall(found.contour, tool, inward, translate(
+            "The insert would hit the bore on its way in or out near {place} ({reason}). Check the run-in."))
+        check_near_wall(threaded_bore(found.contour, root + RUNOUT_MARGIN, low, start), tool, feeds, translate(
+            "The insert would hit the bore at the end of the thread, near {place} ({reason}). End the thread "
+            "farther from what is behind it, or past the back of the part."))
+        ensure_smallest_bore(obj.ToolController)
+        check_far_side(found.contour, tool, inward + feeds, 0.0, smallest_bore(obj.ToolController))
+        warn_unchecked_bar(obj, obj.ToolController)
+
+        step = obj.PassOffset.Value
+        count = max(1, math.ceil(depth / step - 1e-9))
+        radii = [min(root, face.radius + step * (index + 1)) for index in range(count)]
+        commands = [("G0", {"X": point.x, "Z": point.z}) for point in (*cut.way_in, cut.at)]
+        for radius in [*radii, *[root] * obj.SpringPasses]:
+            commands += [("G0", {"X": radius, "Z": start}), ("G1", {"X": radius, "Z": end, "K": pitch}),
+                         ("G0", {"X": lane, "Z": end}), ("G0", {"X": lane, "Z": start})]
+        commands += [("G0", {"X": point.x, "Z": point.z}) for point in cut.way_out]
+        self.commandlist.append(Path.Command("G40"))
+        self.commandlist.append(Path.Command("G18"))
+        self.commandlist.extend(Path.Command(name, parameters) for name, parameters in commands)
+
     def op_generate_gcode(self, obj, turnTool):
+        if self.is_bore(obj):
+            self._bore_thread(obj, turnTool)
+            return
         try:
             from liblathe.op.thread import ThreadOP
         except ModuleNotFoundError as error:
@@ -513,7 +742,7 @@ def _run_out_thread(base):
 
 
 def SetupProperties():
-    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle", "RunIn", "EndsInMaterial"]
+    return ["Pitch", "PassOffset", "SpringPasses", "Passes", "Starts", "PlungeAngle", "RunIn", "RunOut", "EndsInMaterial"]
 
 
 def Create(name, obj=None, parentJob=None):

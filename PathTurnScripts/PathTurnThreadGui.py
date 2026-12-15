@@ -1,11 +1,12 @@
-"""FreeCAD task panel and command for external threading."""
+"""FreeCAD task panel and command for threading, outside and in a bore."""
 
 from pathlib import Path
 
 import FreeCAD
 import FreeCADGui
+import Path.Base.Gui.Util as PathGuiUtil
 import Path.Op.Gui.Base as PathOpGui
-from PySide import QtCore
+from PySide import QtCore, QtGui
 
 from . import PathTurnBaseGui
 from . import PathTurnThread
@@ -45,7 +46,7 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
         return super().addBaseGeometry(selection)
 
 
-class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
+class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPanelTurnBase):
     """The thread itself: what thread it is, how the control cuts it, and what the selected face gives."""
 
     taskPanelBaseGeometryPage = TaskPanelThreadFacePage
@@ -67,16 +68,68 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
             # `activated` as well: choosing the entry a typed value replaced changes no index.
             for signal in (combo.currentIndexChanged, combo.activated, combo.lineEdit().editingFinished):
                 signal.connect(self._thread_changed)
+        form.runOutLabel = QtGui.QLabel(FreeCAD.Qt.translate("PathTurn", "Run-out past the back"), form)
+        form.runOut = QtGui.QDoubleSpinBox(form)
+        form.runOut.setRange(0.0, 50.0)
+        form.runOut.setDecimals(1)
+        form.runOut.setSingleStep(0.5)
+        form.runOut.setSuffix(FreeCAD.Qt.translate("PathTurn", " pitches"))
+        form.runOut.setToolTip(FreeCAD.Qt.translate(
+            "PathTurn", "How far the thread runs past the back of the part, in a bore that goes through it.\n"
+            "Keep the chuck and the stock behind the part clear of it."))
+        layout = form.layout()
+        row = layout.rowCount()
+        layout.addWidget(form.runOutLabel, row, 0)
+        layout.addWidget(form.runOut, row, 1)
+        self._addSmallestBore(form)
         return form
 
+    def initPage(self, obj):
+        super().initPage(obj)
+        # A Custom thread's other diameter: the minor outside, the major in a bore. One field shows either.
+        self.typed_diameters = {
+            False: self.quantitySpinBoxes["MinDiameter"],
+            True: PathGuiUtil.QuantitySpinBox(self.form.threadMinor, obj, "MaxDiameter")}
+        self._show_typed_diameter(obj)
+
+    def works_in_a_bore(self, obj):
+        return obj.Proxy.is_bore(obj)
+
+    def _show_typed_diameter(self, obj):
+        """Bind the typed diameter's field to the one the selected face does not give."""
+        inside = self.works_in_a_bore(obj)
+        self.quantitySpinBoxes.pop("MinDiameter", None)
+        self.quantitySpinBoxes.pop("MaxDiameter", None)
+        name = "MaxDiameter" if inside else "MinDiameter"
+        field = self.typed_diameters[inside]
+        field.attachTo(obj, name)
+        self.quantitySpinBoxes[name] = field
+        field.updateWidget()
+        self.form.threadMinorLabel.setText(
+            FreeCAD.Qt.translate("PathTurn", "Major diameter") if inside
+            else FreeCAD.Qt.translate("PathTurn", "Minor diameter"))
+
+    def _typed_diameter(self):
+        return self.quantitySpinBoxes.get("MaxDiameter") or self.quantitySpinBoxes["MinDiameter"]
+
+    def _show_bore_fields(self, obj):
+        inside = self.works_in_a_bore(obj)
+        self.form.runOutLabel.setVisible(inside)
+        self.form.runOut.setVisible(inside)
+        self._setSmallestBore(obj)
+
     def _fill_combo(self, combo, choices, selected=None, typed=None):
-        """Give a list its choices and select one by its value, or show what was typed in place of a choice."""
+        """Give a list its choices and select one by its value, or show what was typed in place of a choice.
+
+        With neither it selects nothing: before a face is picked there is no size or pitch to suggest,
+        and the first in the list must not pass for a choice.
+        """
         blocked = combo.blockSignals(True)
         combo.clear()
         for label, value in choices:
             combo.addItem(label, value)
         index = combo.findData(selected)
-        combo.setCurrentIndex(index if index >= 0 else (0 if choices else -1))
+        combo.setCurrentIndex(index if index >= 0 else (0 if choices and selected is not None else -1))
         if index < 0 and typed:
             combo.setEditText(typed)
         combo.blockSignals(blocked)
@@ -94,8 +147,9 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
 
     def _nearest_size(self):
         """The listed size nearest the face: what an empty Thread Size means."""
-        diameter = self.obj.Proxy.face_diameter(self.obj)
-        return thread_limits.nearest_size(self._standard(), diameter).name if diameter else None
+        diameter, inside = self.obj.Proxy.face_diameter(self.obj), self.works_in_a_bore(self.obj)
+        pitch = self._pitch() or self.obj.Pitch.Value
+        return thread_limits.nearest_size(self._standard(), diameter, pitch, inside).name if diameter else None
 
     def _populate_sizes(self, keep=True):
         """The standard's sizes, at the operation's own if it is kept, else at the one nearest the face."""
@@ -114,7 +168,8 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         pitches = thread_limits.pitches(standard) if standard != "Custom" else []
         diameter, held = self.obj.Proxy.face_diameter(self.obj), self.obj.Pitch.Value
         listed = next((pitch for pitch, _ in pitches if abs(pitch - held) < 1e-6), None)
-        usual = thread_limits.usual_pitch(standard, diameter) if pitches and diameter else None
+        inside = self.works_in_a_bore(self.obj)
+        usual = thread_limits.usual_pitch(standard, diameter, inside) if pitches and diameter else None
         typed = None
         if pitches and listed is None and held > 0 and keep:  # a special pitch
             typed = f"{thread_limits.MM_PER_INCH / held:g} TPI" if standard == "Imperial" else f"{held:g} mm"
@@ -143,37 +198,40 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
 
     def _populate_classes(self):
         """The standard's classes, each marked when the face is no blank for it."""
-        standard = self._standard()
+        standard, inside = self._standard(), self.works_in_a_bore(self.obj)
         choices = []
         if standard != "Custom":
             diameter, pitch = self.obj.Proxy.face_diameter(self.obj), self._pitch()
-            for fit in thread_limits.classes(standard):
+            for fit in thread_limits.classes(standard, inside):
                 label = fit
                 try:
-                    size = PathTurnThread.nominal_size(standard, self._size(), diameter or 0)
-                    low, high = thread_limits.limits(standard, size, pitch or 0, fit).major
+                    size = PathTurnThread.nominal_size(standard, self._size(), diameter or 0, pitch or 0, inside)
+                    held = thread_limits.limits(standard, size, pitch or 0, fit)
+                    low, high = held.minor if inside else held.major
                     if diameter and not low - 1e-6 <= diameter <= high + 1e-6:
-                        label += FreeCAD.Qt.translate("PathTurn", "  (face outside its major limits)")
+                        label += (FreeCAD.Qt.translate("PathTurn", "  (bore outside its minor limits)") if inside
+                                  else FreeCAD.Qt.translate("PathTurn", "  (face outside its major limits)"))
                 except ValueError:
                     pass
                 choices.append((label, fit))
         current = self.form.threadClass.currentData() if self.form.threadClass.count() else self.obj.ThreadClass
         if choices and current not in [fit for _, fit in choices]:
-            current = thread_limits.default_class(standard)
+            current = thread_limits.default_class(standard, inside)
         self._fill_combo(self.form.threadClass, choices, current)
 
     def _fit(self):
         """The class to store: empty for the standard's usual one."""
         value = self.form.threadClass.currentData()
-        return "" if not value or value == thread_limits.default_class(self._standard()) else value
+        usual = thread_limits.default_class(self._standard(), self.works_in_a_bore(self.obj))
+        return "" if not value or value == usual else value
 
     def _standard_changed(self, *args):
         """Another standard was chosen: its nearest size and usual pitch, not what was typed for the last."""
         self._show_standard(keep=False)
 
     def _show_standard(self, keep=True):
-        self._populate_sizes(keep)
         self._populate_pitches(keep)
+        self._populate_sizes(keep)  # after the pitch: the size a bore is for depends on it
         self.form.threadClass.clear()
         self._populate_classes()
         self._update_thread_visibility()
@@ -196,7 +254,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         if standard == "Custom":
             obj.Proxy.setThread(obj, standard, size="", fit="")
             self.quantitySpinBoxes["Pitch"].updateProperty()
-            self.quantitySpinBoxes["MinDiameter"].updateProperty()
+            self._typed_diameter().updateProperty()
         else:
             obj.Proxy.setThread(obj, standard, self._pitch(), self._size(), self._fit())
         obj.SpringPasses = self.form.springPasses.value()
@@ -206,11 +264,14 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
             obj.PlungeAngle = self.form.plungeAngle.value()
         if abs(obj.RunIn - self.form.runIn.value()) > 0.05:
             obj.RunIn = self.form.runIn.value()
+        if abs(obj.RunOut - self.form.runOut.value()) > 0.05:
+            obj.RunOut = self.form.runOut.value()
+        self._getSmallestBore(obj)
         if obj.EndsInMaterial != self.form.endsInMaterial.isChecked():
             obj.EndsInMaterial = self.form.endsInMaterial.isChecked()
         obj.Proxy.diameters_from_face(obj)
         if standard == "Custom":
-            self.quantitySpinBoxes["MinDiameter"].updateWidget()
+            self._typed_diameter().updateWidget()
         self._show_face(obj)
 
     def _show_face(self, obj):
@@ -223,8 +284,11 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
     def updateData(self, obj, prop):
         super().updateData(obj, prop)
         if prop == "Base" and self.form.threadStandard.count():
+            self._show_typed_diameter(obj)
             self._show_standard()  # another face: another nearest size, usual pitch and blank
-        if prop in ("Base", "MinDiameter", "ToolController"):
+        if prop in ("Base", "ToolController"):
+            self._show_bore_fields(obj)
+        if prop in ("Base", "MinDiameter", "MaxDiameter", "ToolController"):
             self._show_face(obj)
 
     def setOpFields(self, obj):
@@ -236,7 +300,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         self._show_standard()
 
         self.quantitySpinBoxes["Pitch"].updateWidget()
-        self.quantitySpinBoxes["MinDiameter"].updateWidget()
+        self._typed_diameter().updateWidget()
         self.form.pitch.setToolTip(FreeCAD.Qt.translate(
             "PathTurn", "Thread advance per spindle revolution."))
         self.form.threadPitch.setToolTip(FreeCAD.Qt.translate(
@@ -250,16 +314,18 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         for name in (*self.thread_options, "threadFace"):
             getattr(self.form, name).show()
         for widget, value in ((self.form.threadPasses, obj.Passes), (self.form.threadStarts, obj.Starts),
-                              (self.form.plungeAngle, obj.PlungeAngle.Value), (self.form.runIn, obj.RunIn)):
+                              (self.form.plungeAngle, obj.PlungeAngle.Value), (self.form.runIn, obj.RunIn),
+                              (self.form.runOut, obj.RunOut)):
             blocked = widget.blockSignals(True)
             widget.setValue(value)
             widget.blockSignals(blocked)
         blocked = self.form.endsInMaterial.blockSignals(True)
         self.form.endsInMaterial.setChecked(obj.EndsInMaterial)
         self.form.endsInMaterial.blockSignals(blocked)
+        self._show_bore_fields(obj)
         self._show_face(obj)
         self.form.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "External thread on a face of the model.\n"
+            "PathTurn", "Thread on a face of the model: an outside diameter, or a bore.\n"
             "Requires spindle synchronization and run-in/run-out clearance."))
 
     def getSignalsForUpdate(self, obj):
@@ -274,6 +340,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
                    self.form.springPasses.valueChanged,
                    self.form.threadPasses.valueChanged, self.form.threadStarts.valueChanged,
                    self.form.plungeAngle.editingFinished, self.form.runIn.editingFinished,
+                   self.form.runOut.editingFinished, self.form.smallestBore.editingFinished,
                    self.form.endsInMaterial.stateChanged])
 
 
@@ -281,5 +348,5 @@ Command = PathOpGui.SetupOperation(
     "TurnThread", PathTurnBaseGui.stockCheckedFactory(PathTurnThread.Create), TaskPanelOpPage, "CAM-TurnThread",
     QtCore.QT_TRANSLATE_NOOP("PathTurnThread", "Turn Thread"),
     QtCore.QT_TRANSLATE_NOOP(
-        "PathTurnThread", "Cut a straight external thread on a selected face of the model"),
+        "PathTurnThread", "Cut a straight thread on a selected face of the model, outside or in a bore"),
     PathTurnThread.SetupProperties)
