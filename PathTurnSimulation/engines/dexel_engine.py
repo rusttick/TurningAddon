@@ -44,7 +44,8 @@ class Engine:
 	returned as a FreeCAD mesh. Tool positions are
 	cut as segments from the previous position so material between the sampled
 	positions is removed too. Turning supports complete straight-command sweeps
-	without intermediate samples.
+	without intermediate samples. Threads are left out (no setThread): on this grid
+	a single one makes millions of triangles.
 	'''
 
 	supportsTurningSweeps = True

@@ -171,7 +171,7 @@ CONTAINMENT_FIELDS = {
         "The drawing shows where the operation may work, not that the path is safe."),
     "showStock": translate(
         "Draw the outline of the material left after this operation, while this panel is open. A guide only: "
-        "thread passes are not taken off it."),
+        "a thread is drawn as rings, not as a helix."),
 }
 
 TOOL_FIELDS = {

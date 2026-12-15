@@ -208,9 +208,27 @@ class SeekTests(unittest.TestCase):
         self.run_worker()
         self.sim.engine.setStock.assert_called_once_with(stock)
 
-    def test_thread_playback_moves_tool_without_removing_material(self):
+    def test_the_engine_is_told_when_an_operation_cuts_a_thread(self):
+        first, second = self.operations
         for operation in self.operations:
-            operation.Proxy = SimpleNamespace(stock_guide_skip_feeds=True)
+            operation.MinDiameter = 0
+            operation.MaxDiameter = 10
+        first.Proxy = SimpleNamespace(feed_is_pitch=True)
+        first.Pitch, first.FinalDepth = SimpleNamespace(Value=2.0), SimpleNamespace(Value=-12.5)
+        second.Proxy = SimpleNamespace()
+        self.sim.engine.setTurningTool = Mock()
+        self.sim.engine.setThread = Mock()
+        self.sim.engine.supportsTurningSweeps = True
+        self.sim.turningCommandEnds = {10, 20}
+        self.sim.running = True
+        self.run_worker()
+        self.assertEqual([call.args for call in self.sim.engine.setThread.call_args_list], [((2.0, -12.5),), (None,)])
+        self.assertTrue(self.sim.engine.positions)  # and its moves reach the engine
+
+    def test_an_engine_that_cannot_cut_a_thread_is_not_given_its_moves(self):
+        for operation in self.operations:
+            operation.Proxy = SimpleNamespace(feed_is_pitch=True)
+            operation.Pitch, operation.FinalDepth = SimpleNamespace(Value=2.0), SimpleNamespace(Value=-12.5)
             operation.MinDiameter = 0
             operation.MaxDiameter = 10
         self.sim.engine.setTurningTool = Mock()
@@ -218,7 +236,7 @@ class SeekTests(unittest.TestCase):
         self.sim.turningCommandEnds = {10, 20}
         self.sim.running = True
         self.run_worker()
-        self.assertTrue(self.sim.updatePos.calls)
+        self.assertTrue(self.sim.updatePos.calls)  # the tool still moves
         self.assertEqual(self.sim.engine.positions, [])
 
     def test_distance_steps_cut_and_display_interpolated_positions(self):

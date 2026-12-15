@@ -72,6 +72,13 @@ def job_machine(obj):
     return get_machine() if get_machine else None
 
 
+def control_profile(obj):
+    """The control as the Job's machine definition describes it; with no machine, as the fork knows it."""
+    from protolathe.machine import Machine
+
+    return Machine(**Machine.settings_in(getattr(job_machine(obj), "postprocessor_properties", None) or {}))
+
+
 def machine_outputs_imperial(machine):
     """Return True if the machine's new-style post output units are imperial (G20)."""
     units = getattr(getattr(machine, "output", None), "units", None)

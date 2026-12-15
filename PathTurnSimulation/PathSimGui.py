@@ -345,11 +345,12 @@ class PathSimPanel:
 				FreeCAD.Console.PrintError("PathSim: {}\n".format(message))
 				QtGui.QMessageBox.warning(self.form, "Engine unavailable", message)
 				return False
-		omitted = [op.Label for op in operations
-			if getattr(getattr(op, "Proxy", None), "stock_guide_skip_feeds", False)]
-		if omitted:
-			message = "Tool motion only; material removal is not simulated for: {}".format(", ".join(omitted))
-			FreeCAD.Console.PrintWarning("PathSim: {}\n".format(message))
+		threads = [op.Label for op in operations if self.sim.threadOf(op) is not None]
+		if threads and not hasattr(self.sim.engine, "setThread"):
+			FreeCAD.Console.PrintWarning(
+				"PathSim: {} does not cut threads, so no material is removed for {}. "
+				"turning_profile_engine shows them.\n".format(
+					self.form.comboEngines.currentText(), ", ".join(threads)))
 		self.meshView = self.document.addObject("Mesh::Feature", "Simulation_Cutshape")
 		self.meshView.Label = "Simulation-Cutshape"
 		self.meshView.addProperty("App::PropertyString", "PathSimObject", "PathSim")

@@ -18,7 +18,7 @@ resolution, origin=(cx, cy, zmin))``. The cylinder wall follows the grid spacing
 ``TurningTool(profile)`` accepts one convex insert outline as local XZ points.
 ``grid.cut_turning(tool, operation_id, (x0, z0), (x1, z1))`` removes its straight
 sweep revolved about the spindle. This models continuous stock rotation, not
-individual spindle revolutions or threading.
+individual spindle revolutions: ``motion.thread_cuts`` gives a thread as rings.
 """
 
 from .grid import DexelGrid

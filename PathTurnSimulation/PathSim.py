@@ -420,12 +420,22 @@ class PathSim (QtCore.QThread):
 		setOperation = getattr(self.engine, "setOperation", None)
 		if setOperation is not None:
 			setOperation(self.operationIds[operation.Name])
+		setThread = getattr(self.engine, "setThread", None)
+		if setThread is not None:
+			setThread(self.threadOf(operation))
 		self._operation = operation
 		self._toolShape = shape
 		self._speeds = self.operationSpeeds(operation)
 		if notify:
 			self.changedOp.emit(operation)
 			self.toolReady.emit(shape)
+
+	@staticmethod
+	def threadOf(operation):
+		''' the pitch and end of the thread an operation cuts, or None '''
+		if not getattr(getattr(operation, "Proxy", None), "feed_is_pitch", False):
+			return None
+		return tuple(float(getattr(value, "Value", value)) for value in (operation.Pitch, operation.FinalDepth))
 
 	def operationSpeeds(self, operation):
 		controller = operation.ToolController
@@ -540,8 +550,8 @@ class PathSim (QtCore.QThread):
 			self._pendingCut = None
 
 	def processPosition(self, placement):
-		# Thread passes are display-only until synchronized spindle geometry is supported.
-		if not getattr(getattr(self._operation, "Proxy", None), "stock_guide_skip_feeds", False):
+		# An engine that cannot cut a thread as rings would shave the whole diameter off.
+		if self.threadOf(self._operation) is None or hasattr(self.engine, "setThread"):
 			self.engine.processPosition(placement)
 
 	def publishMesh(self, seekSerial=None):

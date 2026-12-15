@@ -1,6 +1,6 @@
 import unittest
 
-from PathTurnSimulation.dexel.motion import sample_turning, sample_turning_moves, sample_turning_path
+from PathTurnSimulation.dexel.motion import sample_turning, sample_turning_moves, sample_turning_path, thread_cuts, thread_rings
 
 
 class TurningMotionTests(unittest.TestCase):
@@ -60,6 +60,38 @@ class TurningMotionTests(unittest.TestCase):
                 self.assertEqual(
                     sample_turning_path(commands, 1, initial=(1, 0, 1)),
                     ([(expected, False)], [1]))
+
+
+class ThreadRingTests(unittest.TestCase):
+    PITCH, END = 2.0, -12.5
+
+    def rings(self, start, end):
+        return [(round(x, 6), round(z, 6)) for x, z in thread_rings(start, end, self.PITCH, self.END)]
+
+    def test_a_pass_cuts_one_ring_a_pitch_up_to_its_end(self):
+        self.assertEqual(self.rings((10, -5), (10, -12.5)), [(10, -6.5), (10, -8.5), (10, -10.5), (10, -12.5)])
+
+    def test_every_pass_and_every_piece_of_one_falls_on_the_same_rings(self):
+        whole = set(self.rings((10, 3), (10, -12.5)))
+        pieces = [3 - 15.5 * step / 7 for step in range(8)]
+        parts = [ring for a, b in zip(pieces, pieces[1:]) for ring in self.rings((10, a), (10, b))]
+        self.assertEqual(set(parts), whole)
+        self.assertEqual({z for _, z in self.rings((9, 1), (9, -12.5))}, {z for _, z in whole if z <= 1})
+
+    def test_a_sloping_pass_cuts_each_ring_at_its_own_radius(self):
+        self.assertEqual(self.rings((10, -8.5), (12, -12.5)), [(10, -8.5), (11, -10.5), (12, -12.5)])
+
+    def test_only_moves_along_a_thread_become_rings(self):
+        thread = (self.PITCH, self.END)
+        plunge, along = ((12, -5), (10, -5)), ((10, -5), (10, -9))
+        self.assertEqual(thread_cuts(*plunge, thread), [plunge])
+        self.assertEqual(thread_cuts(*along, None), [along])
+        self.assertEqual(thread_cuts(*along, thread), [((10, -6.5), (10, -6.5)), ((10, -8.5), (10, -8.5))])
+
+    def test_a_pitch_must_be_positive(self):
+        for pitch in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                thread_rings((10, 0), (10, -5), pitch, 0)
 
 
 if __name__ == "__main__":

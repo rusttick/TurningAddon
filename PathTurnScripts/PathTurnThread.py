@@ -29,7 +29,7 @@ from .PathTurnSection import turned_profile
 from protolathe import thread_limits
 from protolathe.bore import bored_length, bored_stroke, narrowest, threaded_bore
 from protolathe.contour import Contour, Point
-from protolathe.machine import SLX
+from protolathe.machine import AWAY_FROM_AXIS, FADES, NOT_KNOWN, RING
 from protolathe.threads import (
     ON,
     SHARP_V,
@@ -160,7 +160,6 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
     supports_css = False
     feed_is_pitch = True  # one pitch per revolution: the Tool Controller's feed is not used
     uses_pass_offset = False  # the control plans the passes, from Passes; the path shown has as many
-    stock_guide_skip_feeds = True
 
     def initOperation(self, obj):
         super().initOperation(obj)
@@ -391,7 +390,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             return 0.0
         root = self._root(obj, found.face)
         insert = self._insert(obj, found.face.inside)
-        return (end_overrun(abs(found.face.radius - root), obj.PlungeAngle.Value, SLX)
+        return (end_overrun(abs(found.face.radius - root), obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
                 + flank_reach(_edges(insert), abs(found.length.wall_top - root)) + SHOULDER_ROOM)
 
     def _insert(self, obj, inside):
@@ -449,6 +448,14 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         summary += translate(". Cut to a {which} diameter of {cut} with a tip of radius {tip}.").format(
             which=translate("major") if face.inside else translate("minor"),
             cut=_length(spec.major if face.inside else spec.minor), tip=_length(spec.tip_radius))
+        if obj.EndsInMaterial and not (found.leaves is not None and obj.FinalDepth.Value < found.leaves):
+            summary += " " + {
+                FADES: translate("It ends in material, where the control lets it fade out."),
+                RING: translate("It ends in material, where the control leaves a ring of full depth."),
+                NOT_KNOWN: translate(
+                    "It ends in material. Whether the control leaves a ring of full depth there is not known: try "
+                    "it on scrap."),
+            }[PathTurnBase.control_profile(obj).thread_end]
         if spec.warning:
             summary += " " + spec.warning
         else:
@@ -604,12 +611,16 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         """The passes of a thread in a bore, checked against the bore. LibLathe threads outsides only."""
         if obj.ToolController.Tool.ToolPost != "Front":
             raise RuntimeError(translate("An internal thread needs a tool in the Front tool post."))
+        if PathTurnBase.control_profile(obj).internal_pull_out == AWAY_FROM_AXIS:
+            raise RuntimeError(translate(
+                "The job's machine pulls the tool out away from the axis at the end of a pass, which in a bore "
+                "hits the part. It cannot cut internal threads."))
         found, pitch = self.thread_length(obj), obj.Pitch.Value
         face, root = found.face, self._root(obj, found.face)
         start, end = obj.StartDepth.Value, obj.FinalDepth.Value
         tool = turnTool.get_segmentgroup()
         depth = root - face.radius
-        overrun = end_overrun(depth, obj.PlungeAngle.Value, SLX)
+        overrun = end_overrun(depth, obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
         cut = self.bore_cut(obj, found)
         lane = cut.at.x
 
@@ -708,7 +719,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
             inside, outside = (middle, outside) if part.isInside(Point(middle, z_end)) else (inside, middle)
         surface = outside
         depth = surface - root
-        overrun = end_overrun(depth, obj.PlungeAngle.Value, SLX)
+        overrun = end_overrun(depth, obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
         operation.run_out = overrun + flank_reach(_edges(tool), depth) + RUNOUT_MARGIN
         steps = math.ceil(operation.run_out / RUNOUT_MARGIN)
         for step in range(steps + 1):

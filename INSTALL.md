@@ -49,6 +49,19 @@ A job needs a machine, and FreeCAD's job editor lists only machines saved in you
 The machine is a 2-axis lathe with a 150–2500 RPM spindle, manual tool change and inch output,
 and it names the post processor, `prototrak`, which the addon also ships.
 
+What is not known about the control yet is a setting of the machine, at the bottom of the post
+processor's settings in the machine editor. Change one when a test at the lathe has answered it,
+then recompute the job:
+
+| Setting | Until changed | What it does |
+|---|---|---|
+| Shortest segment (in) | 0.001 | merges shorter lines and arcs |
+| Fed approach (in) | 0.0394 | how far short of a cut a rapid stops, beyond the nose radius |
+| Thread cycle | G138 | the block a thread is written as |
+| Thread passes run past Z END | on | keeps a thread farther from a shoulder |
+| Thread ending in material | Not known | what the Turn Thread panel and the file say about its end |
+| Inside threads pull out | Not known | refuses inside threads if it is away from the axis; until it is known, the file says to air run them |
+
 After updating the clone, compare your saved machine with the template: a machine saved from an
 older template keeps its old settings. Delete it on the Assets page and add it again.
 

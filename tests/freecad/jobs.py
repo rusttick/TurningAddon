@@ -38,6 +38,13 @@ def shipped_machine():
     return MachineFactory.load_configuration(os.path.join(ADDON, "machines", "TRAK_TRL_1630SX.fcm"))
 
 
+def machine_with(**settings):
+    """Give every job the shipped machine with those settings: patch(*machine_with(...)) as a context."""
+    machine = shipped_machine()
+    machine.postprocessor_properties.update(settings)
+    return "PathTurnScripts.PathTurnBase.job_machine", lambda obj: machine
+
+
 def open_fixture(name):
     return FreeCAD.openDocument(os.path.join(FIXTURES, name + ".FCStd"))
 

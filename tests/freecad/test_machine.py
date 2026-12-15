@@ -9,6 +9,7 @@ from jobs import make_job, open_fixture, shipped_machine
 from Machine.models.machine import MachineFactory
 
 from PathTurnScripts import PathTurnBase, PathTurnFinish
+from protolathe.machine import SLX, Machine
 
 
 class MachineTest(unittest.TestCase):
@@ -31,6 +32,23 @@ class MachineTest(unittest.TestCase):
         self.assertEqual((formatting.line_numbers, formatting.line_number_start, formatting.line_increment),
                          (True, 10, 10))
         self.assertEqual((machine.output.precision.axis, machine.output.precision.feed), (4, 4))
+
+    def test_the_machine_editor_offers_what_is_still_open(self):
+        from Path.Post.Processor import PostProcessorFactory
+
+        processor = PostProcessorFactory.get_post_processor(None, "prototrak")
+        offered = {setting["name"]: setting for setting in type(processor).get_property_schema()}
+        self.assertEqual(set(offered), {
+            "minimum_segment_inch", "feed_in_inch", "thread_cycle", "thread_infeed_overruns", "thread_end",
+            "internal_pull_out"})
+        for name, setting in offered.items():
+            self.assertEqual(setting["scope"], "machine")  # in the machine editor, not at every posting
+            self.assertEqual(setting["default"], getattr(SLX, name))
+            self.assertTrue(setting["label"] and setting["help"])
+
+    def test_the_definition_leaves_them_to_the_fork(self):
+        # So a machine saved before a machine test follows the answer when the fork takes it in.
+        self.assertEqual(Machine.settings_in(shipped_machine().postprocessor_properties), {})
 
     def test_a_job_on_this_machine(self):
         document = open_fixture("c2_profile")

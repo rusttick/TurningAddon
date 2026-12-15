@@ -17,7 +17,9 @@ TurningAddon.
   in the FreeCAD ToolBit; FreeCAD checks what the insert can reach and simulates the cut.
 - FreeCAD writes only the tool number (`Tn M06`). The user keeps the lathe tool table in step with
   FreeCAD. The file's header comments and a printed setup sheet state each tool's nose radius.
-- Machine facts are settings in a machine profile. Machine tests change values, not the plan.
+- Machine facts are settings in a machine profile. Machine tests change values, not the plan. The
+  ones still open are in FreeCAD's machine editor too, through the post's property schema; a
+  machine definition that does not hold one follows the profile.
 
 ## 2. Where the code lives
 
@@ -373,6 +375,11 @@ the nose centre on the programmed path.
 - The Finish operation's path is the nose-centre path in straight moves, so FreeCAD's path
   display, the addon's simulator (insert shape, stock removal) and its stock guide take it as
   they take any turning operation.
+- A thread is shown as rings, one per pitch, on one grid for all its passes: what its helix makes of
+  one section plane. Depth, flanks, crests and pitch diameter are true. The helix, the starts and
+  what is left where a thread ends in material are not shown. The passes are equal steps; the
+  control plans its own. The turning profile engine and the panels' stock guide cut them, the grid
+  engine does not.
 - A test checks that every feed position of the path is one nose radius from the stored part
   geometry, so what is previewed is what is posted.
 - A posted roughing or grooving path is the displayed one, except that its approach rapids end
@@ -401,6 +408,8 @@ the nose centre on the programmed path.
   (manual). Neither G138 nor G92 has been loaded: round 3 D5 and D4. Right-hand only until tested.
 - Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
   the tangent of the angle. Not known; round 3 D4.
+- What a thread with no relief ends in, a fade or a ring: not known; round 3 D4. Which way an inside
+  thread pulls out: not known; round 3 D6.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
 ## 10. Feeds and speeds (later)

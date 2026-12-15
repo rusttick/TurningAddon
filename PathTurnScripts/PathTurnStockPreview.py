@@ -6,6 +6,8 @@ import FreeCAD
 
 from liblathe.base.segmentgroup import StockPreview
 
+from PathTurnSimulation.dexel.motion import thread_rings
+
 from . import PathTurnAddonHelpers as helpers
 from .PathTurnToolBit import post_from_parameters
 
@@ -69,12 +71,17 @@ def feeds(commands, sign):
     return result
 
 
+def thread_moves(operation, moves):
+    """A thread's passes as rings, as the simulator cuts them: the insert stays put at each."""
+    pitch, end = operation.Pitch.Value, operation.FinalDepth.Value
+    return [(*ring, *ring) for x0, z0, x1, z1 in moves for ring in thread_rings((x0, z0), (x1, z1), pitch, end)]
+
+
 class StockGuide:
     def __init__(self):
         self.key = None
         self.stock = None
         self.complete = False
-        self.omitted_operations = ()
 
     def calculate(self, obj, *, path_current=True):
         """Return the stock after obj when its path is current, otherwise the stock before it.
@@ -111,10 +118,6 @@ class StockGuide:
                 raise ValueError("Stock guide is stale; apply/recompute the operations first")
             if not commands:
                 raise ValueError("Stock guide requires a valid path for every preceding operation")
-            if getattr(operation.Proxy, "stock_guide_skip_feeds", False):
-                records.append((operation.Name, None, ()))
-                complete = current
-                continue
             tool = operation.ToolController.Tool
             if "Touched" in tool.State or "Touched" in operation.ToolController.State:
                 raise ValueError("Stock guide is stale; recompute the tool and operations first")
@@ -128,13 +131,13 @@ class StockGuide:
                 polygon = insert_polygon(helpers.getToolSegments(tool.Shape))
                 polygon = [(sign * x, z) for x, z in polygon]
             moves = feeds(commands, sign)
+            if getattr(operation.Proxy, "feed_is_pitch", False):
+                moves = thread_moves(operation, moves)
             if not moves:
                 raise ValueError("Stock guide found no generated cutting feeds")
             records.append((operation.Name, polygon, moves))
             complete = current
-        omitted_operations = tuple(name for name, tool, moves in records if tool is None)
-        key = (tuple(vertices), tuple((name, None if tool is None else tuple(tool), tuple(moves))
-                                     for name, tool, moves in records), complete)
+        key = (tuple(vertices), tuple((name, tuple(tool), tuple(moves)) for name, tool, moves in records), complete)
         if key == self.key:
             return self.stock, self.complete
         try:
@@ -142,14 +145,12 @@ class StockGuide:
         except ValueError as error:
             raise ValueError(f"Invalid stock outline: {error}") from error
         for name, tool, moves in records:
-            if tool is not None:
-                try:
-                    stock.remove_feeds(tool, moves)
-                except ValueError as error:
-                    raise ValueError(f"Invalid tool or cutting moves for {name}: {error}") from error
+            try:
+                stock.remove_feeds(tool, moves)
+            except ValueError as error:
+                raise ValueError(f"Invalid tool or cutting moves for {name}: {error}") from error
         area = math.fsum((x0 * z1 - x1 * z0) / 2 for x0, z0, x1, z1 in stock.edges())
         if not math.isclose(area, stock.area, rel_tol=1e-7, abs_tol=1e-7):
             raise ValueError("Stock guide boundary is numerically unresolved")
         self.key, self.stock, self.complete = key, stock, complete
-        self.omitted_operations = omitted_operations
         return stock, complete

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """The machine profile: what the ProtoTRAK SLX does with a .CAM file.
 
-Every setting names where its value comes from. A machine test changes a value here, not the
-code that uses it.
+Every setting names where its value comes from. A machine test changes a value, not the code that
+uses it. The settings still open have a label: FreeCAD's machine editor shows those, and a machine
+definition that has been given a value keeps it. One that has not follows the value here.
 """
 
 from __future__ import annotations
@@ -11,9 +12,14 @@ from dataclasses import dataclass, field, fields
 
 MM_PER_INCH = 25.4
 
+NOT_KNOWN = "Not known"
+FADES, RING = "Fades out", "Leaves a ring"
+TOWARD_AXIS, AWAY_FROM_AXIS = "Toward the axis", "Away from the axis"
 
-def _setting(default, source: str):
-    return field(default=default, metadata={"source": source})
+
+def _setting(default, source: str, label: str = "", help: str = "", **limits):
+    """A setting and its source. With a label the machine editor shows it; `limits` are the editor's."""
+    return field(default=default, metadata={"source": source, "label": label, "help": help, "limits": limits})
 
 
 @dataclass(frozen=True)
@@ -27,7 +33,14 @@ class Machine:
               "minute always has one decimal, the control's resolution (manual 12.12.1)")
     limit_inch: float = _setting(99.9999, "manual 12.12.1")
     limit_mm: float = _setting(999.999, "manual 12.12.1")
-    minimum_segment_inch: float = _setting(0.001, "round 2 C3; bracket in round 3 D2")
+    minimum_segment_inch: float = _setting(
+        0.001, "round 2 C3; bracket in round 3 D2", "Shortest segment (in)",
+        "The shortest line or arc the control takes under nose radius compensation. Shorter ones are "
+        "merged into their neighbours. Machine test D2.", min=0.0001, max=0.1, decimals=4)
+    feed_in_inch: float = _setting(
+        1 / MM_PER_INCH, "program choice: 1 mm", "Fed approach (in)",
+        "How far short of the material a rapid stops, beyond the nose radius. The rest is fed.",
+        min=0.0, max=1.0, decimals=4)
     maximum_arc_degrees: float = _setting(
         120.0, "ARC event keeps end points, radius and direction, not the centre (round 1); "
                "past 120 degrees the centre they imply moves by more than the last decimal")
@@ -42,10 +55,24 @@ class Machine:
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
-                "sets the thread's depth. Neither has been loaded at the lathe: round 3 D4 and D5")
+                "sets the thread's depth. Neither has been loaded at the lathe: round 3 D4 and D5",
+        "Thread cycle", "G138 gives the control the whole thread, and it plans the passes. G92 gives it one X "
+        "for each pass, and cannot cut inside threads. Machine test D5.", choices=("G138", "G92"))
     thread_infeed_overruns: bool = _setting(
         True, "not known: whether thread passes cut at a plunge angle end beyond Z END. Assumed so, by "
-              "the thread depth times the tangent of the angle, until round 3 D4 says")
+              "the thread depth times the tangent of the angle, until round 3 D4 says",
+        "Thread passes run past Z END", "On: passes at a plunge angle are taken to end beyond the thread's end, by "
+        "its depth times the tangent of the angle, and the thread is kept that much farther from a shoulder. "
+        "Machine test D4.")
+    thread_end: str = _setting(
+        NOT_KNOWN, "not known: round 3 D4", "Thread ending in material",
+        "What a thread with no relief ends in: a groove that fades out, or a ring of full depth all the way "
+        "round. The Turn Thread panel and the posted file say so. Machine test D4.", choices=(NOT_KNOWN, FADES, RING))
+    internal_pull_out: str = _setting(
+        NOT_KNOWN, "not known: round 3 D6. Manual 8.7 says the tool pulls out of the thread", "Inside threads pull out",
+        "Which way the tool moves at the end of a pass in a bore. Away from the axis it would hit the part, so "
+        "inside threads are then refused. Not known: the posted file says to air run it first. Machine test D6.",
+        choices=(NOT_KNOWN, TOWARD_AXIS, AWAY_FROM_AXIS))
     line_end: str = _setting(
         "\r\n", "manual 12.12.2 note 3 (12.12.1 also allows a line feed alone); every file the lathe "
                 "has accepted ended its lines this way")
@@ -53,8 +80,11 @@ class Machine:
     def __post_init__(self):
         if self.units not in ("inch", "mm"):
             raise ValueError(f"units must be inch or mm, not {self.units!r}")
-        if self.thread_cycle not in ("G138", "G92"):
-            raise ValueError(f"a thread is written as G138 or G92, not {self.thread_cycle!r}")
+        for setting in fields(self):
+            choices = setting.metadata["limits"].get("choices")
+            if choices and getattr(self, setting.name) not in choices:
+                raise ValueError(f"{setting.metadata['label']} is one of {', '.join(choices)}, "
+                                 f"not {getattr(self, setting.name)!r}")
         most = self.decimals_inch if self.units == "inch" else self.decimals_mm
         for name, wanted in (("axis", self.axis_decimals), ("feed", self.feed_decimals)):
             if wanted is not None and not 0 <= wanted <= most:
@@ -98,6 +128,11 @@ class Machine:
         """Shortest segment the control's compensation accepts, in mm."""
         return self.minimum_segment_inch * MM_PER_INCH
 
+    @property
+    def feed_in(self) -> float:
+        """How far short of the material a rapid stops, beyond the nose radius, in mm."""
+        return self.feed_in_inch * MM_PER_INCH
+
     def feed_limits(self, per_rev: bool) -> tuple[float, float]:
         """Lowest and highest feed, in program units per rev or per minute."""
         if self.inch:
@@ -108,6 +143,21 @@ class Machine:
     def sources(cls) -> dict[str, str]:
         """Where each setting's value comes from."""
         return {f.name: f.metadata["source"] for f in fields(cls)}
+
+    @classmethod
+    def editable(cls) -> list[dict]:
+        """The settings a machine definition may hold, as FreeCAD's machine editor takes them."""
+        kinds = {bool: "bool", float: "float", str: "choice"}
+        return [{"name": f.name, "type": kinds[type(f.default)], "label": f.metadata["label"], "default": f.default,
+                 "help": f.metadata["help"],
+                 **{name: list(value) if name == "choices" else value for name, value in f.metadata["limits"].items()}}
+                for f in fields(cls) if f.metadata["label"]]
+
+    @classmethod
+    def settings_in(cls, properties: dict) -> dict:
+        """Those settings as a machine definition's properties give them. Other properties are left out."""
+        return {setting["name"]: properties[setting["name"]] for setting in cls.editable()
+                if setting["name"] in properties}
 
 
 SLX = Machine()

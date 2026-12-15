@@ -63,7 +63,7 @@ def test_a_thread_as_g92_gives_one_x_a_pass():
     for other in ({"plunge_angle": 0.0}, {"spring_passes": 0}, {"starts": 2}):
         with pytest.raises(ValueError, match="G92 cuts a thread at a 29.5 degree"):
             program("T", [c4_thread(**other)], Machine(thread_cycle="G92"))
-    with pytest.raises(ValueError, match="G138 or G92"):
+    with pytest.raises(ValueError, match="one of G138, G92"):
         Machine(thread_cycle="G137")
 
 

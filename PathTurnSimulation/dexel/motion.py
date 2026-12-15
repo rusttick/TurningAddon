@@ -76,6 +76,39 @@ def sample_turning_path(commands, step_distance, initial=(0.0, 0.0, 0.0)):
     return samples, command_ends
 
 
+def thread_rings(start, end, pitch, anchor):
+    """Where a thread pass cuts, as (radial, axial) points: one ring per pitch along the move.
+
+    The stock is a solid of revolution, so a thread is shown as the rings its helix would make
+    of it in one section plane. They fall on one grid through ``anchor``, the thread's end, so
+    every pass deepens the same ones, however the pass is divided into moves. ``start`` and
+    ``end`` are (radial, axial) too.
+    """
+    if not all(math.isfinite(value) for value in (*start, *end, pitch, anchor)) or pitch <= 0:
+        raise ValueError("A thread needs a positive pitch and finite coordinates")
+    (x0, z0), (x1, z1) = start, end
+    slack = 1e-6  # of a pitch: a move that ends on a ring cuts it
+    low, high = sorted(((z0 - anchor) / pitch, (z1 - anchor) / pitch))
+    steps = range(math.ceil(low - slack), math.floor(high + slack) + 1)
+    rings = []
+    for step in steps if z1 > z0 else reversed(steps):
+        z = anchor + step * pitch
+        along = min(1.0, max(0.0, (z - z0) / (z1 - z0))) if z1 != z0 else 1.0
+        rings.append((x0 + (x1 - x0) * along, z))
+    return rings
+
+
+def thread_cuts(start, end, thread):
+    """The straight sweeps that stand for a turning move: (start, end) pairs.
+
+    ``thread`` is (pitch, anchor) while a thread is cut, or None. Along a thread the insert
+    would shave the whole diameter off; it cuts rings instead. In and out it sweeps as ever.
+    """
+    if thread is None or abs(end[1] - start[1]) <= 1e-9:
+        return [(start, end)]
+    return [(ring, ring) for ring in thread_rings(start, end, *thread)]
+
+
 def move_duration(start, end, horizontal_speed, vertical_speed, rapid=False, turning=False):
     """Travel time in seconds for millimetre coordinates and mm/s speeds.
 

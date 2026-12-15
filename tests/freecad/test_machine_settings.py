@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+"""What is not known about the control yet, set in the machine definition: what each setting changes."""
+
+import unittest
+from unittest.mock import patch
+
+import FreeCAD
+import Part
+from jobs import MACHINE, add_tool, machine_with, make_job, open_fixture, shipped_machine
+from Path.Post.Processor import PostProcessorFactory
+from shapes import IN
+
+from PathTurnScripts import PathTurnRough, PathTurnThread
+
+
+class MachineSettingsTest(unittest.TestCase):
+    def setUp(self):
+        self.document = None
+
+    def tearDown(self):
+        if self.document:
+            FreeCAD.closeDocument(self.document.Name)
+
+    def thread(self, fixture, diameter, tpi, mode="External", tip=0.25, **properties):
+        self.document = open_fixture(fixture)
+        job, _ = make_job(self.document)
+        job.Machine = MACHINE
+        controller = add_tool(job, bit="threading", number=12, Mode=mode, TipRadius=tip)
+        operation = PathTurnThread.Create("TurnThread", parentJob=job)
+        operation.ToolController = controller
+        body = job.Model.Group[0]
+        face = next(f"Face{number}" for number, face in enumerate(body.Shape.Faces, 1)
+                    if isinstance(face.Surface, Part.Cylinder)
+                    and abs(2 * face.Surface.Radius - diameter * IN) < 0.01)
+        operation.Base = [(body, [face])]
+        for name, value in properties.items():
+            setattr(operation, name, value)
+        operation.Proxy.setThread(operation, "Imperial", IN / tpi)
+        self.document.recompute()
+        return job, operation
+
+    def post(self, job, **settings):
+        processor = PostProcessorFactory.get_post_processor(job, "prototrak")
+        processor._machine = shipped_machine()
+        processor._machine.postprocessor_properties.update(settings)
+        ((_, text),) = processor.export2()
+        return text
+
+    def test_whether_passes_run_past_the_end(self):
+        _, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        assumed = operation.FinalDepth.Value
+        with patch(*machine_with(thread_infeed_overruns=False)):
+            operation.touch()
+            self.document.recompute()
+        self.assertLess(operation.FinalDepth.Value, assumed)  # the thread may go nearer to the shoulder
+
+    def test_what_a_thread_in_material_ends_in(self):
+        job, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        summary = operation.Proxy.face_summary
+        self.assertIn("is not known", summary(operation))
+        with patch(*machine_with(thread_end="Fades out")):
+            self.assertIn("lets it fade out", summary(operation))
+        with patch(*machine_with(thread_end="Leaves a ring")):
+            self.assertIn("leaves a ring of full depth", summary(operation))
+        self.assertNotIn("RING", self.post(job))
+        self.assertIn("NO RELIEF, A RING IS LEFT THERE", self.post(job, thread_end="Leaves a ring"))
+
+    def test_which_way_an_inside_thread_pulls_out(self):
+        job, operation = self.thread("thread_id", 0.876, 8, mode="Internal")
+        self.assertIn("AIR RUN THIS THREAD FIRST", self.post(job))
+        self.assertNotIn("AIR RUN", self.post(job, internal_pull_out="Toward the axis"))
+        with patch(*machine_with(internal_pull_out="Away from the axis")), self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("cannot cut internal threads", str(refused.exception))
+        with self.assertRaises(ValueError):  # and nothing is left to post
+            self.post(job)
+
+    def test_the_thread_cycle(self):
+        job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True, SpringPasses=1)
+        self.assertIn("G138", self.post(job))
+        self.assertIn("G92", self.post(job, thread_cycle="G92"))
+
+    def test_the_fed_approach(self):
+        self.document = open_fixture("c2_profile")
+        job, controller = make_job(self.document)
+        job.Machine = MACHINE
+        controller.HorizFeed = "127 mm/min"
+        operation = PathTurnRough.Create("TurnRough", parentJob=job)
+        operation.ToolController = controller
+        operation.Proxy.execute(operation)
+        usual = self.post(job)
+        self.assertEqual(usual, self.post(job, feed_in_inch=1 / IN))
+        self.assertNotEqual(usual, self.post(job, feed_in_inch=0.2))
+
+    def test_a_setting_the_fork_does_not_know_is_refused(self):
+        job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        with self.assertRaises(ValueError) as refused:
+            self.post(job, thread_end="Maybe")
+        self.assertIn("Thread ending in material is one of", str(refused.exception))

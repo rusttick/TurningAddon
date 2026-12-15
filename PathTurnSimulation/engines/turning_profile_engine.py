@@ -6,7 +6,7 @@ revolution and is stored as radial intervals on thin Z slices instead of as a
 3D grid. The display mesh revolves the simplified profile, so its size depends
 on the profile detail rather than on the stock area.
 
-Threading needs synchronized spindle angle and is not represented here.
+A thread is cut as rings, one per pitch: what its helix makes of one section plane.
 """
 
 import io
@@ -18,6 +18,8 @@ import FreeCAD
 import Mesh
 import numpy as np
 import Part
+
+from ..dexel.motion import thread_cuts
 
 
 # Matches PathTurnAddonHelpers.STOCK_AXIS_TOLERANCE, checked when operations are added.
@@ -163,6 +165,7 @@ class Engine:
 		self.operationId = 0
 		self.faceOperationIds = []
 		self._lastPosition = None
+		self._thread = None
 		self._clear()
 
 	def _clear(self):
@@ -254,6 +257,10 @@ class Engine:
 		self.operationId = operationId
 		self._lastPosition = None
 
+	def setThread(self, thread):
+		''' thread is (pitch, axial position of its end) while a thread is cut, otherwise None '''
+		self._thread = thread
+
 	def processPosition(self, placement):
 		if not self.slices or self.tool is None or not self.operationId:
 			raise RuntimeError("The turning profile engine needs a stock, tool and operation before cutting")
@@ -262,7 +269,9 @@ class Engine:
 			raise ValueError("Turning tool positions must be in the XZ plane")
 		position = (base.x, base.z)
 		start = time.perf_counter()
-		changed = self.cut(self._lastPosition or position, position)
+		changed = sum(
+			self.cut(begin, end)
+			for begin, end in thread_cuts(self._lastPosition or position, position, self._thread))
 		self._slicesChanged += changed
 		if changed:
 			self._meshDirty = self._surfaceDirty = True

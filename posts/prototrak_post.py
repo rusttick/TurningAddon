@@ -13,22 +13,27 @@ import json
 import FreeCAD
 import Path
 from Path.Post import PostList
-from Path.Post.Processor import PostProcessor
+from Path.Post.Processor import SCOPE_MACHINE, PostProcessor
 
 from protolathe.cam import Feed, Finish, Passes, Spindle, program
 from protolathe.contour import Contour, Point
-from protolathe.machine import MM_PER_INCH, Machine
+from protolathe.machine import MM_PER_INCH, NOT_KNOWN, RING, Machine
 from protolathe.threads import Thread
 
 translate = FreeCAD.Qt.translate
 
 POST_TYPE = "machine"
 FEET_PER_METRE = 1000 / 304.8
-FEED_IN = 1.0  # mm: a rapid into a cut stops this far, and the nose radius, short; the rest is fed
 
 
 class Prototrak(PostProcessor):
     """ProtoTRAK SLX (.CAM) post processor."""
+
+    @classmethod
+    def get_property_schema(cls):
+        """What is still open about the control, for FreeCAD's machine editor: see protolathe/machine.py."""
+        return [{**setting, "scope": SCOPE_MACHINE, "label": translate("CAM", setting["label"]),
+                 "help": translate("CAM", setting["help"])} for setting in Machine.editable()]
 
     def __init__(self, job):
         super().__init__(
@@ -85,6 +90,7 @@ class Prototrak(PostProcessor):
                 "block_numbers": bool(self.values.get("OUTPUT_LINE_NUMBERS", True)),
                 "block_number_start": int(self.values.get("LINE_NUMBER_START", 10)),
                 "block_number_step": int(self.values.get("LINE_INCREMENT", 10)),
+                **Machine.settings_in(self._machine.postprocessor_properties),
             }
         machine = Machine(units="inch" if imperial else "mm", line_end=line_end, **options)
         fixtures = list(getattr(self._job, "Fixtures", []) or [])
@@ -203,7 +209,7 @@ class Prototrak(PostProcessor):
         else:
             note = f"T{tool} G40, PATH IS THE TOOL'S REFERENCE POINT, TABLE R 0{limit}"
         # The addon's rapids end with the reference point on the stock, the nose already in it.
-        return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=nose + FEED_IN), note
+        return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=nose + machine.feed_in), note
 
     def _finish(self, operation, controller, tool, machine):
         if not operation.FinishProgram:
@@ -272,6 +278,8 @@ class Prototrak(PostProcessor):
             note += f", TIP R{number(spec.tip_radius)}"
         if getattr(operation, "EndsInMaterial", False) and not (inside and inside.past_back > 0):
             note += f", RUNS OUT AT Z{number(thread.z_end)}, NO RELIEF"
+            if machine.thread_end == RING:
+                note += ", A RING IS LEFT THERE"
         notes = [note]
         if spec.limits is not None:  # what the thread is gauged against
             held = spec.limits
@@ -289,6 +297,8 @@ class Prototrak(PostProcessor):
             elif inside.floor is not None:
                 notes.append(f"T{tool} END OF THE BAR NOT CHECKED AGAINST THE BORE'S FLOOR AT Z{number(inside.floor)}")
             notes.append(self._bar_note(controller, tool, machine))
+            if machine.internal_pull_out == NOT_KNOWN:
+                notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: WHICH WAY THE TOOL PULLS OUT IS NOT PROVEN")
         return thread, notes
 
 
