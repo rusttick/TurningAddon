@@ -107,6 +107,53 @@ class CcmtInSclcrBarTest(unittest.TestCase):
             FreeCAD.closeDocument(document.Name)
 
 
+class WnmgInMwlnrTest(unittest.TestCase):
+    def setUp(self):
+        self.document = None
+
+    def tearDown(self):
+        if self.document:
+            FreeCAD.closeDocument(self.document.Name)
+
+    def tool(self, fixture):
+        self.document = open_fixture(fixture)
+        job, _first = make_job(self.document)
+        return job, add_tool(job, bit="wnmg_mwlnr", number=16)
+
+    def finish(self, job, controller):
+        operation = PathTurnFinish.Create("TurnFinish", parentJob=job)
+        operation.ToolController = controller
+        operation.Proxy.execute(operation)
+        return Contour.from_data(json.loads(operation.FinishProgram)["path"])
+
+    def test_the_tool_library_offers_it(self):
+        presets = {preset.values["name"]: preset for preset in PathTurnAdapter.tool_shape_presets()}
+        values = presets["WNMG in MWLNR"].values
+        self.assertEqual((values["EdgeLength"], values["Compensation"]), ("08 - 12.7 mm", "Tip centre"))
+        sizes = presets["WNMG in MWLNR"].fields["EdgeLength"]["choices"]
+        self.assertEqual([choice.split()[0] for choice in sizes], ["03", "04", "05", "06", "08", "10", "13"])
+
+    def test_the_insert_sits_as_it_does_in_the_holder(self):
+        # MWLNR: a 95 degree holder. The insert clears a shoulder and the turned diameter by 5 degrees each.
+        _, controller = self.tool("c2_profile")
+        (trailing, leading), nose = edge_angles(controller.Tool)
+        self.assertAlmostEqual(leading, 85.0, places=3)
+        self.assertAlmostEqual(trailing, 5.0, places=3)
+        self.assertAlmostEqual(nose, 0.8, places=4)  # mm, a 1/32 nose
+
+    def test_it_is_a_trigon(self):
+        _, controller = self.tool("c2_profile")
+        segments = PathTurnAddonHelpers.getToolSegments(controller.Tool.Shape)
+        self.assertEqual([bool(s.bulge) for s in segments].count(True), 3)  # three rounded cutting corners
+        self.assertEqual(len(segments), 9)  # and six edges, meeting sharp at the blunt corners
+
+    def test_it_finishes_the_c2_profile(self):
+        job, controller = self.tool("c2_profile")
+        path = self.finish(job, controller)
+        self.assertEqual(len(path), 6)
+        self.assertLess(distance(path.end, P(0.7, -1.2)), 1e-6)
+
+
 class LibraryListingTest(unittest.TestCase):
     def test_freecad_can_list_every_bundled_turning_tool(self):
         # FreeCAD lists and compares library tools from their stored parameters alone, without

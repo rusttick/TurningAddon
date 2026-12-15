@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="156" viewBox="0 0 340 156">
+  <title>Turn Thread in a bore</title>
+  <path d="M 80,8 L 240,8 L 240,34 L 240,34 L 232,34 L 224,34 L 216,34 L 208,34 L 200,34 L 192,34 L 184,34 L 176,34 L 168,34 L 160,34 L 152,34 L 144,34 L 136,34 L 128,34 L 120,34 L 112,34 L 104,34 L 96,34 L 88,34 L 80,34 L 80,34 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 80,124 L 240,124 L 240,98 L 240,98 L 234.305,108 L 228.59,98 L 222.875,108 L 217.16,98 L 211.445,108 L 205.73,98 L 200.015,108 L 194.3,98 L 188.585,108 L 182.87,98 L 177.155,108 L 171.44,98 L 165.725,108 L 160.01,98 L 154.295,108 L 148.58,98 L 142.865,108 L 137.15,98 L 131.435,108 L 125.72,98 L 120.005,108 L 114.29,98 L 108.575,108 L 102.86,98 L 97.145,108 L 91.43,98 L 85.715,108 L 80,98 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,66 L 336,66" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <rect x="272" y="62" width="60" height="22" fill="#a3a8ab" fill-opacity="0.6" stroke="#2e3436"/>
+  <text x="300" y="77" fill="#2e3436" font-family="sans-serif" font-size="10" text-anchor="middle">bar</text>
+  <path d="M 268,84 L 292,84 L 280,106 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 270,90 L 54,90" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 50.0,90.0 L 55.5,92.4 L 55.5,87.6 Z" fill="#5fa80f"/>
+  <path d="M 244,134 L 276,134" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 280.0,134.0 L 274.5,131.6 L 274.5,136.4 Z" fill="#2e3436"/>
+  <path d="M 240.0,134.0 L 245.5,136.4 L 245.5,131.6 Z" fill="#2e3436"/>
+  <path d="M 240,126 L 240,140" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 280,108 L 280,140" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <text x="260" y="150" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Run-in</text>
+  <path d="M 54,134 L 76,134" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 80.0,134.0 L 74.5,131.6 L 74.5,136.4 Z" fill="#2e3436"/>
+  <path d="M 50.0,134.0 L 55.5,136.4 L 55.5,131.6 Z" fill="#2e3436"/>
+  <path d="M 80,126 L 80,140" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 50,84 L 50,140" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <text x="65" y="150" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Run-out</text>
+  <path d="M 140,38 L 140,92" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 140.0,96.0 L 142.4,90.5 L 137.6,90.5 Z" fill="#2e3436"/>
+  <path d="M 140.0,34.0 L 137.6,39.5 L 142.4,39.5 Z" fill="#2e3436"/>
+  <text x="147" y="58" fill="#2e3436" font-family="sans-serif" font-size="10">the bore you select</text>
+  <text x="160" y="22" fill="#2e3436" font-family="sans-serif" font-size="10" text-anchor="middle">part</text>
+</svg>

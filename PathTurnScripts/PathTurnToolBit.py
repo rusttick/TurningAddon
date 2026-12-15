@@ -52,6 +52,7 @@ class ToolBitShapeTurningCustom(ToolBitShape):
         "turn iso s",
         "turn iso t",
         "turn iso v",
+        "turn iso w",
         "turn custom left",
         "turn custom neutral",
         "turn custom right",

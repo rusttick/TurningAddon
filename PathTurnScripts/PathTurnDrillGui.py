@@ -15,6 +15,8 @@ _icon = Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurnDrill.svg"
 
 
 class TaskPanelOpPage(PathTurnBaseGui.RetractionModeFields, PathTurnBaseGui.TaskPanelTurnBase):
+    operation = "TurnDrill"
+
     def getIcon(self, obj):
         return str(_icon)
 

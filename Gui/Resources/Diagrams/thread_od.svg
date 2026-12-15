@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="200" viewBox="0 0 340 200">
+  <title>Turn Thread on an outside diameter</title>
+  <rect x="4" y="8" width="26" height="120" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 238,18 L 238,80 L 228,90 L 228,90 L 222.1,78 L 216.2,90 L 210.3,78 L 204.4,90 L 198.5,78 L 192.6,90 L 186.7,78 L 180.8,90 L 174.9,78 L 169,90 L 163.1,78 L 157.2,90 L 151.3,78 L 145.4,90 L 139.5,78 L 133.6,90 L 127.7,78 L 121.8,90 L 115.9,78 L 110,90 L 110,72 L 88,72 L 88,108 L 30,108 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 270,80 L 258,104 L 282,104 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 264,124 L 102,124" fill="none" stroke="#5fa80f" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M 98.0,124.0 L 103.5,126.4 L 103.5,121.6 Z" fill="#5fa80f"/>
+  <text x="170" y="140" fill="#5fa80f" font-family="sans-serif" font-size="11" text-anchor="middle">each pass</text>
+  <path d="M 98,118 L 98,104" fill="none" stroke="#5fa80f" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M 98.0,100.0 L 95.6,105.5 L 100.4,105.5 Z" fill="#5fa80f"/>
+  <path d="M 242,48 L 266,48" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 270.0,48.0 L 264.5,45.6 L 264.5,50.4 Z" fill="#2e3436"/>
+  <path d="M 238.0,48.0 L 243.5,50.4 L 243.5,45.6 Z" fill="#2e3436"/>
+  <path d="M 238,40 L 238,78" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 270,40 L 270,78" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <text x="276" y="52" fill="#2e3436" font-family="sans-serif" font-size="11">Run-in</text>
+  <path d="M 157.2,60 L 165,60" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 169.0,60.0 L 163.5,57.6 L 163.5,62.4 Z" fill="#2e3436"/>
+  <path d="M 193,60 L 184.8,60" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 180.8,60.0 L 186.3,62.4 L 186.3,57.6 Z" fill="#2e3436"/>
+  <path d="M 169,56 L 169,76" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 180.8,56 L 180.8,76" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <text x="174" y="50" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Pitch</text>
+  <text x="92" y="62" fill="#2e3436" font-family="sans-serif" font-size="10">relief</text>
+  <text x="8" y="172" fill="#2e3436" font-family="sans-serif" font-size="10">Plunge Angle: each pass starts</text>
+  <text x="8" y="185" fill="#2e3436" font-family="sans-serif" font-size="10">deeper along this line</text>
+  <path d="M 196,146 L 318,146 L 318,176 L 274,176 L 258,149 L 242,176 L 196,176 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 258,149 L 258,192" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-dasharray="3,2" stroke-linejoin="round"/>
+  <path d="M 281,189 L 262.522,157.452" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 260.5,154.0 L 261.2,160.0 L 265.4,157.5 Z" fill="#5fa80f"/>
+  <text x="286" y="192" fill="#2e3436" font-family="sans-serif" font-size="10">29.5°</text>
+</svg>

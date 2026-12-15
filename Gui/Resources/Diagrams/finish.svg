@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="170" viewBox="0 0 340 170">
+  <title>Turn Finish: one pass along the contour, with its lead-in and lead-out</title>
+  <rect x="4" y="32" width="26" height="118" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,44 L 232,44 L 232,68 L 222,78 L 150,78 L 150,116 L 30,116 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,44 L 336,44" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 236,44 L 236,69.5 L 223.5,82 L 154,82 L 154,120 L 96,120" fill="none" stroke="#5fa80f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 236,12 L 236,44" fill="none" stroke="#5fa80f" stroke-width="3" stroke-dasharray="5,3" stroke-linejoin="round"/>
+  <path d="M 96,120 L 62,120" fill="none" stroke="#5fa80f" stroke-width="3" stroke-dasharray="5,3" stroke-linejoin="round"/>
+  <path d="M 236.0,34.0 L 239.7,25.8 L 232.3,25.8 Z" fill="#5fa80f"/>
+  <path d="M 66.0,120.0 L 74.2,123.7 L 74.2,116.3 Z" fill="#5fa80f"/>
+  <path d="M 180.0,82.0 L 188.2,85.7 L 188.2,78.3 Z" fill="#5fa80f"/>
+  <path d="M 250,16 L 250,40" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 250.0,44.0 L 252.4,38.5 L 247.6,38.5 Z" fill="#2e3436"/>
+  <path d="M 250.0,12.0 L 247.6,17.5 L 252.4,17.5 Z" fill="#2e3436"/>
+  <text x="256" y="32" fill="#2e3436" font-family="sans-serif" font-size="11">Lead-in</text>
+  <path d="M 66,132 L 92,132" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 96.0,132.0 L 90.5,129.6 L 90.5,134.4 Z" fill="#2e3436"/>
+  <path d="M 62.0,132.0 L 67.5,134.4 L 67.5,129.6 Z" fill="#2e3436"/>
+  <text x="79" y="146" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Lead-out</text>
+  <path d="M 158.3,120.0 L 194.2,123.2 L 197.3,159.0 L 157.2,160.2 L 154.0,124.3 A 4 4 0 0 1 158.3,120.0 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <text x="205" y="152" fill="#2e3436" font-family="sans-serif" font-size="10">insert</text>
+  <text x="60" y="100" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+  <text x="246" y="60" fill="#2e3436" font-family="sans-serif" font-size="10">1  face</text>
+  <text x="176" y="98" fill="#2e3436" font-family="sans-serif" font-size="10">2  diameters</text>
+</svg>

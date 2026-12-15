@@ -81,9 +81,6 @@
         <property name="text">
          <string>Back</string>
         </property>
-        <property name="toolTip">
-         <string>Corner at Axial Min.</string>
-        </property>
         <property name="checkable">
          <bool>true</bool>
         </property>
@@ -99,9 +96,6 @@
        <widget class="QPushButton" name="chamferFront">
         <property name="text">
          <string>Front</string>
-        </property>
-        <property name="toolTip">
-         <string>Corner at Axial Max.</string>
         </property>
         <property name="checkable">
          <bool>true</bool>
@@ -213,9 +207,6 @@
    </item>
    <item row="9" column="1">
     <widget class="QComboBox" name="threadSize">
-     <property name="toolTip">
-      <string>The thread's nominal size: the one nearest the face unless another is chosen. Type a diameter for a special thread: inches for Imperial, mm for Metric.</string>
-     </property>
      <property name="editable">
       <bool>true</bool>
      </property>
@@ -262,9 +253,6 @@
    </item>
    <item row="11" column="1">
     <widget class="QComboBox" name="threadClass">
-     <property name="toolTip">
-      <string>How loose or tight the thread is. It is cut to the middle of the class's pitch diameter.</string>
-     </property>
      <property name="visible">
       <bool>false</bool>
      </property>
@@ -284,11 +272,6 @@
     <widget class="QComboBox" name="retractionMode">
      <property name="visible">
       <bool>false</bool>
-     </property>
-     <property name="toolTip">
-      <string>None: drill to full depth in one feed.
-Partial Retract: drill in Peck depth steps; retract one drill diameter.
-Full Retract: drill in Peck depth steps; retract to clearance.</string>
      </property>
     </widget>
    </item>
@@ -310,10 +293,6 @@ Full Retract: drill in Peck depth steps; retract to clearance.</string>
      <property name="minimum">
       <double>0.000000000000000</double>
      </property>
-     <property name="toolTip">
-      <string>Maximum depth per step.
-Defaults to one drill diameter.</string>
-     </property>
     </widget>
    </item>
    <item row="14" column="0">
@@ -331,9 +310,6 @@ Defaults to one drill diameter.</string>
      <property name="visible">
       <bool>false</bool>
      </property>
-     <property name="toolTip">
-      <string>Extends the drill tip beyond Axial Min so the hole reaches full diameter at that depth.</string>
-     </property>
     </widget>
    </item>
    <item row="15" column="0">
@@ -348,9 +324,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="15" column="1">
     <widget class="Gui::QuantitySpinBox" name="pitch">
-     <property name="toolTip">
-      <string>G33 distance per spindle revolution.</string>
-     </property>
      <property name="visible">
       <bool>false</bool>
      </property>
@@ -368,9 +341,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="16" column="1">
     <widget class="Gui::QuantitySpinBox" name="threadMinor">
-     <property name="toolTip">
-      <string>The diameter the insert's tip is cut to.</string>
-     </property>
      <property name="visible">
       <bool>false</bool>
      </property>
@@ -408,9 +378,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="18" column="1">
     <widget class="QSpinBox" name="threadPasses">
-     <property name="toolTip">
-      <string>Passes the control takes to full depth. It plans them itself.</string>
-     </property>
      <property name="minimum">
       <number>1</number>
      </property>
@@ -434,9 +401,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="19" column="1">
     <widget class="QSpinBox" name="threadStarts">
-     <property name="toolTip">
-      <string>Number of thread starts.</string>
-     </property>
      <property name="minimum">
       <number>1</number>
      </property>
@@ -460,9 +424,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="20" column="1">
     <widget class="QDoubleSpinBox" name="plungeAngle">
-     <property name="toolTip">
-      <string>Angle the control feeds in at. 0 feeds straight in.</string>
-     </property>
      <property name="suffix">
       <string> °</string>
      </property>
@@ -492,9 +453,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="21" column="1">
     <widget class="QDoubleSpinBox" name="runIn">
-     <property name="toolTip">
-      <string>With a thread face: how far before the part the thread starts, in pitches.</string>
-     </property>
      <property name="suffix">
       <string> pitches</string>
      </property>
@@ -516,9 +474,6 @@ Defaults to one drill diameter.</string>
     <widget class="QCheckBox" name="endsInMaterial">
      <property name="text">
       <string>Ends In Material</string>
-     </property>
-     <property name="toolTip">
-      <string>The thread stops in solid material, with no relief at its end: the insert pulls straight out and the thread runs out.</string>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -550,9 +505,6 @@ Defaults to one drill diameter.</string>
    </item>
    <item row="24" column="1">
     <widget class="Gui::QuantitySpinBox" name="chamferSize">
-     <property name="toolTip">
-      <string>Equal distance along each adjacent face for a 45-degree edge break.</string>
-     </property>
      <property name="visible">
       <bool>false</bool>
      </property>

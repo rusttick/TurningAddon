@@ -75,6 +75,8 @@ The shapes on offer:
 
 - **VNMG in MVJNR**: a 35° insert as it sits in a right-hand 93° OD holder, already set up for
   Turn Finish. Check its size and nose radius against your insert.
+- **WNMG in MWLNR**: an 80° trigon insert as it sits in a right-hand 95° OD holder, already set
+  up for Turn Finish. Check its size and nose radius against your insert.
 - **CCMT in SCLCR bar**: an 80° insert as it sits in a right-hand 95° boring bar, already set
   up for Turn Finish in Internal mode. Check its size and nose radius against your insert.
 - **ISO C, D, M, S, T**: 80°, 55°, 86°, square and triangular inserts. They come pointing at
@@ -88,9 +90,9 @@ from one. In the ToolBit:
 - **Compensation:** Tip centre.
 - **Rotation:** the way the insert's body points, away from the cut: 0° is toward +Z and 90°
   toward +X. For a right-hand OD holder it is 180° minus the holder's angle, minus half the
-  insert's corner angle: 45° for an 80° insert in a 95° holder, 69.5° for a 35° insert in a 93°
-  holder. For a right-hand boring bar it is the same number below zero: -45° for an 80° insert
-  in a 95° bar. The ISO shapes' default, 135°, points at the chuck.
+  insert's corner angle: 45° for an 80° insert (C or W) in a 95° holder, 69.5° for a 35° insert
+  in a 93° holder. For a right-hand boring bar it is the same number below zero: -45° for an 80°
+  insert in a 95° bar. The ISO shapes' default, 135°, points at the chuck.
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
 
 A boring bar needs one number more, which belongs to the Tool Controller: **Smallest bore**, the

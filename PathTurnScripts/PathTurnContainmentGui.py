@@ -12,6 +12,7 @@ import Path.Op.Gui.Base as PathOpGui
 from PySide import QtCore, QtGui
 
 from . import PathTurnAddonHelpers as helpers
+from . import PathTurnHelp
 
 
 class TaskPanelContainment(PathOpGui.TaskPanelPage):
@@ -62,20 +63,19 @@ class TaskPanelContainment(PathOpGui.TaskPanelPage):
                 else:
                     value = getattr(obj, prop).Value * scale
                 widget.setProperty("rawValue", value)
-                widget.setToolTip(
+                state = (
                     FreeCAD.Qt.translate(
                         "PathTurn", "This operation sets this limit.") if operation_set else
                     FreeCAD.Qt.translate(
-                        "PathTurn", "Expression: {value}\nEditing the value replaces the expression.").format(
-                        value=f"({expression}) * {scale:g}") if expression else
+                        "PathTurn", "Set by the expression {value}. Editing the value replaces the "
+                        "expression.").format(value=f"({expression}) * {scale:g}") if expression else
                     FreeCAD.Qt.translate(
                         "PathTurn", "The selected standard thread size controls this diameter. "
                         "Choose Custom to edit it.") if preset_locked else
-                    FreeCAD.Qt.translate(
-                        "PathTurn", "Radius in mm, not diameter. Right-click to set an expression.")
-                    if name.startswith("radial") else
-                    FreeCAD.Qt.translate(
-                        "PathTurn", "Z coordinate in mm. Right-click to set an expression."))
+                    PathTurnHelp.LIMIT_EXPRESSION)
+                tip = PathTurnHelp.rich(f"{PathTurnHelp.LIMITS[name]}\n{state}")
+                widget.setToolTip(tip)
+                getattr(self.form, name + "Label").setToolTip(tip)
         finally:
             self.updating = False
         self.updateSelection(obj, FreeCADGui.Selection.getSelectionEx())

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="160" viewBox="0 0 340 160">
+  <title>Turn Rough, plunging in X</title>
+  <rect x="4" y="8" width="26" height="130" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 250,18 L 250,118 L 30,118 Z" fill="#729fcf" fill-opacity="0.25" stroke="#3465a4" stroke-width="1" stroke-dasharray="4,3" stroke-linejoin="round"/>
+  <path d="M 30,18 L 244,18 L 244,46 L 150,46 L 150,94 L 30,94 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 250,18 L 250,52 L 156,52 L 156,100 L 30,100" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="2,2" stroke-linejoin="round"/>
+  <path d="M 240,128 L 240,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 240.0,54.0 L 237.6,59.5 L 242.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 224,128 L 224,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 224.0,54.0 L 221.6,59.5 L 226.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 208,128 L 208,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 208.0,54.0 L 205.6,59.5 L 210.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 192,128 L 192,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 192.0,54.0 L 189.6,59.5 L 194.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 176,128 L 176,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 176.0,54.0 L 173.6,59.5 L 178.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 160,128 L 160,58" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 160.0,54.0 L 157.6,59.5 L 162.4,59.5 Z" fill="#5fa80f"/>
+  <path d="M 144,128 L 144,106" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 144.0,102.0 L 141.6,107.5 L 146.4,107.5 Z" fill="#5fa80f"/>
+  <path d="M 128,128 L 128,106" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 128.0,102.0 L 125.6,107.5 L 130.4,107.5 Z" fill="#5fa80f"/>
+  <path d="M 112,128 L 112,106" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 112.0,102.0 L 109.6,107.5 L 114.4,107.5 Z" fill="#5fa80f"/>
+  <path d="M 96,128 L 96,106" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 96.0,102.0 L 93.6,107.5 L 98.4,107.5 Z" fill="#5fa80f"/>
+  <path d="M 80,128 L 80,106" fill="none" stroke="#5fa80f" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 80.0,102.0 L 77.6,107.5 L 82.4,107.5 Z" fill="#5fa80f"/>
+  <path d="M 212,138 L 220,138" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 224.0,138.0 L 218.5,135.6 L 218.5,140.4 Z" fill="#2e3436"/>
+  <path d="M 208.0,138.0 L 213.5,140.4 L 213.5,135.6 Z" fill="#2e3436"/>
+  <path d="M 208,128 L 208,142" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 224,128 L 224,142" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <text x="216" y="154" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Axial Pass Offset</text>
+  <path d="M 120,74 L 120,90" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 120.0,94.0 L 122.4,88.5 L 117.6,88.5 Z" fill="#2e3436"/>
+  <path d="M 120,116 L 120,104" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 120.0,100.0 L 117.6,105.5 L 122.4,105.5 Z" fill="#2e3436"/>
+  <text x="114" y="82" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="end">Stock to leave</text>
+  <text x="200" y="36" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+</svg>

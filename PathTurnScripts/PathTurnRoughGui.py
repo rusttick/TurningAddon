@@ -29,6 +29,12 @@ else:
 class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
     '''Page controller class for Turning operations.'''
 
+    operation = "TurnRough"
+
+    def help_variant(self, obj):
+        # In a bore the help covers every direction.
+        return super().help_variant(obj) or str(obj.Direction)
+
 
 Command = PathOpGui.SetupOperation('TurnRough',
                                    PathTurnBaseGui.stockCheckedFactory(PathTurnRough.Create),

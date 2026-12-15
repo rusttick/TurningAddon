@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """Gui for the compensated finishing operation. It uses the shared turning task panel."""
 
+from typing import ClassVar
+
 import FreeCAD
 import Path.Op.Gui.Base as PathOpGui
 from PySide import QtCore
@@ -11,8 +13,17 @@ from PathTurnScripts import PathTurnBaseGui, PathTurnFinish
 class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPanelTurnBase):
     """Page controller class for the Finish operation."""
 
+    operation = "TurnFinish"
+    quantity_fields: ClassVar = {
+        **PathTurnBaseGui.TaskPanelTurnBase.quantity_fields,
+        "LeadIn": "leadIn",
+        "LeadOut": "leadOut",
+    }
+
     def getForm(self):
         form = super().getForm()
+        self.addLengthRow(form, "leadIn", FreeCAD.Qt.translate("PathTurn", "Lead-in"))
+        self.addLengthRow(form, "leadOut", FreeCAD.Qt.translate("PathTurn", "Lead-out"))
         self._addSmallestBore(form)
         return form
 
@@ -21,10 +32,14 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         return str(obj.Mode) == "Internal"
 
     def setOpFields(self, obj):
+        for name in ("LeadIn", "LeadOut"):
+            self.quantitySpinBoxes[name].updateWidget()
         self._setSmallestBore(obj)
 
     def getFields(self, obj):
         super().getFields(obj)
+        for name in ("LeadIn", "LeadOut"):
+            self.quantitySpinBoxes[name].updateProperty()
         self._getSmallestBore(obj)
 
     def updateData(self, obj, prop):
@@ -33,7 +48,9 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
             self._setSmallestBore(obj)
 
     def getSignalsForUpdate(self, obj):
-        return super().getSignalsForUpdate(obj) + [self.form.smallestBore.editingFinished]
+        return super().getSignalsForUpdate(obj) + [
+            self.form.leadIn.editingFinished, self.form.leadOut.editingFinished,
+            self.form.smallestBore.editingFinished]
 
 
 Command = PathOpGui.SetupOperation(

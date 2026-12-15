@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="156" viewBox="0 0 340 156">
+  <title>Turn Part: the cut behind the part</title>
+  <rect x="4" y="8" width="26" height="114" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 250,18 L 250,100 L 30,100 Z" fill="#729fcf" fill-opacity="0.25" stroke="#3465a4" stroke-width="1" stroke-dasharray="4,3" stroke-linejoin="round"/>
+  <path d="M 150,18 L 246,18 L 246,58 L 206,58 L 206,94 L 150,94 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 130,56 L 150,56 L 150,142 L 130,142 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 130,100 L 150,100 L 150,56 L 130,56 Z" fill="none" stroke="#5fa80f" stroke-width="1" stroke-dasharray="3,2" stroke-linejoin="round"/>
+  <path d="M 150,10 L 150,150" fill="none" stroke="#c2399a" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="156" y="150" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold">Axial Max: the back of the part</text>
+  <path d="M 60,24 L 160,24" fill="none" stroke="#c2399a" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="56" y="36" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold">Radial Min</text>
+  <path d="M 60,106 L 160,106" fill="none" stroke="#c2399a" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="50" y="118" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold">Radial Max</text>
+  <path d="M 140,54 L 140,30" fill="none" stroke="#5fa80f" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M 140.0,26.0 L 137.6,31.5 L 142.4,31.5 Z" fill="#5fa80f"/>
+  <path d="M 118,40 L 126,40" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 118,56 L 126,56" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 118,72 L 126,72" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 118,88 L 126,88" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 122,60 L 122,68" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 122.0,72.0 L 124.4,66.5 L 119.6,66.5 Z" fill="#2e3436"/>
+  <path d="M 122.0,56.0 L 119.6,61.5 L 124.4,61.5 Z" fill="#2e3436"/>
+  <text x="114" y="68" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="end">Peck depth</text>
+  <text x="184" y="44" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+</svg>

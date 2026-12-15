@@ -42,13 +42,18 @@ protolathe/                plain Python, no FreeCAD import (new)
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
   PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
+  PathTurnHelp.py          the panels' tooltips and the text at the bottom of each tab; PathTurnHelpGui.py
+                           shows them, with the diagrams (new)
   PathTurnBore.py          checks of the insert and the bar inside a bore; the tool's smallest bore (new)
   PathTurnThread.py        Thread operation: thread face, passes, starts, plunge angle, with
                            PathTurnThreadGui.py (edited)
+Gui/Resources/Diagrams/    the diagrams on the tabs; their dark lines take the theme's text colour (new)
 posts/prototrak_post.py    the post processor FreeCAD's Post Process command runs (new)
 Tools/make_shapes.py       builds insert shapes that are variants of a bundled one (new)
 Tools/Shape/Iso_V.fcstd    35° rhombic insert, made by that script from Iso_D.fcstd (new)
+Tools/Shape/Iso_W.fcstd    80° trigon insert, made the same way with an outline of its own (new)
 Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set up for Finish (new)
+Tools/Bit/wnmg_mwlnr.fctb  tool preset: WNMG in a right-hand 95° OD holder, set up for Finish (new)
 Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
 machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
                            7.5 HP, manual tool change, inch output (new)

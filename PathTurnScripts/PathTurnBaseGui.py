@@ -21,6 +21,7 @@ import Path.Base.Gui.Util as PathGuiUtil
 from PySide import QtCore, QtGui
 
 import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
+from PathTurnScripts import PathTurnHelp, PathTurnHelpGui
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
 from PathTurnScripts.PathTurnBore import ensure_smallest_bore, smallest_bore
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
@@ -211,6 +212,8 @@ class _ContainmentVisibilityFilter(QtCore.QObject):
 class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
     '''Page controller class for turning operations '''
 
+    operation = None  # the operation's name in PathTurnHelp.py
+
     # Panel widgets for each optional parameter, shown only when the operation uses it.
     optional_fields = {
         "PassOffset": ("passOffset", "passOffsetLabel"),
@@ -287,6 +290,17 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
         self.form.destroyed.connect(self.stopObserving)
         self.containment_page.form.destroyed.connect(self.stopObserving)
         self.initialization_timer.start(0)
+        PathTurnHelpGui.describe(self, self.operation, self.help_variant(obj))
+
+    def help_variant(self, obj):
+        """The setting that has help of its own, or nothing: see PathTurnHelp.OPERATIONS."""
+        return "Internal" if str(getattr(obj, "Mode", "")) == "Internal" else ""
+
+    def showHelp(self, obj):
+        """Show the help for what the operation is set to now."""
+        footer = getattr(self.form, "helpFooter", None)
+        if footer is not None:
+            footer.show_help(PathTurnHelp.operation_tab(self.operation, self.help_variant(obj)))
 
     def finishPanelInitialization(self):
         self.panel_initializing = False
@@ -402,6 +416,8 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
     def updateData(self, obj, prop):
         if prop in self.quantitySpinBoxes:
             self.quantitySpinBoxes[prop].updateWidget()
+        if prop in ("Mode", "Direction", "Base"):
+            self.showHelp(obj)
         if prop in ("MinDiameter", "MaxDiameter", "StartDepth", "FinalDepth",
                     "ToolController", "ThreadStandard", "Mode", "ChamferPosition",
                     "ChamferSize", "Base"):
@@ -427,7 +443,22 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
         form = FreeCADGui.PySideUic.loadUi(turnUi)
         form.chamferFront.setIcon(QtGui.QIcon(os.path.join(_iconDir, "CAM-TurnChamferFront.svg")))
         form.chamferBack.setIcon(QtGui.QIcon(os.path.join(_iconDir, "CAM-TurnChamferBack.svg")))
+        PathTurnHelpGui.end_rows(form)
         return form
+
+    @staticmethod
+    def addLengthRow(form, name, label):
+        """Add a labelled length field below the panel's other rows."""
+        title = QtGui.QLabel(label, form)
+        field = FreeCADGui.UiLoader().createWidget("Gui::QuantitySpinBox")
+        field.setProperty("unit", FreeCAD.Units.Quantity(1, FreeCAD.Units.Length).getUserPreferred()[2])
+        field.setProperty("minimum", 0.0)
+        setattr(form, name, field)
+        setattr(form, name + "Label", title)
+        layout = form.layout()
+        row = layout.rowCount()
+        layout.addWidget(title, row, 0)
+        layout.addWidget(field, row, 1)
 
     def getFields(self, obj):
         '''getFields(obj) ... transfers values from UI to obj's proprties'''
@@ -553,16 +584,9 @@ class TaskPanelTurnBase(PathOpGui.TaskPanelPage):
 class RetractionModeFields:
     """Retraction mode selector for pecking operations; Peck depth is enabled only while pecking."""
 
-    retraction_tooltip = None
-    peck_depth_tooltip = None
-
     def _setupRetractionMode(self, form):
         for mode in RETRACTION_MODES:
             form.retractionMode.addItem(FreeCAD.Qt.translate("PathTurn", mode), mode)
-        if self.retraction_tooltip:
-            form.retractionMode.setToolTip(self.retraction_tooltip)
-        if self.peck_depth_tooltip:
-            form.peckDepth.setToolTip(self.peck_depth_tooltip)
         form.retractionMode.currentIndexChanged.connect(self._updatePeckFields)
 
     def _updatePeckFields(self, *args):
@@ -597,18 +621,7 @@ class SmallestBoreField:
     """
 
     def _addSmallestBore(self, form):
-        form.smallestBoreLabel = QtGui.QLabel(FreeCAD.Qt.translate("PathTurn", "Smallest bore"), form)
-        form.smallestBore = FreeCADGui.UiLoader().createWidget("Gui::QuantitySpinBox")
-        form.smallestBore.setProperty("unit", FreeCAD.Units.Quantity(1, FreeCAD.Units.Length).getUserPreferred()[2])
-        form.smallestBore.setProperty("minimum", 0.0)
-        form.smallestBore.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "Smallest bore diameter the bar enters, from its catalogue page.\n"
-            "The operation is refused where the bore leaves less room. 0: the bar is not checked.\n"
-            "Shared by all operations using this Tool Controller."))
-        layout = form.layout()
-        row = layout.rowCount()
-        layout.addWidget(form.smallestBoreLabel, row, 0)
-        layout.addWidget(form.smallestBore, row, 1)
+        self.addLengthRow(form, "smallestBore", FreeCAD.Qt.translate("PathTurn", "Smallest bore"))
 
     def _setSmallestBore(self, obj):
         controller = getattr(obj, "ToolController", None)

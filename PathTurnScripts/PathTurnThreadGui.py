@@ -26,6 +26,10 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
     def getTitle(self, obj):
         return FreeCAD.Qt.translate("PathTurn", "Thread Face")
 
+    def modifyPanel(self, panel):
+        super().modifyPanel(panel)
+        panel.label.hide()  # it speaks of several objects; a thread takes one face
+
     def selectionSupportedAsBaseGeometry(self, sel, ignoreErrors):
         names = sel.SubElementNames
         if len(names) != 1 or not hasattr(sel.Object, "Shape"):
@@ -49,6 +53,7 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
 class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPanelTurnBase):
     """The thread itself: what thread it is, how the control cuts it, and what the selected face gives."""
 
+    operation = "TurnThread"
     taskPanelBaseGeometryPage = TaskPanelThreadFacePage
     quantity_fields = {
         **PathTurnBaseGui.TaskPanelTurnBase.quantity_fields,
@@ -74,9 +79,6 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         form.runOut.setDecimals(1)
         form.runOut.setSingleStep(0.5)
         form.runOut.setSuffix(FreeCAD.Qt.translate("PathTurn", " pitches"))
-        form.runOut.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "How far the thread runs past the back of the part, in a bore that goes through it.\n"
-            "Keep the chuck and the stock behind the part clear of it."))
         layout = form.layout()
         row = layout.rowCount()
         layout.addWidget(form.runOutLabel, row, 0)
@@ -94,6 +96,9 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
 
     def works_in_a_bore(self, obj):
         return obj.Proxy.is_bore(obj)
+
+    def help_variant(self, obj):
+        return "Internal" if self.works_in_a_bore(obj) else ""
 
     def _show_typed_diameter(self, obj):
         """Bind the typed diameter's field to the one the selected face does not give."""
@@ -301,15 +306,8 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
 
         self.quantitySpinBoxes["Pitch"].updateWidget()
         self._typed_diameter().updateWidget()
-        self.form.pitch.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "Thread advance per spindle revolution."))
-        self.form.threadPitch.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "The standard's pitches. Type another for a special thread: threads per inch for "
-                        "Imperial, mm for Metric."))
         self.form.springPassesLabel.show()
         self.form.springPasses.show()
-        self.form.passOffset.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "Maximum radial depth per pass."))
         self.form.springPasses.setValue(obj.SpringPasses)
         for name in (*self.thread_options, "threadFace"):
             getattr(self.form, name).show()
@@ -324,9 +322,6 @@ class TaskPanelOpPage(PathTurnBaseGui.SmallestBoreField, PathTurnBaseGui.TaskPan
         self.form.endsInMaterial.blockSignals(blocked)
         self._show_bore_fields(obj)
         self._show_face(obj)
-        self.form.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "Thread on a face of the model: an outside diameter, or a bore.\n"
-            "Requires spindle synchronization and run-in/run-out clearance."))
 
     def getSignalsForUpdate(self, obj):
         return (super().getSignalsForUpdate(obj)

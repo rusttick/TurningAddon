@@ -29,6 +29,8 @@ else:
 class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
     '''Page controller class for Turning operations.'''
 
+    operation = "TurnProfile"
+
     def setOpFields(self, obj):
         '''setFields(obj) ... transfers obj's property values to UI'''
         pass

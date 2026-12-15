@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="168" viewBox="0 0 340 168">
+  <title>Turn Finish inside a bore</title>
+  <path d="M 40,8 L 250,8 L 250,34 L 120,34 L 120,50 L 40,50 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 40,124 L 250,124 L 250,98 L 120,98 L 120,82 L 40,82 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,66 L 336,66" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <rect x="166" y="64" width="150" height="24" fill="#a3a8ab" fill-opacity="0.6" stroke="#2e3436"/>
+  <text x="262" y="80" fill="#2e3436" font-family="sans-serif" font-size="10">bar</text>
+  <path d="M 152,93 L 184,90 L 181,66 L 155,70 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 250,94 L 124,94 L 124,78" fill="none" stroke="#5fa80f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 284,94 L 250,94" fill="none" stroke="#5fa80f" stroke-width="3" stroke-dasharray="5,3" stroke-linejoin="round"/>
+  <path d="M 214.0,94.0 L 222.2,97.7 L 222.2,90.3 Z" fill="#5fa80f"/>
+  <path d="M 254,108 L 280,108" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 284.0,108.0 L 278.5,105.6 L 278.5,110.4 Z" fill="#2e3436"/>
+  <path d="M 250.0,108.0 L 255.5,110.4 L 255.5,105.6 Z" fill="#2e3436"/>
+  <text x="290" y="112" fill="#2e3436" font-family="sans-serif" font-size="11">Lead-in</text>
+  <path d="M 232,38 L 232,94" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 232.0,98.0 L 234.4,92.5 L 229.6,92.5 Z" fill="#2e3436"/>
+  <path d="M 232.0,34.0 L 229.6,39.5 L 234.4,39.5 Z" fill="#2e3436"/>
+  <text x="262" y="48" fill="#2e3436" font-family="sans-serif" font-size="10">room for the bar:</text>
+  <text x="262" y="59" fill="#2e3436" font-family="sans-serif" font-size="10" font-weight="bold">Smallest bore</text>
+  <path d="M 234,46 L 258,46" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <text x="50" y="24" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+  <path d="M 16,132 L 36,132" fill="none" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 40.0,132.0 L 34.5,129.6 L 34.5,134.4 Z" fill="#2e3436"/>
+  <path d="M 16,132 L 16,148" fill="none" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 16.0,152.0 L 18.4,146.5 L 13.6,146.5 Z" fill="#2e3436"/>
+  <text x="43" y="136" fill="#2e3436" font-family="sans-serif" font-size="10">+Z</text>
+  <text x="11" y="163" fill="#2e3436" font-family="sans-serif" font-size="10">+X</text>
+</svg>

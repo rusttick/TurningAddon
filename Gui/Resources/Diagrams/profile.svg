@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="158" viewBox="0 0 340 158">
+  <title>Turn Profile: passes parallel to the part's shape</title>
+  <rect x="4" y="8" width="26" height="130" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 228,18 L 228,50 L 150,50 L 150,90 L 30,90 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 236,24 L 236,58 L 158,58 L 158,98 L 56,98" fill="none" stroke="#5fa80f" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M 56.0,98.0 L 63.3,101.3 L 63.3,94.7 Z" fill="#5fa80f"/>
+  <path d="M 248,24 L 248,70 L 170,70 L 170,110 L 56,110" fill="none" stroke="#5fa80f" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M 56.0,110.0 L 63.3,113.3 L 63.3,106.7 Z" fill="#5fa80f"/>
+  <path d="M 260,24 L 260,82 L 182,82 L 182,122 L 56,122" fill="none" stroke="#5fa80f" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M 56.0,122.0 L 63.3,125.3 L 63.3,118.7 Z" fill="#5fa80f"/>
+  <path d="M 80,102 L 80,106" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 80.0,110.0 L 82.4,104.5 L 77.6,104.5 Z" fill="#2e3436"/>
+  <path d="M 80.0,98.0 L 77.6,103.5 L 82.4,103.5 Z" fill="#2e3436"/>
+  <path d="M 80,104 L 86,140" fill="none" stroke="#2e3436" stroke-width="0.7" stroke-linejoin="round"/>
+  <text x="60" y="152" fill="#2e3436" font-family="sans-serif" font-size="11">Pass Offset</text>
+  <path d="M 198,32 L 198,46" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 198.0,50.0 L 200.4,44.5 L 195.6,44.5 Z" fill="#2e3436"/>
+  <path d="M 198,76 L 198,62" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 198.0,58.0 L 195.6,63.5 L 200.4,63.5 Z" fill="#2e3436"/>
+  <text x="206" y="44" fill="#2e3436" font-family="sans-serif" font-size="10"></text>
+  <path d="M 199,54 L 276,108" fill="none" stroke="#2e3436" stroke-width="0.7" stroke-linejoin="round"/>
+  <text x="240" y="120" fill="#2e3436" font-family="sans-serif" font-size="11">Stock to leave</text>
+  <text x="276" y="40" fill="#2e3436" font-family="sans-serif" font-size="10">3 passes:</text>
+  <text x="276" y="52" fill="#2e3436" font-family="sans-serif" font-size="10">the nearest</text>
+  <text x="276" y="64" fill="#2e3436" font-family="sans-serif" font-size="10">is cut last</text>
+  <text x="90" y="44" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+</svg>

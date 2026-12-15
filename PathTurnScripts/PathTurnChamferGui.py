@@ -16,6 +16,7 @@ _icon = Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurnChamfer.svg"
 
 
 class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
+    operation = "TurnChamfer"
     quantity_fields = {
         **PathTurnBaseGui.TaskPanelTurnBase.quantity_fields,
         "ChamferSize": "chamferSize",
@@ -46,8 +47,6 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         selected = ChamferPosition(str(obj.ChamferPosition))
         for position, button in self.position_buttons.items():
             button.setChecked(position == selected)
-        self.form.passOffset.setToolTip(FreeCAD.Qt.translate(
-            "PathTurn", "Maximum distance between passes, measured perpendicular to the chamfer."))
 
     def getFields(self, obj):
         super().getFields(obj)

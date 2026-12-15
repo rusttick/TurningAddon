@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="134" viewBox="0 0 340 134">
+  <title>Turn Drill: limits, pecks and extra offset</title>
+  <path d="M 34,14 L 240,14 L 240,110 L 34,110 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 106,44 L 240,44 L 240,80 L 106,80 L 96,62 Z" fill="#ffffff" fill-opacity="0.75" stroke="#3465a4" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 106,44 L 322,44 L 322,80 L 106,80 L 96,62 Z" fill="#a3a8ab" fill-opacity="0.75" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 150,44 L 172,80" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 190,44 L 212,80" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 230,44 L 252,80" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 270,44 L 292,80" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 4,62 L 336,62" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3" stroke-linejoin="round"/>
+  <path d="M 240,8 L 240,130" fill="none" stroke="#c2399a" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="244" y="128" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold">Axial Max</text>
+  <path d="M 106,8 L 106,130" fill="none" stroke="#c2399a" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="102" y="128" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold" text-anchor="end">Axial Min</text>
+  <path d="M 240,94 L 202,94" fill="none" stroke="#5fa80f" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M 198.0,94.0 L 203.5,96.4 L 203.5,91.6 Z" fill="#5fa80f"/>
+  <path d="M 196,94 L 158,94" fill="none" stroke="#5fa80f" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M 154.0,94.0 L 159.5,96.4 L 159.5,91.6 Z" fill="#5fa80f"/>
+  <path d="M 152,94 L 114,94" fill="none" stroke="#5fa80f" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M 110.0,94.0 L 115.5,96.4 L 115.5,91.6 Z" fill="#5fa80f"/>
+  <path d="M 196,84 L 196,104" fill="none" stroke="#5fa80f" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 152,84 L 152,104" fill="none" stroke="#5fa80f" stroke-width="1" stroke-linejoin="round"/>
+  <text x="174" y="122" fill="#2e3436" font-family="sans-serif" font-size="11" text-anchor="middle">Peck depth</text>
+  <path d="M 174,96 L 174,112" fill="none" stroke="#2e3436" stroke-width="0.7" stroke-linejoin="round"/>
+  <path d="M 96,62 L 96,36" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M 84,36 L 92,36" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 96.0,36.0 L 90.5,33.6 L 90.5,38.4 Z" fill="#2e3436"/>
+  <path d="M 118,36 L 110,36" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M 106.0,36.0 L 111.5,38.4 L 111.5,33.6 Z" fill="#2e3436"/>
+  <text x="80" y="34" fill="#2e3436" font-family="sans-serif" font-size="10" text-anchor="end">tip</text>
+</svg>

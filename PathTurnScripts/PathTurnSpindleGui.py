@@ -65,15 +65,11 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
             return title
 
         self.units = QtGui.QComboBox(form)
-        self.units.setToolTip(translate(
-            "Units the speeds and feeds on this page are shown and entered in.\n"
-            "Inch: ft/min, in/min and in/rev.\n"
-            "Metric: m/min, mm/min and mm/rev."))
         self.shownUnit = METRES_PER_MINUTE
-        row(1, "Units", self.units)
+        self.unitsLabel = row(1, "Units", self.units)
 
         self.spindleMode = QtGui.QComboBox(form)
-        row(2, "Mode", self.spindleMode)
+        self.spindleModeLabel = row(2, "Mode", self.spindleMode)
 
         self.spindleSpeed = QtGui.QSpinBox(form)
         self.spindleSpeed.setRange(0, 1_000_000)
@@ -92,10 +88,6 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
         self.maxSpindleSpeedLabel = row(5, "Maximum spindle speed", self.maxSpindleSpeed)
 
         self.feedMode = QtGui.QComboBox(form)
-        self.feedMode.setToolTip(translate(
-            "How the feed is given.\n"
-            "Per minute: a fixed feed.\n"
-            "Per revolution: the feed follows the spindle speed."))
         self.feedModeLabel = row(6, "Feed", self.feedMode)
 
         self.feedPerMinute = QtGui.QDoubleSpinBox(form)
@@ -113,7 +105,7 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
         return form
 
     def initPage(self, obj):
-        self.setIcon(str(Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurningAddon.svg"))
+        self.setIcon(str(Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurnSpeedFeed.svg"))
         self.updating = False
         self.spindleMode.currentIndexChanged.connect(self._updateSpindleFields)
         self.feedMode.currentIndexChanged.connect(self._updateSpindleFields)
@@ -225,12 +217,13 @@ class TaskPanelTurningSpindlePage(PathOpGui.TaskPanelPage):
             if controller is None:
                 note = translate("Select a Tool Controller to configure speed and feed.")
             elif supports_css:
-                note = translate("Settings are shared by all operations using this Tool Controller.")
+                note = ""  # the text at the bottom of the tab says who shares these
             elif self._feedIsPitch(obj):
                 note = translate("A thread is cut at a fixed RPM. Its feed is one pitch per revolution.")
             else:
                 note = translate("This operation always uses fixed RPM.")
             self.spindleNote.setText(note)
+            self.spindleNote.setVisible(bool(note))
         finally:
             self.updating = False
 
@@ -336,3 +329,9 @@ class TaskPanelToolControllerWithSpindlePage(PathOpGui.TaskPanelToolControllerPa
         # CAM has no extra-page hook; insert after this page before its init loop advances.
         index = self.parent.featurePages.index(self) + 1
         self.parent.featurePages.insert(index, TaskPanelTurningSpindlePage(obj, self.features))
+
+    def setupToolController(self, obj=None, combo=None):
+        super().setupToolController(obj, combo)
+        from PathTurnScripts import PathTurnHelpGui  # it imports this module
+
+        PathTurnHelpGui.tool_editor_replaced(self)

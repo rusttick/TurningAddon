@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="142" viewBox="0 0 340 142">
+  <title>Spindle speed against diameter</title>
+  <path d="M 48,124 L 322,124" fill="none" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 326.0,124.0 L 320.5,121.6 L 320.5,126.4 Z" fill="#2e3436"/>
+  <path d="M 48,124 L 48,12" fill="none" stroke="#2e3436" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 48.0,8.0 L 45.6,13.5 L 50.4,13.5 Z" fill="#2e3436"/>
+  <text x="324" y="138" fill="#2e3436" font-family="sans-serif" font-size="10" text-anchor="end">diameter</text>
+  <text x="6" y="14" fill="#2e3436" font-family="sans-serif" font-size="10">RPM</text>
+  <path d="M 50,44 L 112,44 L 116,48.7059 L 122,54.8108 L 128,60 L 134,64.4651 L 140,68.3478 L 146,71.7551 L 152,74.7692 L 158,77.4545 L 164,79.8621 L 170,82.0328 L 176,84 L 182,85.791 L 188,87.4286 L 194,88.9315 L 200,90.3158 L 206,91.5949 L 212,92.7805 L 218,93.8824 L 224,94.9091 L 230,95.8681 L 236,96.766 L 242,97.6082 L 248,98.4 L 254,99.1456 L 260,99.8491 L 266,100.514 L 272,101.143 L 278,101.739 L 284,102.305 L 290,102.843 L 296,103.355 L 302,103.843 L 308,104.308" fill="none" stroke="#5fa80f" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M 112,44 L 104,32.5714 L 96,17.3333" fill="none" stroke="#5fa80f" stroke-width="1.4" stroke-dasharray="3,3" stroke-linejoin="round"/>
+  <path d="M 48,44 L 316,44" fill="none" stroke="#c2399a" stroke-width="1" stroke-dasharray="4,3" stroke-linejoin="round"/>
+  <text x="316" y="39" fill="#c2399a" font-family="sans-serif" font-size="11" font-weight="bold" text-anchor="end">Maximum spindle speed</text>
+  <text x="196" y="72" fill="#5fa80f" font-family="sans-serif" font-size="11" font-weight="bold">Constant Surface Speed</text>
+  <text x="196" y="84" fill="#5fa80f" font-family="sans-serif" font-size="10">faster as the diameter shrinks</text>
+  <path d="M 48,102 L 316,102" fill="none" stroke="#2e3436" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="316" y="116" fill="#2e3436" font-family="sans-serif" font-size="11" font-weight="bold" text-anchor="end">Fixed RPM</text>
+</svg>
