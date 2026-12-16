@@ -86,7 +86,7 @@ class Posting(unittest.TestCase):
         program = json.loads(operation.CutProgram)
         cuts = [Contour.from_data(cut["path"]) for cut in program["cuts"]]
         posted = [(round(s.end.x, 4), round(s.end.z, 4)) for cut in cuts
-                  for s in offset(cut, nose, left=program["compensation"] == "G41")]
+                  for s in offset(cut, nose, left=program["side"] == "left")]
         shown = [(round(c.Parameters["X"], 4), round(c.Parameters["Z"], 4)) for c in operation.Path.Commands
                  if c.Name == "G1"]
         self.assertEqual(shown, posted)

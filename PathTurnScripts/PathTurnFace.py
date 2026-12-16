@@ -48,7 +48,7 @@ class ObjectTurnFace(CutsOp):
                 lifted = path.end.z + max(nose, clear)
                 retract = [(path.end.x, lifted), (aside, lifted)]
             cuts.append((one.surface, path, [(aside, path.start.z)], retract))
-        self.keep(obj, "G42", nose, cuts)
+        self.keep(obj, "right", nose, cuts)
 
 
 def SetupProperties():

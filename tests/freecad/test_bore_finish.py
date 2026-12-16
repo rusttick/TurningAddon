@@ -74,7 +74,7 @@ class BoreFinishTest(unittest.TestCase):
     def test_the_bushing_is_bored_from_its_mouth_to_the_back(self):
         program = self.run_operation(self.finish())
         path, inside = Contour.from_data(program["path"]), bushing_inside()
-        self.assertEqual((program["compensation"], len(path)), ("G42", len(inside) + 1))
+        self.assertEqual((program["side"], len(path)), ("right", len(inside) + 1))
         self.assertIsInstance(path[0], Line)  # the lead-in carries the mouth's chamfer on, in front of the part
         self.assertGreater(path.start.z, 0)
         self.assertGreater(path.start.x, 0.52 * IN)
@@ -159,7 +159,7 @@ class BoreFinishTest(unittest.TestCase):
         operation.ToolController = controller
         self.assertEqual(operation.Mode, "External")
         self.assertFalse(hasattr(operation, "Direction"))
-        self.assertEqual(self.run_operation(operation)["compensation"], "G41")
+        self.assertEqual(self.run_operation(operation)["side"], "left")
 
     def test_the_posted_bore(self):
         operation = self.finish()

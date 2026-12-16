@@ -86,7 +86,7 @@ class CutsOp(PathTurnBase.ObjectOp):
         for one in passes:
             check_reach(self.profile.outside, tool, straight_moves(offset(one.surface, nose + CLEARANCE, left=left)))
 
-    def keep(self, obj, compensation, nose, cuts, left=()):
+    def keep(self, obj, side, nose, cuts, left=()):
         """Store the passes for the post, and their path. `cuts` are (surface, nose path, approach, retract)."""
         if not cuts:
             raise RuntimeError(translate("There is nothing to cut between the limits."))
@@ -98,7 +98,7 @@ class CutsOp(PathTurnBase.ObjectOp):
             commands += [Path.Command("G0", {"X": x, "Z": z}) for x, z in retract]
         self.commandlist.extend(commands)
         obj.CutProgram = json.dumps({
-            "version": 1, "compensation": compensation, "nose_radius": nose,
+            "version": 2, "side": side, "nose_radius": nose,
             "left": [[one.front, one.back] for one in left],
             "cuts": [{"approach": [list(point) for point in approach], "path": surface.to_data(),
                       "retract": [list(point) for point in retract]} for surface, _, approach, retract in cuts]})

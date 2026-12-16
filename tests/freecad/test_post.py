@@ -92,6 +92,20 @@ class PostTest(unittest.TestCase):
         self.assertIn("reads up to 3 decimals in mm", str(refused.exception))
         self.assertIn("G01 X15.240\r\n", posted(units="metric", axis=3, feed=3))
 
+    def test_a_finish_stored_by_an_older_version_posts_the_same(self):
+        import json
+
+        job, controller = self.job("c2_profile")
+        self.finish(job, controller)
+        processor = PostProcessorFactory.get_post_processor(job, "prototrak")
+        processor._machine = shipped_machine()
+        now = processor.export2()[0][1]
+        finish = next(op for op in job.Operations.Group if hasattr(op, "FinishProgram"))
+        stored = json.loads(finish.FinishProgram)
+        stored.update(version=1, compensation={"left": "G41", "right": "G42"}[stored.pop("side")])
+        finish.FinishProgram = json.dumps(stored)
+        self.assertEqual(processor.export2()[0][1], now)
+
     def test_the_duplicate_options_shorten_the_blocks(self):
         job, controller = self.job("c2_profile")
         self.finish(job, controller)

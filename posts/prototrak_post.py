@@ -17,9 +17,9 @@ import Path
 from Path.Post import PostList
 from Path.Post.Processor import SCOPE_MACHINE, PostProcessor
 
-from protolathe.cam import Feed, Finish, Passes, Spindle, program
+from protolathe.cam import Feed, Finish, Passes, Spindle, program, side_code
 from protolathe.contour import Contour, Point
-from protolathe.machine import MM_PER_INCH, NOT_KNOWN, RING, Machine
+from protolathe.machine import MM_PER_INCH, NOSE_CENTRE, NOT_KNOWN, RING, Machine
 from protolathe.threads import Thread
 
 translate = FreeCAD.Qt.translate
@@ -127,6 +127,8 @@ class Prototrak(PostProcessor):
                 for line in (note,) if isinstance(note, str) else note:
                     if line not in notes:
                         notes.append(line)
+            if machine.radius_check and machine.g40_follows != NOSE_CENTRE:
+                notes.insert(1, "NO STOP CHECKS R: G40 FOLLOWS THE TIP ON THIS CONTROL. CHECK THE TOOL TABLE")
             if checked:
                 notes.insert(1, f"AT EACH M00 STOP THE DRO MUST READ {reads}. IF NOT, R IN THE TOOL TABLE IS WRONG")
             title = self._job.Label if name == "allitems" else f"{self._job.Label} - {name}"
@@ -137,8 +139,8 @@ class Prototrak(PostProcessor):
 
     def _radius_check(self, machine):
         """Where every tool's tip stops to be checked, (radius, Z) in mm, and how the readout shows it."""
-        if not machine.radius_check:
-            return None, ""
+        if not machine.radius_check or machine.g40_follows != NOSE_CENTRE:
+            return None, ""  # a readout that shows the tip reads the same whatever radius the table holds
         stock = self._job.Stock.Shape.BoundBox
         # An inch clear of the stock on both sides, at a round number, whichever tool is in.
         room, round_to = (1.0, 0.5) if machine.inch else (25.0, 10.0)
@@ -146,6 +148,11 @@ class Prototrak(PostProcessor):
         z = math.ceil((stock.ZMax * machine.per_mm + room) / round_to) * round_to
         decimals = machine.decimals
         return Point(diameter / 2 / machine.per_mm, z / machine.per_mm), f"X{diameter:.{decimals}f} Z{z:.{decimals}f}"
+
+    @staticmethod
+    def _side(stored):
+        """The tool's side of the travel in a stored program. The first version named the SLX's own code for it."""
+        return stored.get("side") or {"G41": "left", "G42": "right"}[stored["compensation"]]
 
     @staticmethod
     def _is_drill(operation):
@@ -263,7 +270,7 @@ class Prototrak(PostProcessor):
         stored = json.loads(operation.CutProgram)
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
         cuts = [Finish(
-            tool=tool, compensation=stored["compensation"], spindle=spindle, feed=feed,
+            tool=tool, side=self._side(stored), spindle=spindle, feed=feed,
             path=Contour.from_data(cut["path"]), approach=tuple(Point(*point) for point in cut["approach"]),
             retract=tuple(Point(*point) for point in cut["retract"])) for cut in stored["cuts"]]
 
@@ -272,7 +279,7 @@ class Prototrak(PostProcessor):
 
         inside = str(getattr(operation, "Mode", "")) == "Internal"
         side = "FACE" if not hasattr(operation, "Mode") else "ID" if inside else "OD"
-        notes = [f"T{tool} NOSE R{number(stored['nose_radius'])} {stored['compensation']} {side}{limit}"]
+        notes = [f"T{tool} NOSE R{number(stored['nose_radius'])} {side_code(self._side(stored), machine)} {side}{limit}"]
         if inside:
             notes.append(self._bar_note(controller, tool, machine))
         if hasattr(operation, "Mode") and operation.StockToLeave > 0:
@@ -310,12 +317,13 @@ class Prototrak(PostProcessor):
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
         nose = stored["nose_radius"] * machine.per_mm
         cut = Finish(
-            tool=tool, compensation=stored["compensation"], spindle=spindle, feed=feed,
+            tool=tool, side=self._side(stored), spindle=spindle, feed=feed,
             path=Contour.from_data(stored["path"]),
             approach=tuple(Point(*point) for point in stored["approach"]),
             retract=tuple(Point(*point) for point in stored["retract"]))
-        inside = stored["compensation"] == "G42"
-        note = f"T{tool} NOSE R{nose:.{machine.decimals}f} {stored['compensation']} {'ID' if inside else 'OD'}{limit}"
+        inside = str(getattr(operation, "Mode", "")) == "Internal"
+        note = (f"T{tool} NOSE R{nose:.{machine.decimals}f} {side_code(cut.side, machine)} "
+                f"{'ID' if inside else 'OD'}{limit}")
         return cut, [note, *([self._bar_note(controller, tool, machine)] if inside else [])]
 
     @staticmethod

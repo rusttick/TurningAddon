@@ -17,7 +17,7 @@ C2_TITLE = "C2 - CAM SEMANTICS, VIEW ONLY"
 def c2_cut(**changes) -> Finish:
     """Machine test C2 as one operation: straight to the start, one rapid away at the end."""
     cut = Finish(
-        tool=10, compensation="G42", spindle=Spindle(constant_surface_speed=True, speed=400),
+        tool=10, side="right", spindle=Spindle(constant_surface_speed=True, speed=400),
         feed=Feed(per_rev=True, rate=0.005), path=c2_path(), retract=(P(0.9, 0.1),))
     return dataclasses.replace(cut, **changes)
 
@@ -78,7 +78,7 @@ def test_a_thread_needs_a_minor_diameter_under_its_major():
 
 
 def test_golden_od_finishing_file():
-    text = program("C2 PROFILE - OD FINISH", [c2_cut(compensation="G41")],
+    text = program("C2 PROFILE - OD FINISH", [c2_cut(side="left")],
                    notes=("T10 R0.0313 G41 OD", "ABS 0: X ON CENTRE, Z ON THE FRONT FACE"))
     assert text == golden("c2_finish.CAM", text)
 
@@ -86,7 +86,7 @@ def test_golden_od_finishing_file():
 def test_golden_finish_then_thread():
     # Two tools in one program: the second tool change restarts the spindle, at a fixed RPM.
     text = program("FINISH THEN THREAD", [
-        c2_cut(compensation="G41", approach=(P(1.0, 0.2), P(0, 0.2)), retract=(P(1.0, -1.2), P(1.0, 0.2))),
+        c2_cut(side="left", approach=(P(1.0, 0.2), P(0, 0.2)), retract=(P(1.0, -1.2), P(1.0, 0.2))),
         c4_thread()])
     assert text == golden("finish_then_thread.CAM", text)
     assert text.count("M06") == 2 and "G97 S300 M03" in text
@@ -127,7 +127,7 @@ def test_feed_mode_follows_each_operation():
 def test_rpm_and_feed_per_minute_as_in_machine_test_c1():
     path = Contour([Line(P(0.5, 0.1), P(0.5, -0.5)), Line(P(0.5, -0.5), P(0.8, -0.5))])
     text = program("C1", [Finish(
-        tool=11, compensation="G40", spindle=Spindle(False, 500), feed=Feed(False, 5.0), path=path,
+        tool=11, side="on", spindle=Spindle(False, 500), feed=Feed(False, 5.0), path=path,
         retract=(P(0.9, -0.5),))])
     accepted = machine_program("C1.CAM").split("\r\n")
     ours = [line.split(" ", 1)[1] for line in text.split("\r\n") if line.startswith("N")]
@@ -138,7 +138,7 @@ def test_rpm_and_feed_per_minute_as_in_machine_test_c1():
 def test_metric_output_as_in_machine_test_c5():
     path = Contour([Line(P(0, 0.1), P(0, 0)), Line(P(0, 0), P(0.3, 0))])
     text = program("C5", [Finish(
-        tool=10, compensation="G40", spindle=Spindle(False, 500), feed=Feed(False, 127.0), path=path,
+        tool=10, side="on", spindle=Spindle(False, 500), feed=Feed(False, 127.0), path=path,
         retract=(P(0.9, 0.1),))], Machine(units="mm"))
     assert "N20 G21\r\n" in text
     assert "G00 X0.000 Z2.540\r\n" in text and "G40 G01 X0.000 Z0.000 F127.0\r\n" in text
@@ -172,7 +172,7 @@ def test_comments_are_plain_text():
 
 
 @pytest.mark.parametrize("changes", [
-    {"tool": 0}, {"tool": 100}, {"compensation": "G43"}, {"retract": ()},
+    {"tool": 0}, {"tool": 100}, {"side": "above"}, {"retract": ()},
     {"feed": Feed(per_rev=True, rate=0.2)}, {"feed": Feed(per_rev=False, rate=0.05)},
     {"spindle": Spindle(True, 0)},
 ])
@@ -281,7 +281,7 @@ def test_a_cut_shorter_than_the_minimum_is_left_out():
 def test_rough_then_finish_with_one_tool():
     rough = passes(("rapid", 0.9, 0.1), ("rapid", 0.75, 0.1), ("feed", 0.75, -1.2), ("rapid", 0.9, -1.2),
                    ("rapid", 0.9, 0.1), tool=10, spindle=Spindle(True, 400), feed=Feed(True, 0.008))
-    text = program("T", [rough, c2_cut(compensation="G41")])
+    text = program("T", [rough, c2_cut(side="left")])
     lines = blocks_of(text)
     assert text.count("M06") == 1 and text.count("G96 S400 M03") == 1 and text.count("G99") == 1
     assert "G40 G01 X1.5000 Z-1.2000 F0.0080" in lines and "G41 G01 X0.0000 Z0.0000 F0.0050" in lines
@@ -394,3 +394,12 @@ def test_a_radius_check_after_each_tool_change():
     assert lines[stop - 3].startswith("G97")  # speed and feed are known before the first move
     assert " Z" in lines[stop + 1]  # and the next move says where it goes in full
     assert "M00" not in program("T", [c2_cut()])
+
+
+def test_a_control_that_sees_the_part_from_below_has_both_senses_the_other_way():
+    # As Fanuc and Haas: OD toward the chuck G42, a convex corner G03. The coordinates are the same.
+    ours = program("T", [c2_cut(side="left")])
+    theirs = program("T", [c2_cut(side="left")], Machine(seen_from_above=False))
+    swapped = {"G41": "G42", "G42": "G41", "G02": "G03", "G03": "G02"}
+    assert "G41 G01" in ours and "G42 G01" in theirs
+    assert [" ".join(swapped.get(word, word) for word in line.split()) for line in blocks_of(ours)] == blocks_of(theirs)

@@ -76,7 +76,7 @@ def test_the_control_cuts_what_was_modelled(contour):
     """
     ready = prepared(contour)
     cut = Finish(
-        tool=10, compensation="G41", spindle=Spindle(True, 400), feed=Feed(True, 0.005),
+        tool=10, side="left", spindle=Spindle(True, 400), feed=Feed(True, 0.005),
         path=contour, retract=(Point(contour.end.x + 5, contour.end.z),))
     found = events(program("PROPERTY", [cut]))
     cuts = found[:-1]

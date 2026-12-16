@@ -207,9 +207,9 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
         self.commandlist.extend(commands)
 
         obj.FinishProgram = json.dumps({
-            "version": 1,
+            "version": 2,
             # Toward the chuck the tool is left of the travel outside the part, and right of it in a bore.
-            "compensation": "G42" if internal else "G41",
+            "side": "right" if internal else "left",
             "nose_radius": nose,
             "approach": approach,
             "path": cut.to_data(),

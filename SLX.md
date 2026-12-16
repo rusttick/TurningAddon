@@ -422,8 +422,15 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - G00 followed by a feed makes no event; it becomes that event's begin point (round 1).
 - Arcs: G02 = clockwise seen from above, operator at the bottom (round 1). I and K are radius
   increments (round 1). Largest arc per block: 120° (§4, rule 4).
-- Compensation: OD G41, ID G42 (round 2; ID by symmetry). Under G40 the nose centre follows the path
-  (round 3 D1, read off the DRO; other owners of this control report the same). D3 is to prove it in metal.
+- Compensation: operations store the side of the travel the tool is on, left or right, seen from above. The post
+  writes the control's word for it: left is G41 here (round 2), G42 on a Fanuc or Haas, where G02 and G03 are
+  the other way round too. One setting, `seen_from_above`, decides both; the machine editor does not show it,
+  because a wrong one puts the tool in the part.
+- G40 follows the nose centre (round 3 D1, read off the DRO; other owners of this control report the same). D3 is to
+  prove it in metal. A setting, shown in the machine editor. On a control where it follows the tip the radius
+  check is left out.
+- The spindle: the control does not start it or choose its direction from a program (manual 4.12). The operator
+  does, with FWD or REV.
 - Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).
 - Comments: 9 visible characters including the block's N number (round 2).
 - Block numbers: on, from N10 in tens, in the machine definition, so each event's comment field

@@ -43,7 +43,7 @@ class Finish:
     """
 
     tool: int
-    compensation: str  # G41 or G42; G40 for a path that is already the tool's
+    side: str  # which side of the travel the tool is on: left, right, or on it for a path that is already the tool's
     spindle: Spindle
     feed: Feed
     path: Contour  # everything cut at feed, lead-in included
@@ -87,6 +87,16 @@ def _radius_check(check: Point, motion_block: _Motion, machine: Machine, feed_wo
     x, z = 2 * check.x * machine.per_mm, check.z * machine.per_mm
     return [motion_block("G00", x, z + CHECK_RUN * machine.per_mm),
             motion_block("G01", x, z, compensation="G40", words=feed_word), "M00"]
+
+
+SIDES = ("left", "right", "on")  # of the travel, seen from above with the operator at the bottom
+
+
+def side_code(side: str, machine: Machine) -> str:
+    """G41, G42 or G40 for the tool's side, as the control sees the part."""
+    if side == "on":
+        return "G40"
+    return "G41" if (side == "left") == machine.seen_from_above else "G42"
 
 
 def _comment(text: str) -> str:
@@ -142,8 +152,8 @@ def _check(operation: Operation, machine: Machine) -> None:
         if operation.feed_in < 0:
             raise ValueError("the fed part of an approach cannot be negative")
     else:
-        if operation.compensation not in ("G40", "G41", "G42"):
-            raise ValueError(f"compensation must be G40, G41 or G42, not {operation.compensation!r}")
+        if operation.side not in SIDES:
+            raise ValueError(f"the tool's side must be one of {', '.join(SIDES)}, not {operation.side!r}")
         if not operation.retract:
             raise ValueError("a cut needs somewhere to retract to")
     low, high = machine.feed_limits(operation.feed.per_rev)
@@ -225,7 +235,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     def rapid_to(point: Point, compensation: str = "") -> str:
         return motion_block("G00", 2 * point.x * machine.per_mm, point.z * machine.per_mm, compensation)
 
-    clockwise, counter = ("G02", "G03") if machine.g02_is_clockwise else ("G03", "G02")
+    clockwise, counter = ("G02", "G03") if machine.seen_from_above else ("G03", "G02")
     motion = {"line": "G01", "cw": clockwise, "ccw": counter}
     blocks = ["G98 G40", machine.units_word]
     tool = spindle = None
@@ -293,7 +303,7 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             if index == 0:
                 words.append(feed_word)
             blocks.append(motion_block(motion[move.kind], move.x, move.z, words=" ".join(words),
-                                       compensation=operation.compensation if index == 0 else ""))
+                                       compensation=side_code(operation.side, machine) if index == 0 else ""))
         blocks.append(rapid_to(operation.retract[0], compensation="G40"))
         blocks.extend(rapid_to(point) for point in operation.retract[1:])
     blocks.append("M30")

@@ -14,6 +14,7 @@ MM_PER_INCH = 25.4
 
 NOT_KNOWN = "Not known"
 FADES, RING = "Fades out", "Leaves a ring"
+NOSE_CENTRE, TOOL_TIP = "Nose centre", "Tool tip"
 TOWARD_AXIS, AWAY_FROM_AXIS = "Toward the axis", "Away from the axis"
 
 
@@ -45,7 +46,14 @@ class Machine:
     maximum_arc_degrees: float = _setting(
         120.0, "ARC event keeps end points, radius and direction, not the centre (round 1); "
                "past 120 degrees the centre they imply moves by more than the last decimal")
-    g02_is_clockwise: bool = _setting(True, "seen from above, operator at the bottom (round 1)")
+    seen_from_above: bool = _setting(
+        True, "G02 is clockwise and G41 left of the travel as the operator sees the part from above (rounds 1 and "
+              "2). Fanuc and Haas have both the other way round")
+    g40_follows: str = _setting(
+        NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports; D3 is to prove it in metal",
+        "G40 follows", "The point of the tool that goes where the file says with no compensation, when the tool table "
+        "has a nose radius. With the tool's tip the radius check cannot show a wrong radius, so it is left out. "
+        "Machine test D3.", choices=(NOSE_CENTRE, TOOL_TIP))
     block_numbers: bool = _setting(
         True, "program choice; an event's comment field shows its block's N number (round 2)")
     block_number_start: int = _setting(10, "program choice")

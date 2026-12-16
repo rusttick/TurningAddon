@@ -58,7 +58,7 @@ class SectionTest(unittest.TestCase):
         # The whole route: solid, section, contour, program. Same bytes as the desk-test golden.
         outside = self.profile("c2_profile").outside
         cut = Finish(
-            tool=10, compensation="G41", spindle=Spindle(constant_surface_speed=True, speed=400),
+            tool=10, side="left", spindle=Spindle(constant_surface_speed=True, speed=400),
             feed=Feed(per_rev=True, rate=0.005), path=Contour([c2_path()[0], *outside]), retract=(P(0.9, 0.1),))
         text = program("C2 PROFILE - OD FINISH", [cut],
                        notes=("T10 R0.0313 G41 OD", "ABS 0: X ON CENTRE, Z ON THE FRONT FACE"))

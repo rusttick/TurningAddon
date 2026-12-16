@@ -42,7 +42,7 @@ def test_c3_event_count():
 
 
 def test_a_program_reads_back_as_its_contour():
-    cut = c2_cut(compensation="G41")
+    cut = c2_cut(side="left")
     found = events(program("T", [cut]))
     rounded = round_contour(prepare(cut.path, SLX.minimum_segment, SLX.maximum_arc_degrees)[0], SLX)
     cuts = found[:-1]
@@ -71,7 +71,7 @@ def test_c4_thread_as_the_lathe_showed_it():
 
 
 def test_a_thread_reads_back_as_written():
-    found = events(program("T", [c2_cut(compensation="G41"), c4_thread(outside=False, starts=2)]))
+    found = events(program("T", [c2_cut(side="left"), c4_thread(outside=False, starts=2)]))
     (thread,) = [event for event in found if event.kind == "THREAD"]
     assert thread.thread["side"] == "INSIDE" and thread.thread["starts"] == 2 and thread.tool == 12
     assert [event.kind for event in found][-3:] == ["POSITION", "THREAD", "POSITION"]

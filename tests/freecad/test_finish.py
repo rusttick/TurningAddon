@@ -55,7 +55,7 @@ class FinishTest(unittest.TestCase):
             self.assertLess(distance(got.start, want.start), 1e-6)
             self.assertLess(distance(got.end, want.end), 1e-6)
         self.assertEqual([s.clockwise for s in path if hasattr(s, "clockwise")], [True, False])
-        self.assertEqual(program["compensation"], "G41")
+        self.assertEqual(program["side"], "left")
         self.assertAlmostEqual(program["nose_radius"], NOSE, places=6)
 
     def test_c2_display_path_is_the_nose_centre(self):

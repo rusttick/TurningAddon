@@ -78,7 +78,7 @@ class ObjectTurnRough(CutsOp):
         for one in plan.passes:
             path = offset(one.surface, nose, left=True)
             cuts.append((one.surface, path, [(aside, path.start.z)], [(aside, path.end.z)]))
-        self.keep(obj, "G41", nose, cuts, plan.left)
+        self.keep(obj, "left", nose, cuts, plan.left)
         self._tell(obj, plan.left)
 
     def _bore(self, obj, tool):
@@ -121,7 +121,7 @@ class ObjectTurnRough(CutsOp):
                 "The insert would hit the bore near {place} ({reason}). Check the tool's rotation."))
             check_far_side(inside, tool, moves, nose, smallest_bore(obj.ToolController))
             warn_unchecked_bar(obj, obj.ToolController)
-        self.keep(obj, "G42", nose, cuts, plan.left)
+        self.keep(obj, "right", nose, cuts, plan.left)
         self._tell(obj, plan.left)
 
     def _grooves(self, obj):

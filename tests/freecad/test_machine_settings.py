@@ -105,6 +105,9 @@ class MachineSettingsTest(unittest.TestCase):
         operation.ToolController = controller
         operation.Proxy.execute(operation)
         self.assertEqual(self.post(job).count("M00\r\n"), 1)
+        tip = self.post(job, g40_follows="Tool tip")  # such a control's readout would not show a wrong radius
+        self.assertNotIn("M00\r\n", tip)
+        self.assertIn("(NO STOP CHECKS R: ", tip)
         off = self.post(job, radius_check=False)
         self.assertNotIn("M00", off)
         self.assertNotIn("DRO", off)

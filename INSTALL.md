@@ -57,6 +57,7 @@ then recompute the job:
 |---|---|---|
 | Shortest segment (in) | 0.0005 | merges shorter lines and arcs |
 | Fed approach (in) | 0.0394 | how far short of a cut a rapid stops, beyond the nose radius |
+| G40 follows | Nose centre | with Tool tip the radius check is left out: it could not show a wrong radius |
 | Radius check at tool changes | on | stops after each tool change to check R on the readout |
 | Thread cycle | G138 | the block a thread is written as |
 | Thread passes run past Z END | on | keeps a thread farther from a shoulder |
