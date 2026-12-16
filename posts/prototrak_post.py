@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """Post processor for the ProtoTRAK SLX lathe control: .CAM files.
 
-A Turn Finish operation is posted from the part geometry it stored, with G41 or G42, so the
-control applies the nose radius. A Turn Thread operation is posted as one G138 from its
-properties. Any other turning operation (roughing, profiling, grooving, parting, drilling) is
-posted as the path it computed, with G40: that path is already where the tool goes. The control
-converts the file into its own events.
+Turn Rough, Turn Face and Turn Finish are posted as the part geometry they stored, with G41 or G42:
+the file holds the surfaces that are cut, and the control applies the nose radius. A Turn Thread
+operation is posted as one G138 from its properties. A tool with no nose radius (grooving, parting,
+drilling) is posted as the path of its corner or point, with G40 and a radius of 0 in the control's
+tool table. The control converts the file into its own events.
 """
 
+import dataclasses
 import json
+import math
 
 import FreeCAD
 import Path
@@ -47,8 +49,8 @@ class Prototrak(PostProcessor):
     def tooltip(self):
         return """
         ProtoTRAK SLX lathe control. Writes .CAM files, which the control converts into its
-        own events. Posts Turn Finish operations as part geometry with G41/G42, Turn Thread
-        operations as G138, and any other turning operation as the path it computed, with G40.
+        own events. Posts Turn Rough, Turn Face and Turn Finish as part geometry with G41/G42,
+        Turn Thread as G138, and tools with no nose radius as the path of their corner, with G40.
         """
 
     @property
@@ -111,26 +113,72 @@ class Prototrak(PostProcessor):
                 continue
             operations, notes = [], [
                 ("INCH" if imperial else "MM") + ". ABS 0: X ON CENTRE, Z AT THE MODEL'S Z0"]
+            check, reads = self._radius_check(machine)
+            checked = False
             for source in sources:
-                operation, note = self._convert(source, machine)
-                operations.append(operation)
+                converted, note = self._convert(source, machine)
+                if isinstance(converted, (Finish, Passes, Thread)):
+                    converted = [converted]
+                if check is not None and not isinstance(converted[0], Thread) and not self._is_drill(source):
+                    at = self._check_point(source, check)
+                    converted = [dataclasses.replace(one, check=at) for one in converted]
+                    checked = True
+                operations += converted
                 for line in (note,) if isinstance(note, str) else note:
                     if line not in notes:
                         notes.append(line)
+            if checked:
+                notes.insert(1, f"AT EACH M00 STOP THE DRO MUST READ {reads}. IF NOT, R IN THE TOOL TABLE IS WRONG")
             title = self._job.Label if name == "allitems" else f"{self._job.Label} - {name}"
             output.append((name, program(title, operations, machine, notes)))
         if not output:
             raise ValueError(translate("CAM", "There is no operation to post."))
         return output
 
+    def _radius_check(self, machine):
+        """Where every tool's tip stops to be checked, (radius, Z) in mm, and how the readout shows it."""
+        if not machine.radius_check:
+            return None, ""
+        stock = self._job.Stock.Shape.BoundBox
+        # An inch clear of the stock on both sides, at a round number, whichever tool is in.
+        room, round_to = (1.0, 0.5) if machine.inch else (25.0, 10.0)
+        diameter = math.ceil((2 * stock.XMax * machine.per_mm + 2 * room) / round_to) * round_to
+        z = math.ceil((stock.ZMax * machine.per_mm + room) / round_to) * round_to
+        decimals = machine.decimals
+        return Point(diameter / 2 / machine.per_mm, z / machine.per_mm), f"X{diameter:.{decimals}f} Z{z:.{decimals}f}"
+
+    @staticmethod
+    def _is_drill(operation):
+        from PathTurnScripts.PathTurnToolBit import is_drill_tool
+
+        return is_drill_tool(getattr(operation.ToolController, "Tool", None))
+
+    @staticmethod
+    def _check_point(operation, tip):
+        """Where the centre of the nose is when the tool's tip is at `tip`."""
+        from PathTurnScripts.PathTurnAddonHelpers import getToolSegments
+        from PathTurnScripts.PathTurnFinish import nose_radius
+
+        bit = operation.ToolController.Tool
+        if not hasattr(bit, "Compensation"):
+            return tip  # no nose radius
+        segments = getToolSegments(bit.Shape)
+        nose = nose_radius(segments)
+        inside = str(getattr(operation, "Mode", "")) == "Internal"  # a bar's tip points away from the axis
+        return Point(tip.x + (-nose if inside else nose), tip.z + nose)
+
     def _convert(self, operation, machine):
-        """A document operation as a protolathe operation, and its line or lines for the header."""
+        """A document operation as protolathe operations, and its line or lines for the header."""
         controller = operation.ToolController
         if controller is None:
             raise ValueError(f"{operation.Label}: no Tool Controller.")
         tool = int(controller.ToolNumber)
         if hasattr(operation, "FinishProgram"):
             return self._finish(operation, controller, tool, machine)
+        if hasattr(operation, "CutProgram"):
+            return self._cuts(operation, controller, tool, machine)
+        if hasattr(operation, "GrooveProgram"):
+            return self._groove(operation, controller, tool, machine)
         if all(hasattr(operation, name) for name in ("Pitch", "Passes", "PlungeAngle", "SpringPasses")):
             return self._thread(operation, controller, tool, machine)
         if hasattr(operation, "MinDiameter") and hasattr(operation, "MaxDiameter"):
@@ -175,11 +223,11 @@ class Prototrak(PostProcessor):
         if getattr(bit, "ToolPost", "Front") != "Front":
             raise ValueError(translate("CAM", "{label}: only a Front tool post can be posted.").format(
                 label=operation.Label))
-        if hasattr(bit, "Compensation") and str(bit.Compensation) != "Tip centre":
-            # Under G40 the control runs the centre of the nose along the programmed path.
+        if hasattr(bit, "Compensation"):
             raise ValueError(translate(
-                "CAM", "{label}: set the tool's Compensation to 'Tip centre' and recompute. The control "
-                       "follows the path with the centre of the nose.").format(label=operation.Label))
+                "CAM", "{label}: this kind of operation is not posted for a tool with a nose radius, because its "
+                       "numbers would not be the sizes that are cut. Use Turn Rough, Turn Face or Turn "
+                       "Finish.").format(label=operation.Label))
         moves, x, z = [], None, None
         for command in operation.Path.Commands:
             name = command.Name
@@ -202,17 +250,56 @@ class Prototrak(PostProcessor):
                 "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
                     label=operation.Label))
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
-        nose = 0.0  # mm; a tool with no nose to position by is programmed by its reference corner
-        if hasattr(bit, "Compensation"):
-            from PathTurnScripts import PathTurnAddonHelpers
-            from PathTurnScripts.PathTurnFinish import nose_radius
+        note = f"T{tool} G40, PATH IS THE TOOL'S REFERENCE POINT, TABLE R 0{limit}"
+        # The addon's rapids end with the reference point on the stock.
+        return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=machine.feed_in), note
 
-            nose = nose_radius(PathTurnAddonHelpers.getToolSegments(bit.Shape))
-            note = f"T{tool} NOSE R{nose * machine.per_mm:.{machine.decimals}f} G40, PATH IS THE NOSE CENTRE{limit}"
-        else:
-            note = f"T{tool} G40, PATH IS THE TOOL'S REFERENCE POINT, TABLE R 0{limit}"
-        # The addon's rapids end with the reference point on the stock, the nose already in it.
-        return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=nose + machine.feed_in), note
+    def _cuts(self, operation, controller, tool, machine):
+        """Turn Rough and Turn Face: every pass as the surface it leaves."""
+        if not operation.CutProgram:
+            raise ValueError(translate(
+                "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
+                    label=operation.Label))
+        stored = json.loads(operation.CutProgram)
+        spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
+        cuts = [Finish(
+            tool=tool, compensation=stored["compensation"], spindle=spindle, feed=feed,
+            path=Contour.from_data(cut["path"]), approach=tuple(Point(*point) for point in cut["approach"]),
+            retract=tuple(Point(*point) for point in cut["retract"])) for cut in stored["cuts"]]
+
+        def number(length):
+            return f"{length * machine.per_mm:.{machine.decimals}f}"
+
+        inside = str(getattr(operation, "Mode", "")) == "Internal"
+        side = "FACE" if not hasattr(operation, "Mode") else "ID" if inside else "OD"
+        notes = [f"T{tool} NOSE R{number(stored['nose_radius'])} {stored['compensation']} {side}{limit}"]
+        if inside:
+            notes.append(self._bar_note(controller, tool, machine))
+        if hasattr(operation, "Mode") and operation.StockToLeave > 0:
+            notes.append(f"T{tool} ROUGHING LEAVES {number(operation.StockToLeave)} ON EVERY SURFACE")
+        notes += [f"T{tool} CANNOT REACH Z{number(front)} TO Z{number(back)}: MORE IS LEFT THERE"
+                  for front, back in stored["left"]]
+        return cuts, notes
+
+    def _groove(self, operation, controller, tool, machine):
+        """Turn Groove: the moves of the insert's corner nearest the chuck."""
+        if not operation.GrooveProgram:
+            raise ValueError(translate(
+                "CAM", "{label} has nothing to post. Recompute it and clear any error first.").format(
+                    label=operation.Label))
+        stored = json.loads(operation.GrooveProgram)
+        spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
+
+        def number(length):
+            return f"{length * machine.per_mm:.{machine.decimals}f}"
+
+        notes = [
+            f"T{tool} GROOVING G40, TABLE R 0{limit}",
+            f"T{tool} Z IS FOR THE INSERT'S CORNER NEAREST THE CHUCK: TOUCH OFF THAT ONE",
+            f"T{tool} INSERT {number(stored['width'])} WIDE. GROOVE FLOOR X{number(2 * stored['floor'])}",
+            f"T{tool} GROOVE WALLS FROM Z{number(stored['front'])} TO Z{number(stored['back'])}"]
+        moves = tuple((rapid, Point(x, z)) for rapid, x, z in stored["moves"])
+        return Passes(tool=tool, spindle=spindle, feed=feed, moves=moves), notes
 
     def _finish(self, operation, controller, tool, machine):
         if not operation.FinishProgram:

@@ -7,6 +7,7 @@
 import FreeCAD
 import PathTurnScripts.PathTurnBaseGui as PathTurnBaseGui
 import PathTurnScripts.PathTurnRough as PathTurnRough
+from PathTurnScripts import PathTurnHelpGui
 import Path.Log as PathLog
 import Path.Op.Gui.Base as PathOpGui
 
@@ -31,9 +32,32 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
 
     operation = "TurnRough"
 
-    def help_variant(self, obj):
-        # In a bore the help covers every direction.
-        return super().help_variant(obj) or str(obj.Direction)
+    def getForm(self):
+        form = super().getForm()
+        form.allowGrooving.setText(FreeCAD.Qt.translate("PathTurn", "Enter Recesses"))
+        form.notReached = PathTurnHelpGui.WrappedText(form)
+        form.layout().addWidget(form.notReached, form.layout().rowCount(), 0, 1, 2)
+        return form
+
+    def _show_not_reached(self, obj):
+        """Say where the last path left more than Stock To Leave."""
+        self.form.notReached.setText(FreeCAD.Qt.translate(
+            "PathTurn", "Not reached, so more is left: {places}").format(places=obj.NotReached) if obj.NotReached else "")
+        self.form.notReached.setVisible(bool(obj.NotReached))
+
+    def _show_recesses(self, obj):
+        self.form.allowGrooving.setVisible(str(obj.Mode) == "External")  # in a bore it stays out of them
+
+    def setOpFields(self, obj):
+        self._show_not_reached(obj)
+        self._show_recesses(obj)
+
+    def updateData(self, obj, prop):
+        super().updateData(obj, prop)
+        if prop == "NotReached":
+            self._show_not_reached(obj)
+        elif prop == "Mode":
+            self._show_recesses(obj)
 
 
 Command = PathOpGui.SetupOperation('TurnRough',
@@ -42,7 +66,7 @@ Command = PathOpGui.SetupOperation('TurnRough',
                                    'CAM-TurnRough',
                                    QtCore.QT_TRANSLATE_NOOP("PathTurnRough", "Turn Rough"),
                                    QtCore.QT_TRANSLATE_NOOP("PathTurnRough",
-                                                            "Creates a Path Turning Roughing object from a features of a base object"),
+                                                            "Passes toward the chuck that bring the stock close to the part, outside or in a bore"),
                                    PathTurnRough.SetupProperties)
 
 FreeCAD.Console.PrintLog("Loading PathTurnRoughGui... done\n")

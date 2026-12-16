@@ -16,18 +16,21 @@ from protolathe import thread_limits
 _icon = Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurnThread.svg"
 
 
-class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
-    """The page holding the one face a thread is cut on."""
+class TaskPanelFacePage(PathOpGui.TaskPanelBaseGeometryPage):
+    """A page holding the one face an operation is cut on."""
+
+    page_title = ""  # not "title": FreeCAD's page sets that itself
+    face_of = None  # (shape, face name) -> the face, or ValueError
 
     def __init__(self, obj, features):
         super().__init__(obj, features)
-        self.panelTitle = "Thread Face"
+        self.panelTitle = self.page_title
 
     def getTitle(self, obj):
-        return FreeCAD.Qt.translate("PathTurn", "Thread Face")
+        return FreeCAD.Qt.translate("PathTurn", self.page_title)
 
     def modifyPanel(self, panel):
-        # A thread takes one face: no list to build up, and none to share with other operations.
+        # It takes one face: no list to build up, and none to share with other operations.
         super().modifyPanel(panel)
         for widget in (panel.label, panel.clearBase, panel.geometryImportList, panel.geometryImportButton):
             widget.hide()
@@ -56,7 +59,7 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
         if len(names) != 1 or not hasattr(sel.Object, "Shape"):
             return False
         try:
-            PathTurnThread.thread_face(sel.Object.Shape, names[0])
+            self.face_of(sel.Object.Shape, names[0])
         except ValueError as error:
             if not ignoreErrors:
                 FreeCAD.Console.PrintWarning(f"{error}\n")
@@ -69,6 +72,13 @@ class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
             return False
         self.obj.Base = []
         return super().addBaseGeometry(selection)
+
+
+class TaskPanelThreadFacePage(TaskPanelFacePage):
+    """The page holding the one face a thread is cut on."""
+
+    page_title = "Thread Face"
+    face_of = staticmethod(PathTurnThread.thread_face)
 
 
 class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):

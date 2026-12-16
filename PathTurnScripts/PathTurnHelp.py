@@ -38,20 +38,37 @@ COMMON_FIELDS = {
         "0 cuts to the part's own size."),
     "allowGrooving": translate(
         "Off: recesses behind a shoulder, such as a thread relief, are passed over as if filled in.\n"
-        "On: the tool goes down into them, as far as its shape fits. Meant for a grooving tool."),
+        "On: the tool goes down into them, as far as its shape fits."),
 }
 
 FIELDS = {
     "TurnRough": {
-        "direction": translate(
-            "-Z: passes along the part, toward the chuck. The usual choice outside.\n"
-            "+Z: the same passes, away from the chuck.\n"
-            "Radial: straight plunges in X, stepping along Z. For facing, and for grooves. In a bore they go "
-            "outward from the middle."),
+        "mode": translate(
+            "External cuts the outside of the part, Internal opens out a bore that is already there.\n"
+            "Changing it can change the tool: an insert made for one side is not offered for the other."),
         "passOffset": translate(
-            "Distance from one pass to the next.\n"
-            "With direction -Z or +Z it is the depth of cut on the radius: 1 mm takes 2 mm off the diameter.\n"
-            "With Radial it is the step along Z, and never more than the tool's width."),
+            "The most that one pass takes, on the radius: 1 mm takes 2 mm off the diameter.\n"
+            "Passes between two diameters of the part are made equal, so they are often a little lighter. Keep "
+            "it at or above the insert's nose radius."),
+        "allowGrooving": translate(
+            "On: the insert also goes down into recesses, such as a thread relief, as far as its shape lets it. It "
+            "goes in down a ramp and keeps 2 degrees behind its trailing edge.\n"
+            "Off: it passes over every recess.\n"
+            "A groove that has a Turn Groove operation is left to that one either way."),
+    },
+    "TurnFace": {
+        "passOffset": translate(
+            "The most that one pass takes off the end, along Z. The passes are made equal."),
+        "stockToLeave": translate(
+            "Material left on the face for a later cut. 0 cuts the face to its own Z."),
+    },
+    "TurnGroove": {
+        "passOffset": translate(
+            "How far apart the plunges are. No more than the insert's width; three quarters of it is usual, and "
+            "what 0 stands for."),
+        "stockToLeave": translate(
+            "What the plunges leave on the walls and the floor for the last pass, which cleans them.\n"
+            "0 leaves that pass out."),
     },
     "TurnProfile": {
         "direction": translate(
@@ -225,8 +242,8 @@ SPEED_FIELDS = {
 }
 
 FACE_FIELDS = {
-    "baseList": translate("The face the thread is cut on. Click it to highlight it in the 3D view."),
-    "addBase": translate("Cut the thread on the face selected in the 3D view."),
+    "baseList": translate("The face this operation cuts. Click it to highlight it in the 3D view."),
+    "addBase": translate("Use the face selected in the 3D view."),
     "deleteBase": translate("Take the face off this operation."),
 }
 
@@ -241,17 +258,27 @@ def fields(operation):
 
 OPERATIONS = {
     "TurnRough": TabHelp(translate(
-        "<p>Takes the bulk of the material off in straight passes, and leaves <b>Stock to leave</b> for a "
-        "later cut to remove. Passes run from the outside in, over the area the Containment tab allows.</p>"), "rough_axial"),
-    "TurnRough/Radial": TabHelp(translate(
-        "<p>Takes the bulk of the material off in straight plunges, stepping toward the chuck. Use it to face "
-        "the end of the stock. With a grooving tool and <b>Allow Grooving</b> it cuts grooves and thread "
-        "reliefs.</p>"), "rough_radial"),
+        "<p>Takes the bulk of the material off in straight passes toward the chuck, and leaves <b>Stock to "
+        "leave</b> for Turn Finish. The end of the bar is <b>Turn Face</b>'s work.</p>"
+        "<p>The file gives each pass as the diameter it cuts, and the control applies the nose radius in "
+        "<b>its</b> tool table. Only the insert is checked against the part, <b>not its holder</b>.</p>"), "rough_axial"),
     "TurnRough/Internal": TabHelp(translate(
-        "<p>Opens out a bore in straight passes, from the middle outward, and leaves <b>Stock to leave</b> for a "
-        "later cut to remove. The hole must already be there for the bar to enter: on the Containment tab, set "
-        "Radial Min to its radius.</p>"
-        "<p>Nothing here checks the bar itself against the bore.</p>")),
+        "<p>Opens out a bore in straight passes toward the chuck, from the middle outward, and leaves <b>Stock to "
+        "leave</b> for Turn Finish. The hole must already be there for the bar to enter: on the Containment tab, "
+        "set Radial Min to its radius.</p>"
+        "<p>The file gives each pass as the diameter it cuts. The bar is checked against the <b>Smallest bore</b> "
+        "of its Tool Controller. Recesses are passed over.</p>")),
+    "TurnFace": TabHelp(translate(
+        "<p>Brings the end of the stock down to the part's face, in passes toward the centre. The file gives each "
+        "pass as the Z it cuts.</p>"
+        "<p>To face down to a shoulder, set Axial Min on the Containment tab to the shoulder's Z. The passes then "
+        "stop short of what stands in front of it. Only the insert is checked, <b>not its holder</b>.</p>"), "face"),
+    "TurnGroove": TabHelp(translate(
+        "<p>Cuts the groove whose floor is chosen on the Groove Face tab: plunges from the middle out, then a pass "
+        "down each wall and along the floor.</p>"
+        "<p><b>At the lathe:</b> touch off the corner of the insert <b>nearest the chuck</b>, because the file's Z is "
+        "for that one. Set the tool's radius to <b>0</b> in the tool table. The ToolBit's Width must be the "
+        "insert's real width, or one wall is cut in the wrong place.</p>"), "groove"),
     "TurnProfile/Internal": TabHelp(translate(
         "<p>Follows the shape of the bore in one or more passes, each nearer the wall than the last. FreeCAD "
         "works out the path for the tool's nose, in short straight moves.</p>"
@@ -317,8 +344,13 @@ _CHUCK = translate(
 
 CONTAINMENT = {
     "TurnRough": _CONTAINMENT + translate(
-        "<p>The limits hold the centre of the tool's nose. For facing, lower Axial Max or raise Axial Min to "
-        "keep to the end of the part.</p>") + _CHUCK,
+        "<p>The limits are for the tip of the tool: it cuts up to them and no farther.</p>") + _CHUCK,
+    "TurnFace": _CONTAINMENT + translate(
+        "<p>Axial Min is the face to cut, and starts at the part's. Radial Min keeps the tool off something in the "
+        "middle; 0 faces to the centre.</p>"),
+    "TurnGroove": translate(
+        "<p>The face chosen on the Groove Face tab gives all four limits, and they follow the model. <b>Radial</b> "
+        "limits are radii: the groove's floor and its edge. <b>Axial</b> limits are the Z of its walls.</p>"),
     "TurnProfile": _CONTAINMENT + translate("<p>The limits hold the centre of the tool's nose.</p>") + _CHUCK,
     "TurnFinish": _CONTAINMENT + translate(
         "<p>Only the part of the contour inside the box is cut, and it must be one unbroken stretch. To finish "
@@ -350,7 +382,7 @@ def operation_tab(operation, variant=""):
 def containment_tab(operation):
     # The drill's two limits and the parting blade's are on the diagrams of their own tabs.
     diagram = {"TurnDrill": "drill", "TurnPartoff": "partoff", "TurnChamfer": "chamfer",
-               "TurnThread": ""}.get(operation, "containment")
+               "TurnThread": "", "TurnGroove": "groove", "TurnFace": "face"}.get(operation, "containment")
     return TabHelp(CONTAINMENT[operation], diagram)
 
 
@@ -380,7 +412,14 @@ def tool_tab(shared=False):
     return TabHelp(text)
 
 
-def face_tab():
+def face_tab(operation="TurnThread"):
+    """The help of the page that holds an operation's one face."""
+    if operation == "TurnGroove":
+        return TabHelp(translate(
+            "<p>Select the floor of the groove in the 3D view, the narrow diameter at its bottom, and press <b>Use "
+            "Selected Face</b>. The floor gives the groove its size, its walls and its depth.</p>"
+            "<p>The groove must be modelled, with a wall on both sides, in an outside diameter. One operation cuts "
+            "one groove. After adding it, recompute Turn Rough: it then leaves this groove alone.</p>"), "groove")
     return TabHelp(translate(
         "<p>A thread is cut on one plain cylinder of the model: an outside diameter, or a bore. Select it in the "
         "3D view and press <b>Use Selected Face</b>. The model stays plain: a helix is never modelled.</p>"

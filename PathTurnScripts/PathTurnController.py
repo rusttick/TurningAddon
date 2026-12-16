@@ -176,6 +176,26 @@ def problems(controller, operation):
     return found
 
 
+def advice(controller, operation):
+    """What is worth changing though it posts, a sentence each."""
+    from PathTurnScripts.PathTurnAddonHelpers import getToolSegments
+    from PathTurnScripts.PathTurnFinish import nose_radius
+
+    depth = getattr(operation, "PassOffset", None)
+    if not getattr(operation.Proxy, "posts_surfaces", False) or depth is None:
+        return []
+    try:
+        nose = nose_radius(getToolSegments(controller.Tool.Shape))
+    except (AttributeError, RuntimeError):
+        return []
+    if nose <= depth.Value + 1e-6:
+        return []
+    return [translate(
+        "The nose radius, {nose}, is larger than the depth of cut. The insert then pushes the part away more than it "
+        "cuts. Take deeper passes, or use a smaller nose.").format(
+            nose=FreeCAD.Units.Quantity(nose, FreeCAD.Units.Length).UserString)]
+
+
 def check_before_posting():
     """Have FreeCAD's check before posting judge a turning tool by the settings its operations use.
 

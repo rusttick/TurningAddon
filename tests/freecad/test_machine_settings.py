@@ -91,8 +91,23 @@ class MachineSettingsTest(unittest.TestCase):
         operation.ToolController = controller
         operation.Proxy.execute(operation)
         usual = self.post(job)
-        self.assertEqual(usual, self.post(job, feed_in_inch=1 / IN))
-        self.assertNotEqual(usual, self.post(job, feed_in_inch=0.2))
+        self.assertIn("Z0.0945", usual)  # the stock's face at 1 mm, 1 mm more and the 0.4 mm nose
+        with patch(*machine_with(feed_in_inch=0.2)):
+            operation.Proxy.execute(operation)  # roughing plans its passes with it
+        self.assertIn("Z0.2551", self.post(job, feed_in_inch=0.2))
+
+    def test_the_radius_check_can_be_turned_off(self):
+        self.document = open_fixture("c2_profile")
+        job, controller = make_job(self.document)
+        job.Machine = MACHINE
+        controller.HorizFeed = "127 mm/min"
+        operation = PathTurnRough.Create("TurnRough", parentJob=job)
+        operation.ToolController = controller
+        operation.Proxy.execute(operation)
+        self.assertEqual(self.post(job).count("M00\r\n"), 1)
+        off = self.post(job, radius_check=False)
+        self.assertNotIn("M00", off)
+        self.assertNotIn("DRO", off)
 
     def test_a_setting_the_fork_does_not_know_is_refused(self):
         job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)

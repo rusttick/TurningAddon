@@ -28,8 +28,8 @@
   <path d="M 278.0,62.0 L 275.6,67.5 L 280.4,67.5 Z" fill="#2e3436"/>
   <path d="M 268,62 L 283,62" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
   <path d="M 268,78 L 283,78" fill="none" stroke="#2e3436" stroke-width="0.6" stroke-linejoin="round"/>
-  <text x="286" y="68" fill="#2e3436" font-family="sans-serif" font-size="9">Radial</text>
-  <text x="286" y="79" fill="#2e3436" font-family="sans-serif" font-size="9">Pass Offset</text>
+  <text x="286" y="68" fill="#2e3436" font-family="sans-serif" font-size="9">Depth</text>
+  <text x="286" y="79" fill="#2e3436" font-family="sans-serif" font-size="9">of cut</text>
   <path d="M 120,74 L 120,90" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>
   <path d="M 120.0,94.0 L 122.4,88.5 L 117.6,88.5 Z" fill="#2e3436"/>
   <path d="M 120,112 L 120,104" fill="none" stroke="#2e3436" stroke-width="1" stroke-linejoin="round"/>

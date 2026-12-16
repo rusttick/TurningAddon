@@ -1,6 +1,12 @@
 import unittest
 
-from PathTurnSimulation.dexel.motion import sample_turning, sample_turning_moves, sample_turning_path, thread_cuts, thread_rings
+from PathTurnSimulation.dexel.motion import (
+    sample_turning,
+    sample_turning_moves,
+    sample_turning_path,
+    thread_cuts,
+    thread_rings,
+)
 
 
 class TurningMotionTests(unittest.TestCase):

@@ -3,10 +3,10 @@ import unittest
 from PathTurnScripts.PathTurnSpindle import (
     CSS,
     RPM,
-    spindle_commands,
     feed_rate,
     rpm_at,
     settings_problems,
+    spindle_commands,
     surface_speed_shown,
     surface_speed_stored,
     turning_settings,

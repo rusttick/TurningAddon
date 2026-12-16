@@ -36,6 +36,7 @@ from PathTurnScripts.PathTurnSection import SectionError, turned_profile, where
 from protolathe.bore import way_out
 from protolathe.clip import clip, without_undercut_end
 from protolathe.contour import Arc, ContourError, Line, Point
+from protolathe.insert import FREE_ANGLE, steepest_descent, way_down
 from protolathe.offset import offset
 
 CHORD = 0.005  # mm: how far a chord of the displayed path may lie from its arc
@@ -66,8 +67,8 @@ def nose_radius(tool_segments):
             if math.hypot(centre.X, centre.Z) <= ON_CENTRE:
                 return segment.getRadius()
     raise RuntimeError(translate(
-        "PathTurn", "Finish positions the tool by the centre of its nose. Set the tool's Compensation "
-                    "to 'Tip centre'."))
+        "PathTurn", "The tool must be positioned by the centre of its nose. Set its Compensation to "
+                    "'Tip centre'."))
 
 
 def straight_moves(path):
@@ -82,6 +83,23 @@ def straight_moves(path):
             points = [segment.point_at(segment.sweep * i / count) for i in range(count)] + [segment.end]
         moves.extend((a, b, index) for a, b in itertools.pairwise(points))
     return moves
+
+
+def check_reach(contour, tool, moves):
+    """Sweep the whole insert outline along the moves, (start, end, ...) held just off the part."""
+    part = SegmentGroup()
+    for segment in lathe_segments(contour):
+        part.addSegment(segment)
+    try:
+        part.validateToolSweeps(tool, [(LathePoint(a.x, a.z), LathePoint(b.x, b.z)) for a, b, *_ in moves])
+    except RuntimeError as error:
+        failed = re.match(r"Tool sweep (\d+)", str(error))
+        start = moves[int(failed.group(1))][0] if failed else moves[0][0]
+        reason = str(error).split(": ", 1)[-1].split(" at origin")[0].split(":")[0]
+        raise RuntimeError(translate(
+            "PathTurn", "The insert cannot reach the contour near {place} ({reason}). Check the tool's "
+                        "rotation, or end the operation before this point.").format(
+                place=where(start.x, start.z), reason=reason)) from error
 
 
 class ObjectTurnFinish(PathTurnBase.ObjectOp):
@@ -177,7 +195,8 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
             warn_unchecked_bar(obj, obj.ToolController)
         else:
             approach, retract = self._outside_rapids(cut, path, x_clear, z_safe)
-            self._check_reach(tool, held_off)
+            check_reach(self.contour, tool, straight_moves(held_off))
+        self._warn_of_rubbing(obj, tool, cut, nose, internal)
 
         feed = obj.ToolController.HorizFeed.Value
         commands = [Path.Command("G18")]
@@ -212,23 +231,17 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
         return [(Point(path.start.x, z_safe), path.start), *((a, b) for a, b, _ in straight_moves(path)),
                 *itertools.pairwise(stops)]
 
-    def _check_reach(self, tool, held_off):
-        """Sweep the whole insert outline along the path, held just off the part."""
-        part = SegmentGroup()
-        for segment in lathe_segments(self.contour):
-            part.addSegment(segment)
-        moves = straight_moves(held_off)
-        try:
-            part.validateToolSweeps(
-                tool, [(LathePoint(a.x, a.z), LathePoint(b.x, b.z)) for a, b, _ in moves])
-        except RuntimeError as error:
-            failed = re.match(r"Tool sweep (\d+)", str(error))
-            start = moves[int(failed.group(1))][0] if failed else held_off.start
-            reason = str(error).split(": ", 1)[-1].split(" at origin")[0].split(":")[0]
-            raise RuntimeError(translate(
-                "PathTurn", "The insert cannot reach the contour near {place} ({reason}). Check the tool's "
-                            "rotation, or end the operation before this point.").format(
-                    place=where(start.x, start.z), reason=reason)) from error
+    @staticmethod
+    def _warn_of_rubbing(obj, tool, cut, nose, internal):
+        """Say so when the insert's trailing edge follows the part with less than the free angle between them."""
+        sign = -1 if internal else 1
+        points = [(sign * p.X, p.Z) for segment in tool.getSegments() for p in (segment.start, segment.end)]
+        free = way_down(points, nose) - steepest_descent(cut, inside=internal)
+        if steepest_descent(cut, inside=internal) > 0 and free < FREE_ANGLE - 1e-3:
+            FreeCAD.Console.PrintWarning(translate(
+                "PathTurn", "{label}: the back of the insert clears the part by only {free} degrees where the "
+                            "surface goes down toward the chuck. It should be {wanted} or more.\n").format(
+                    label=obj.Label, free=f"{max(free, 0.0):.1f}", wanted=f"{FREE_ANGLE:g}"))
 
 
 def SetupProperties():

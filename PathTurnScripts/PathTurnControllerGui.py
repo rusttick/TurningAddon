@@ -256,7 +256,7 @@ class TaskPanelToolPage(PathOpGui.TaskPanelPage):
         elif not obj.Proxy.isToolSupported(obj, controller.Tool):
             found = [translate("This tool does not suit the operation, and the job has none that does.")]
         else:
-            found = PathTurnController.problems(controller, obj)
+            found = PathTurnController.problems(controller, obj) + PathTurnController.advice(controller, obj)
         form.problems.setText("".join(f"<p>⚠ {html.escape(text)}</p>" for text in found))
         form.problems.setVisible(bool(found))
         form.editTool.setVisible(controller is not None)

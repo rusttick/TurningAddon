@@ -153,9 +153,11 @@ class PostTest(unittest.TestCase):
 
         found = events(text)
         kinds = [event.kind for event in found]
+        # The radius check, then 11 events as the lathe showed for machine test D5.
+        self.assertEqual(kinds.pop(0), "TURN")
         self.assertEqual(kinds, ["POSITION", "POSITION", "TURN", "TURN", "TURN", "TURN", "POSITION", "POSITION",
-                                 "POSITION", "THREAD"])  # 11, as the lathe showed for machine test D5
-        cuts = [event for event in found if event.kind == "TURN"]
+                                 "POSITION", "THREAD"])
+        cuts = [event for event in found if event.kind == "TURN"][1:]
         self.assertTrue(all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
         self.assertTrue(cuts[0].surface_speed and cuts[0].feed_per_rev)
         self.assertEqual(cuts[0].speed, 394)  # 120 m/min in ft/min

@@ -1,33 +1,44 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
-"""Roughing and grooving: the addon's own operations, posted as the path they computed, with G40."""
+"""Roughing, facing and grooving: made, checked, and posted as the sizes they cut."""
 
 import itertools
-import math
+import json
 import unittest
 
 import FreeCAD
 from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
 from Path.Post.Processor import PostProcessorFactory
-from shapes import IN, c2_part, gap
+from shapes import IN, bushing_inside, c2_part, gap, samples, thread_od_part
 
-from PathTurnScripts import PathTurnFinish, PathTurnProfile, PathTurnRough
-from protolathe.contour import Point
+from PathTurnScripts import PathTurnController, PathTurnFace, PathTurnFinish, PathTurnGroove, PathTurnProfile, PathTurnRough
+from protolathe.contour import Contour, Line, Point
 from protolathe.converter import events
+from protolathe.offset import offset
 
 NOSE = 0.4  # mm, the library ISO C insert
-STOCK_TO_LEAVE = 0.25  # mm
-FEED_IN = 1.0  # mm, what the post keeps between the tool and the stock at the end of a rapid
+ROUNDING = 0.004  # mm: four decimals of an inch, on two ends
 
 
-def approaches(text):
-    """Where each rapid that leads into a cut ends: (radius, Z) in mm."""
-    blocks = [line.split(" ", 1)[1] for line in text.split("\r\n") if line.startswith("N")]
-    found, at = [], {}
-    for block, following in itertools.pairwise(blocks):
-        at.update((word[0], float(word[1:])) for word in block.split() if word[0] in "XZ")
-        if block.startswith("G00") and "G01" in following:
-            found.append((at["X"] / 2 * IN, at["Z"] * IN))
-    return found
+def nose_paths(text, nose):
+    """Where the centre of the nose goes in each cut of a posted file, worked out as the lathe does it.
+
+    The cuts are the runs of events that join. LEFT and RIGHT put the nose beside what the file says,
+    so this rests on machine tests C1 and D1, and D3 is to prove it in metal.
+    """
+    runs = []
+    for event in events(text):
+        if event.kind != "TURN" or event.offset == "CENTER":
+            runs.append([])
+            continue
+        if not runs or not runs[-1] or runs[-1][-1].end != event.begin or runs[-1][-1].offset != event.offset:
+            runs.append([])
+        runs[-1].append(event)
+
+    def point(place):
+        return Point(place[0] / 2 * IN, place[1] * IN)
+
+    return [offset(Contour([Line(point(event.begin), point(event.end)) for event in run]), nose,
+                   left=run[0].offset == "LEFT") for run in runs if run]
 
 
 class Posting(unittest.TestCase):
@@ -48,160 +59,245 @@ class Posting(unittest.TestCase):
         processor._machine = shipped_machine()
         return processor.export2()
 
-    def assert_rapids_stop_short_of_the_stock(self, text, reach):
-        """No rapid into a cut ends with the tool, `reach` wide about its reference point, near the stock."""
-        stock = self.job.Stock.Shape.BoundBox
-        ends = approaches(text)
-        self.assertTrue(ends)
-        for radius, z in ends:
-            clear = max(radius - stock.XMax, z - stock.ZMax)
-            self.assertGreaterEqual(clear, reach + FEED_IN - 0.01, (radius, z))
-
-
-class RoughingTest(Posting):
-    def rough(self, **settings):
-        operation = PathTurnRough.Create("TurnRough", parentJob=self.job)
-        operation.ToolController = self.controller
-        operation.StockToLeave = STOCK_TO_LEAVE
+    def make(self, module, controller=None, **settings):
+        operation = module.Create(module.__name__.rsplit("PathTurn", 1)[-1], parentJob=self.job)
+        operation.ToolController = controller or self.controller
         for name, value in settings.items():
-            setattr(operation, name, value)
+            if name in ("StartDepth", "FinalDepth", "MinDiameter", "MaxDiameter"):
+                set_limit(operation, name, value)
+            else:
+                setattr(operation, name, value)
+        return operation
+
+    def run_(self, module, controller=None, **settings):
+        operation = self.make(module, controller, **settings)
         operation.Proxy.execute(operation)
         return operation
 
+    def assert_posted_file_leaves(self, text, part, leave, nose=NOSE):
+        """The nose, taken where the lathe takes it, leaves that much on the part, and gets that close."""
+        paths = nose_paths(text, nose)
+        self.assertTrue(paths)
+        closest = min(gap(point, part) for path in paths for point in samples(path, 30))
+        self.assertAlmostEqual(closest, nose + leave, delta=ROUNDING)
+
+    def assert_path_is_the_posted_one(self, operation, nose=NOSE):
+        """The path shown is the nose beside the surfaces that are posted."""
+        program = json.loads(operation.CutProgram)
+        cuts = [Contour.from_data(cut["path"]) for cut in program["cuts"]]
+        posted = [(round(s.end.x, 4), round(s.end.z, 4)) for cut in cuts
+                  for s in offset(cut, nose, left=program["compensation"] == "G41")]
+        shown = [(round(c.Parameters["X"], 4), round(c.Parameters["Z"], 4)) for c in operation.Path.Commands
+                 if c.Name == "G1"]
+        self.assertEqual(shown, posted)
+
+
+class RoughingTest(Posting):
     def test_rough_passes_as_a_program(self):
-        self.rough()
+        operation = self.run_(PathTurnRough)
         ((_, text),) = self.post()
         self.assertEqual(text, golden("c2_rough.CAM", text))
-        self.assertIn("(T10 NOSE R0.0157 G40, PATH IS THE NOSE CENTRE)\r\n", text)
-        self.assertNotIn("G41", text)
-        self.assertNotIn("G02", text)
+        self.assertIn("(T10 NOSE R0.0157 G41 OD)\r\n", text)
+        self.assertIn("(T10 ROUGHING LEAVES 0.0098 ON EVERY SURFACE)\r\n", text)
+        self.assert_path_is_the_posted_one(operation)
+        self.assert_posted_file_leaves(text, c2_part(), 0.25)
+        cuts = [event for event in events(text) if event.kind == "TURN"][1:]  # after the radius check
+        self.assertTrue(cuts and all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
+        # The file reads as the sizes cut: the part's diameters and the allowance.
+        turned = {event.end[0] for event in cuts if event.begin[0] == event.end[0]}
+        self.assertTrue({1.4197, 1.0197} <= turned, turned)
 
-        found = events(text)
-        cuts = [event for event in found if event.kind == "TURN"]
-        self.assertGreater(len(cuts), 40)
-        self.assertTrue(all(event.offset == "CENTER" and event.tool == 10 for event in cuts))
-        self.assertEqual((cuts[0].feed, cuts[0].feed_per_rev, cuts[0].speed), (10.0, False, 600))
-        for event in cuts:
-            # No cut shorter than the control's compensation accepts, even with compensation off.
-            length = math.hypot((event.end[0] - event.begin[0]) / 2, event.end[1] - event.begin[1])
-            self.assertGreaterEqual(length, 0.001 - 1e-9, event)
-            # The nose never comes closer to the finished contour than the stock it is to leave.
-            centre = Point(event.end[0] / 2 * IN, event.end[1] * IN)
-            if centre.z <= 0.01 and centre.z >= -30.47:  # beside the part, not before or beyond it
-                self.assertGreaterEqual(gap(centre, c2_part()), NOSE + STOCK_TO_LEAVE - 0.06, event)
-        # The addon ends each rapid with the nose centre on the stock; the post feeds the last stretch.
-        self.assert_rapids_stop_short_of_the_stock(text, NOSE)
-        self.assertIn("G00 X1.5748\r\nN70 G00 Z0.1102\r\n", text)  # the nose 1.4 mm before the stock's face
-
-    def tip(self, operation):
-        """The cuts of an operation as the lathe runs them under G40: (radius, Z) of the tool's tip."""
-        moves, x, z = [], None, None
-        for command in operation.Path.Commands:
-            x, z = command.Parameters.get("X", x), command.Parameters.get("Z", z)
-            if command.Name in ("G1", "G01"):
-                moves.append((x - NOSE, z - NOSE))
-        return moves
+    def test_the_nose_starts_clear_of_the_stock(self):
+        self.run_(PathTurnRough)
+        ((_, text),) = self.post()
+        front = self.job.Stock.Shape.BoundBox.ZMax
+        for path in nose_paths(text, NOSE):
+            self.assertGreaterEqual(path.start.z - NOSE, front + 1.0 - ROUNDING)
 
     def test_the_tip_keeps_to_the_limits(self):
-        # The control takes the tip one nose radius past the path (machine test D1).
-        stock = self.job.Stock.Shape.BoundBox
-        for direction in ("-Z", "Radial"):
-            operation = self.rough(Direction=direction)
-            set_limit(operation, "FinalDepth", -20.0)
-            operation.Proxy.execute(operation)
-            cuts = self.tip(operation)
-            self.assertAlmostEqual(min(z for _, z in cuts), -20.0, places=3)
-            first_x, first_z = cuts[0]
-            taken = stock.XMax - first_x if direction == "-Z" else stock.ZMax - first_z
-            self.assertLessEqual(taken, operation.PassOffset.Value + 1e-3, direction)
-            self.document.removeObject(operation.Name)
-
-    def test_a_minimum_diameter_is_the_tips_too(self):
-        operation = self.rough()
-        set_limit(operation, "MinDiameter", 30.0)
-        operation.Proxy.execute(operation)
-        self.assertGreaterEqual(min(x for x, _ in self.tip(operation)), 15.0 - 1e-3)
-
-    def test_facing_passes_come_down_onto_the_stock_at_feed(self):
-        self.rough(Direction="Radial")
-        ((_, text),) = self.post()
-        self.assert_rapids_stop_short_of_the_stock(text, NOSE)
-        cuts = [event for event in events(text) if event.kind == "TURN"]
-        self.assertTrue(cuts and all(event.offset == "CENTER" for event in cuts))
-        for event in cuts:
-            centre = Point(event.end[0] / 2 * IN, event.end[1] * IN)
-            if centre.z >= -30.47:
-                self.assertGreaterEqual(gap(centre, c2_part()), NOSE + STOCK_TO_LEAVE - 0.06, event)
+        operation = self.run_(PathTurnRough, FinalDepth=-20.0)
+        surfaces = [point for cut in json.loads(operation.CutProgram)["cuts"] for line in cut["path"]
+                    for point in (line["start"], line["end"])]
+        self.assertAlmostEqual(min(z for _, z in surfaces), -20.0, places=5)
+        operation = self.run_(PathTurnRough, MinDiameter=30.0)
+        surfaces = [point for cut in json.loads(operation.CutProgram)["cuts"] for line in cut["path"]
+                    for point in (line["start"], line["end"])]
+        self.assertGreaterEqual(min(x for x, _ in surfaces), 15.0)
 
     def test_rough_then_finish_in_one_program_or_two(self):
-        self.rough()
-        finish = PathTurnFinish.Create("TurnFinish", parentJob=self.job)
-        finish.ToolController = self.controller
-        finish.Proxy.execute(finish)
+        self.run_(PathTurnRough)
+        self.run_(PathTurnFinish)
         ((_, text),) = self.post()
-        self.assertEqual(text.count("M06"), 1)  # one tool, one change
-        self.assertLess(text.index("G40 G01"), text.index("G41 G01"))  # rough first
-        self.assertIn("(T10 NOSE R0.0157 G40, PATH IS THE NOSE CENTRE)\r\n", text)
-        self.assertIn("(T10 NOSE R0.0157 G41 OD)\r\n", text)
+        self.assertEqual((text.count("M06"), text.count("M00\r\n")), (1, 1))  # one tool, one change, one check
+        self.assertEqual(text.count("(T10 NOSE R0.0157 G41 OD)\r\n"), 1)
 
         self.job.SplitOutput = True
         self.job.OrderOutputBy = "Operation"
-        sections = self.post()
-        self.assertEqual(len(sections), 2)
-        self.assertNotIn("G41", sections[0][1])
-        self.assertIn("G41", sections[1][1])
+        self.assertEqual(len(self.post()), 2)
 
     def test_the_tool_must_be_positioned_by_its_nose_centre(self):
         self.controller.Tool.Compensation = "Tip Tangent"
         self.document.recompute()
-        self.rough()
-        with self.assertRaises(ValueError) as refused:
-            self.post()
+        with self.assertRaises(RuntimeError) as refused:
+            self.run_(PathTurnRough)
         self.assertIn("Tip centre", str(refused.exception))
 
-    def test_a_profile_operation_posts_the_same_way(self):
-        profile = PathTurnProfile.Create("TurnProfile", parentJob=self.job)
-        profile.ToolController = self.controller
-        set_limit(profile, "FinalDepth", -1.0 * IN)
-        profile.Proxy.execute(profile)
-        ((_, text),) = self.post([profile])
-        self.assertIn("G40 G01", text)
-        cuts = [event for event in events(text) if event.kind == "TURN"]
-        self.assertTrue(cuts and all(event.offset == "CENTER" for event in cuts))
+    def test_a_path_is_not_posted_for_a_tool_with_a_nose(self):
+        profile = self.run_(PathTurnProfile)  # off the toolbar; an older job may hold one
+        with self.assertRaises(ValueError) as refused:
+            self.post([profile])
+        self.assertIn("Turn Finish", str(refused.exception))
 
     def test_an_operation_that_was_never_computed_is_not_posted(self):
-        operation = PathTurnRough.Create("TurnRough", parentJob=self.job)
-        operation.ToolController = self.controller
-        with self.assertRaises(ValueError) as refused:
-            self.post([operation])
-        self.assertIn("nothing to post", str(refused.exception))
+        for module in (PathTurnRough, PathTurnFace):
+            with self.assertRaises(ValueError) as refused:
+                self.post([self.make(module)])
+            self.assertIn("nothing to post", str(refused.exception))
+
+    def test_a_grooving_tool_is_not_for_roughing_nor_a_turning_tool_for_grooves(self):
+        groover = add_tool(self.job, bit="grooving", number=7)
+        rough, groove = self.make(PathTurnRough), self.make(PathTurnGroove, groover)
+        self.assertFalse(rough.Proxy.isToolSupported(rough, groover.Tool))
+        self.assertFalse(groove.Proxy.isToolSupported(groove, self.controller.Tool))
+        self.assertTrue(groove.Proxy.isToolSupported(groove, groover.Tool))
+
+    def test_a_nose_larger_than_the_depth_of_cut_is_worth_a_word(self):
+        rough = self.make(PathTurnRough)
+        self.assertEqual(PathTurnController.advice(self.controller, rough), [])
+        rough.PassOffset = 0.2
+        (text,) = PathTurnController.advice(self.controller, rough)
+        self.assertIn("nose radius", text)
+
+    def test_facing_goes_to_the_centre(self):
+        operation = self.run_(PathTurnFace, PassOffset=0.4)
+        ((_, text),) = self.post([operation])
+        self.assertIn("(T10 NOSE R0.0157 G42 FACE)\r\n", text)
+        self.assert_path_is_the_posted_one(operation)
+        self.assert_posted_file_leaves(text, c2_part(), 0.0)
+        cuts = [event for event in events(text) if event.offset == "RIGHT" and event.kind == "TURN"]
+        self.assertEqual([event.end for event in cuts], [(0.0, 0.0262), (0.0, 0.0131), (0.0, 0.0)])
+
+    def test_facing_with_no_stock_in_front(self):
+        with self.assertRaises(RuntimeError) as refused:
+            self.run_(PathTurnFace, StartDepth=0.0)
+        self.assertIn("no stock in front", str(refused.exception))
 
 
-class GroovingTest(Posting):
-    """The thread relief of the stud: X0.82 from Z-1.0 to Z-1.375, cut with the 2 mm grooving tool."""
+class ReliefTest(Posting):
+    """The thread relief of the stud: X0.82 from Z-1.0 to Z-1.375, between a 45 degree wall and a square one."""
 
     fixture = "thread_od"
 
-    def test_a_relief_groove_as_a_program(self):
+    def groove(self, **settings):
         groover = add_tool(self.job, bit="grooving", number=7)
         groover.HorizFeed = "50.8 mm/min"  # 2 in/min
-        operation = PathTurnRough.Create("TurnRough", parentJob=self.job)
-        operation.ToolController = groover
-        operation.Direction = "Radial"
-        operation.AllowGrooving = True
-        set_limit(operation, "StartDepth", -1.0 * IN)
-        set_limit(operation, "FinalDepth", -1.375 * IN)
+        operation = self.make(PathTurnGroove, groover, **settings)
+        model = self.job.Model.Group[0]
+        floor = next(f"Face{n}" for n, face in enumerate(model.Shape.Faces, 1)
+                     if abs(getattr(face.Surface, "Radius", 0) - 0.41 * IN) < 1e-3)
+        operation.Proxy.addBase(operation, model, floor)
+        return operation
+
+    def vnmg(self):
+        controller = add_tool(self.job, bit="vnmg_mvjnr", number=11)
+        controller.HorizFeed = "254 mm/min"
+        return controller
+
+    def test_a_relief_groove_as_a_program(self):
+        operation = self.groove()
         operation.Proxy.execute(operation)
         ((_, text),) = self.post([operation])
         self.assertEqual(text, golden("thread_od_relief.CAM", text))
-        # A grooving tool has no nose to position by: the path is its reference corner, with R 0 at the lathe.
-        self.assertIn("(T7 G40, PATH IS THE TOOL'S REFERENCE POINT, TABLE R 0)\r\n", text)
-        cuts = [event for event in events(text) if event.kind == "TURN"]
-        self.assertTrue(cuts and all(event.offset == "CENTER" and event.tool == 7 for event in cuts))
-        self.assertEqual(cuts[0].feed, 2.0)
-        # Every plunge is square to the axis, inside the relief, and stops at its floor.
-        self.assertTrue(all(event.begin[1] == event.end[1] and -1.375 <= event.end[1] <= -1.0 for event in cuts))
-        floor = min(event.end[0] for event in cuts)
-        self.assertGreaterEqual(floor, 0.82)
-        self.assertLess(floor, 0.825)
-        self.assert_rapids_stop_short_of_the_stock(text, 0.0)
+        self.assertIn("(T7 GROOVING G40, TABLE R 0)\r\n", text)
+        self.assertIn("CORNER NEAREST THE CHUCK", text)
+        cuts = [event for event in events(text) if event.kind == "TURN"][1:]
+        self.assertTrue(all(event.offset == "CENTER" and event.tool == 7 for event in cuts))
+        self.assertEqual((min(e.end[0] for e in cuts), min(e.end[1] for e in cuts)), (0.82, -1.375))
+        for event in cuts:  # the insert's other corner stays off the front wall
+            self.assertLessEqual(event.end[1] + 2.0 / IN, -1.0 + (event.end[0] - 0.9905) / 2 + 1e-3)
+        rapids = [event for event in events(text) if event.kind == "POSITION"]
+        for before, after in itertools.pairwise(rapids):
+            if before.end[1] != after.end[1]:  # it moves along Z outside the stock only
+                self.assertGreaterEqual(min(before.end[0], after.end[0]), 1.25)
+
+    def test_the_radius_check_reads_the_same_for_every_tool(self):
+        rough, groove = self.run_(PathTurnRough), self.groove()
+        groove.Proxy.execute(groove)
+        ((_, text),) = self.post([rough, groove])
+        self.assertIn("(AT EACH M00 STOP THE DRO MUST READ X3.5000 Z1.5000.", text)
+        blocks = text.split("\r\n")
+        stops = [blocks[n - 1] for n, block in enumerate(blocks) if block.endswith("M00")]
+        self.assertEqual([stop.split("G01 ")[1].split(" F")[0] for stop in stops],
+                         ["X3.5315 Z1.5157", "X3.5000 Z1.5000"])  # the tip is one nose radius inside the centre
+
+    def test_the_relief_is_roughed_if_the_insert_fits(self):
+        operation = self.run_(PathTurnRough, self.vnmg())
+        self.assertEqual(operation.NotReached, "")
+        self.assert_path_is_the_posted_one(operation, 0.8)
+        ((_, text),) = self.post([operation])
+        self.assert_posted_file_leaves(text, thread_od_part(), 0.25, 0.8)
+        self.assertLess(min(event.end[0] for event in events(text) if event.kind == "TURN"), 0.85)
+
+    def test_recesses_can_be_turned_off(self):
+        operation = self.run_(PathTurnRough, self.vnmg(), AllowGrooving=False)
+        self.assertIn("-25.", operation.NotReached)
+        ((_, text),) = self.post([operation])
+        self.assertIn("CANNOT REACH Z-1.0", text)
+
+    def test_a_blunt_insert_says_what_it_leaves(self):
+        operation = self.run_(PathTurnRough)
+        self.assertTrue(operation.NotReached)
+
+    def test_roughing_leaves_a_groove_to_its_own_operation(self):
+        self.groove()
+        operation = self.run_(PathTurnRough, self.vnmg())
+        self.assertEqual(operation.NotReached, "")
+        ((_, text),) = self.post([operation])
+        self.assertGreater(min(event.end[0] for event in events(text) if event.kind == "TURN"), 0.85)
+
+    def test_a_groove_after_roughing_starts_from_what_that_left(self):
+        rough = self.run_(PathTurnRough)
+        groove = self.groove()
+        groove.Proxy.execute(groove)
+        plunges = [x for rapid, x, _ in json.loads(groove.GrooveProgram)["moves"][1:-1] if rapid]
+        self.assertAlmostEqual(max(plunges), 0.625 * IN + rough.StockToLeave + 1.0, places=4)
+
+    def test_a_face_that_is_no_groove(self):
+        operation = self.groove()
+        operation.Base = []
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("Groove Face", str(refused.exception))
+        model = self.job.Model.Group[0]
+        blank = next(f"Face{n}" for n, face in enumerate(model.Shape.Faces, 1)
+                     if abs(getattr(face.Surface, "Radius", 0) - 0.9905 / 2 * IN) < 1e-3)
+        operation.Proxy.addBase(operation, model, blank)
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("wall on both sides", str(refused.exception))
+
+
+class BoreTest(Posting):
+    fixture = "bushing_bore"
+
+    def bar(self):
+        controller = add_tool(self.job, bit="ccmt_sclcr_bar", number=16)
+        controller.HorizFeed = "127 mm/min"
+        return controller
+
+    def test_a_bore_is_opened_out(self):
+        operation = self.make(PathTurnRough, self.bar())
+        operation.Mode = "Internal"
+        set_limit(operation, "MinDiameter", 0.7 * IN)
+        operation.Proxy.execute(operation)
+        self.assert_path_is_the_posted_one(operation)
+        ((_, text),) = self.post([operation])
+        self.assertIn("(T16 NOSE R0.0157 G42 ID)\r\n", text)
+        self.assert_posted_file_leaves(text, bushing_inside(), 0.25)
+
+    def test_it_needs_a_hole_to_go_in_through(self):
+        operation = self.make(PathTurnRough, self.bar())
+        operation.Mode = "Internal"
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("already there", str(refused.exception))

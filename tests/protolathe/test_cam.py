@@ -381,3 +381,16 @@ def test_the_short_forms_make_the_same_events():
                    ("rapid", 0.9, -1.2), ("rapid", 0.9, 0.1))
     full, axes, both = (events(text) for text in short_forms([rough, c2_cut(), c4_thread()]))
     assert len(full) > 10 and full == axes == both
+
+
+def test_a_radius_check_after_each_tool_change():
+    at = P(1.7657, 1.5157)  # the nose centre of a tool with R0.0157 whose tip is at X3.5 Z1.5
+    rough = dataclasses.replace(passes(("rapid", 0.9, 0.1), ("feed", 0.5, 0.1), ("rapid", 0.9, 0.1)), check=at)
+    text = program("T", [rough, rough, dataclasses.replace(c2_cut(), check=at, tool=14)])
+    lines = blocks_of(text)
+    assert lines.count("M00") == 2  # two tools, not three operations
+    stop = lines.index("M00")
+    assert lines[stop - 2:stop] == ["G00 X3.5314 Z1.6157", "G40 G01 X3.5314 Z1.5157 F5.0"]
+    assert lines[stop - 3].startswith("G97")  # speed and feed are known before the first move
+    assert " Z" in lines[stop + 1]  # and the next move says where it goes in full
+    assert "M00" not in program("T", [c2_cut()])

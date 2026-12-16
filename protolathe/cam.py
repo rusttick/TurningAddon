@@ -49,6 +49,7 @@ class Finish:
     path: Contour  # everything cut at feed, lead-in included
     retract: tuple[Point, ...]
     approach: tuple[Point, ...] = ()
+    check: Point | None = None  # see _radius_check
 
 
 @dataclass(frozen=True)
@@ -68,9 +69,24 @@ class Passes:
     feed: Feed
     moves: tuple[tuple[bool, Point], ...]
     feed_in: float = 0.0
+    check: Point | None = None  # see _radius_check
 
 
 Operation = Finish | Thread | Passes
+
+CHECK_RUN = 2.54  # mm: the fed move that ends at the radius check's stop
+
+
+def _radius_check(check: Point, motion_block: _Motion, machine: Machine, feed_word: str) -> list[str]:
+    """Blocks that bring a tool just loaded to a point clear of the part and stop there.
+
+    The control puts the centre of the nose at `check` (G40), so the tip, which the readout
+    shows, is off by the radius in its tool table. The point is chosen for a round reading when
+    that radius is right.
+    """
+    x, z = 2 * check.x * machine.per_mm, check.z * machine.per_mm
+    return [motion_block("G00", x, z + CHECK_RUN * machine.per_mm),
+            motion_block("G01", x, z, compensation="G40", words=feed_word), "M00"]
 
 
 def _comment(text: str) -> str:
@@ -217,7 +233,8 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     merged = 0
     for operation in operations:
         motion_block.forget()  # a tool change goes home, and a thread ends where the control likes
-        if operation.tool != tool:
+        loaded = operation.tool != tool
+        if loaded:
             blocks.append(f"T{operation.tool} M06")
             tool, spindle = operation.tool, None  # the tool change stops the spindle
         if isinstance(operation, Thread):
@@ -239,6 +256,9 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             per_rev = operation.feed.per_rev
             blocks.append("G99" if per_rev else "G98")
         feed_word = f"F{operation.feed.rate:.{machine.feed_per_rev_decimals if per_rev else 1}f}"
+        if loaded and operation.check is not None:
+            blocks += _radius_check(operation.check, motion_block, machine, feed_word)
+            motion_block.forget()
         if isinstance(operation, Passes):
             at, fed, index = None, False, 0
             moves = [(rapid, (round(2 * point.x * machine.per_mm, decimals) + 0.0,

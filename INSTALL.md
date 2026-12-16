@@ -57,6 +57,7 @@ then recompute the job:
 |---|---|---|
 | Shortest segment (in) | 0.0005 | merges shorter lines and arcs |
 | Fed approach (in) | 0.0394 | how far short of a cut a rapid stops, beyond the nose radius |
+| Radius check at tool changes | on | stops after each tool change to check R on the readout |
 | Thread cycle | G138 | the block a thread is written as |
 | Thread passes run past Z END | on | keeps a thread farther from a shoulder |
 | Thread ending in material | Not known | what the Turn Thread panel and the file say about its end |
@@ -101,8 +102,7 @@ The shapes on offer:
   the chuck and positioned by their tip tangent; set them up as below.
 - **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
 
-Turn Finish refuses a tool that is not set up for it, and the post refuses a roughing path
-from one. In the ToolBit:
+Turn Face, Turn Rough and Turn Finish refuse a tool that is not set up for them. In the ToolBit:
 
 - **ToolPost:** Front.
 - **Compensation:** Tip centre.
@@ -117,8 +117,9 @@ A boring bar needs one number more, which belongs to the Tool Controller: **Smal
 smallest bore diameter its catalogue page allows. At 0 the bar is not checked, and the posted file
 says so.
 
-A grooving tool has none of these settings. Its path is the corner it is positioned by; give
-it R 0 in the lathe's tool table.
+A grooving tool has none of these settings. **Width** must be the insert's real width. At the lathe
+touch off its corner **nearest the chuck**, because the posted Z is for that one, and give it R 0 in
+the tool table.
 
 A threading tool needs **Mode**, Internal for a bar that threads bores and External otherwise, and
 **TipRadius**, the radius of the insert's tip. An internal one also needs **Smallest bore**, as a
@@ -145,15 +146,27 @@ between them.
 
 ## 9. Post a program
 
-**Post Process** writes `.CAM` files from the job's active operations: Turn Finish, Turn
-Thread, and the paths of Rough and Profile operations (roughing, facing, grooving).
+The usual order in a job is Turn Face, Turn Rough, Turn Groove, Turn Finish, Turn Thread, Turn Part-off.
 
-- One program holds them all, in the job's order. For roughing and finishing in separate
-  files, turn on **Split Output** on the job's Output tab and order by operation.
-- A Rough operation leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of
-  the stock unless its final depth says otherwise. Keep it clear of the chuck. Its depths and
-  diameters are limits for the tool's tip. The file has the centre of the nose, one nose radius
-  short of them, and the control moves the tip the rest of the way.
+- **Turn Face** brings the end of the bar to the part's face. Leave it out if you face by hand.
+- **Turn Rough** leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of the stock unless its
+  final depth says otherwise. Keep it clear of the chuck. Its panel says where the insert did not reach.
+- **Turn Groove** takes the floor of one groove, selected on the model. Recompute Turn Rough after adding
+  one: it then leaves that groove alone.
+- **Turn Finish** stops where the insert cannot follow. End it before a groove with its final depth.
+
+Recompute jobs made with an older version of the addon before posting them.
+
+**Post Process** writes `.CAM` files from the job's active operations. One program holds them all, in the job's
+order. For separate files turn on **Split Output** on the job's Output tab and order by operation.
+
+Every X and Z that a turning insert cuts is the size of the part there. For a groove Z is the insert's
+chuck-side corner. Print the file's header: the control does not show it.
+
+**After each tool change** the tool goes to a point clear of the part and the program stops. The readout must
+show the numbers in the header, within 0.001 in. If not, the radius in the lathe's tool table is wrong: stop,
+correct it and start again. If they match, press GO. It does not show a bad touch-off or a wrong insert. The
+machine setting **Radius check at tool changes** turns it off.
 
 FreeCAD writes the computer's own line ends. The control takes the files either way.
 

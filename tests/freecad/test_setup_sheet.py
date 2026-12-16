@@ -10,18 +10,18 @@ import unittest
 import Path.Base.SetupSheet as PathSetupSheet
 
 from PathTurnScripts import (
-    PathTurnChamfer,
     PathTurnDrill,
+    PathTurnFace,
     PathTurnFinish,
+    PathTurnGroove,
     PathTurnPartoff,
-    PathTurnProfile,
     PathTurnRough,
     PathTurnThread,
 )
 
 OPERATIONS = {
-    "TurnChamfer": PathTurnChamfer, "TurnDrill": PathTurnDrill, "TurnFinish": PathTurnFinish,
-    "TurnPartoff": PathTurnPartoff, "TurnProfile": PathTurnProfile, "TurnRough": PathTurnRough,
+    "TurnFace": PathTurnFace, "TurnDrill": PathTurnDrill, "TurnFinish": PathTurnFinish,
+    "TurnPartoff": PathTurnPartoff, "TurnGroove": PathTurnGroove, "TurnRough": PathTurnRough,
     "TurnThread": PathTurnThread,
 }
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="160" viewBox="0 0 340 160">
+  <title>Turn Groove: plunges, then the walls and the floor</title>
+  <rect x="4" y="8" width="26" height="130" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 300,18 L 300,92 L 220,92 L 220,56 L 110,56 L 110,92 L 30,92 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3"/>
+  <path d="M 116,128 L 116,66" fill="none" stroke="#5fa80f" stroke-width="1.8"/>
+  <path d="M 116,61 L 113.6,66.5 L 118.4,66.5 Z" fill="#5fa80f"/>
+  <path d="M 138,128 L 138,66" fill="none" stroke="#5fa80f" stroke-width="1.8"/>
+  <path d="M 138,61 L 135.6,66.5 L 140.4,66.5 Z" fill="#5fa80f"/>
+  <path d="M 160,128 L 160,66" fill="none" stroke="#5fa80f" stroke-width="1.8"/>
+  <path d="M 160,61 L 157.6,66.5 L 162.4,66.5 Z" fill="#5fa80f"/>
+  <path d="M 182,128 L 182,66" fill="none" stroke="#5fa80f" stroke-width="1.8"/>
+  <path d="M 182,61 L 179.6,66.5 L 184.4,66.5 Z" fill="#5fa80f"/>
+  <path d="M 200,128 L 200,66" fill="none" stroke="#5fa80f" stroke-width="1.8"/>
+  <path d="M 200,61 L 197.6,66.5 L 202.4,66.5 Z" fill="#5fa80f"/>
+  <path d="M 110,104 L 110,56 L 219,56" fill="none" stroke="#5fa80f" stroke-width="2.6" stroke-dasharray="5,3"/>
+  <path d="M 160,62 L 182,62 L 182,112 L 160,112 Z" fill="#a3a8ab" stroke="#2e3436" stroke-width="1.2"/>
+  <circle cx="160" cy="62" r="3.5" fill="#cc0000"/>
+  <path d="M 157,65 L 96,140" fill="none" stroke="#2e3436" stroke-width="0.8"/>
+  <text x="8" y="150" fill="#2e3436" font-family="sans-serif" font-size="10">touch off this corner: Z in the file</text>
+  <text x="232" y="50" fill="#2e3436" font-family="sans-serif" font-size="10">floor</text>
+  <text x="232" y="80" fill="#2e3436" font-family="sans-serif" font-size="10">wall</text>
+  <text x="208" y="124" fill="#2e3436" font-family="sans-serif" font-size="10">insert</text>
+</svg>

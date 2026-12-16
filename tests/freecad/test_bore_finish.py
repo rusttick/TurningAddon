@@ -167,7 +167,9 @@ class BoreFinishTest(unittest.TestCase):
         text = self.post(operation)
         self.assertEqual(text, golden("bushing_bore.CAM", text))
         self.assertIn("(T15 NOSE R0.0157 G42 ID)\r\n(T15 BAR FOR BORES FROM 0.5000)\r\n", text)
-        cuts = [event for event in events(text) if event.kind in ("TURN", "ARC")]
+        check, *cuts = [event for event in events(text) if event.kind in ("TURN", "ARC")]
+        # A bar's tip is one nose radius farther out than the centre, so the centre stops that much nearer the axis.
+        self.assertEqual((check.offset, check.end), ("CENTER", (3.9685, 1.5157)))
         self.assertEqual({event.offset for event in cuts}, {"RIGHT"})
         self.assertEqual(cuts[-1].end, (0.75, -1.25))
 

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="160" viewBox="0 0 340 160">
+  <title>Turn Face: passes toward the centre</title>
+  <rect x="4" y="8" width="26" height="130" fill="#a3a8ab" fill-opacity="0.55" stroke="#2e3436"/>
+  <path d="M 30,18 L 262,18 L 262,108 L 30,108 Z" fill="#729fcf" fill-opacity="0.25" stroke="#3465a4" stroke-width="1" stroke-dasharray="4,3"/>
+  <path d="M 30,18 L 220,18 L 220,60 L 150,60 L 150,94 L 30,94 Z" fill="#729fcf" stroke="#3465a4" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M 4,18 L 336,18" fill="none" stroke="#2e3436" stroke-width="1" stroke-dasharray="9,3,2,3"/>
+  <path d="M 248,128 L 248,24" fill="none" stroke="#5fa80f" stroke-width="2.2"/>
+  <path d="M 248,19 L 245.6,24.5 L 250.4,24.5 Z" fill="#5fa80f"/>
+  <path d="M 234,128 L 234,24" fill="none" stroke="#5fa80f" stroke-width="2.2"/>
+  <path d="M 234,19 L 231.6,24.5 L 236.4,24.5 Z" fill="#5fa80f"/>
+  <path d="M 220,128 L 220,24" fill="none" stroke="#5fa80f" stroke-width="2.2"/>
+  <path d="M 220,19 L 217.6,24.5 L 222.4,24.5 Z" fill="#5fa80f"/>
+  <path d="M 234,134 L 234,146" fill="none" stroke="#2e3436" stroke-width="0.6"/>
+  <path d="M 248,134 L 248,146" fill="none" stroke="#2e3436" stroke-width="0.6"/>
+  <text x="241" y="156" fill="#2e3436" font-family="sans-serif" font-size="10" text-anchor="middle">Depth of cut</text>
+  <text x="274" y="40" fill="#2e3436" font-family="sans-serif" font-size="10">face to</text>
+  <text x="274" y="52" fill="#2e3436" font-family="sans-serif" font-size="10">the centre</text>
+  <text x="60" y="50" fill="#2e3436" font-family="sans-serif" font-size="10">part</text>
+  <text x="170" y="104" fill="#2e3436" font-family="sans-serif" font-size="10">stock</text>
+</svg>

@@ -1,71 +1,158 @@
-# -*- coding: utf-8 -*-
 
 # Copyright (c) 2019 Daniel Wood <s.d.wood.82@gmail.com>
 # SPDX-License-Identifier: LGPL-2.0-or-later
 # See LICENSE for terms. This software is provided WITHOUT ANY WARRANTY.
+"""Rough: straight passes toward the chuck, outside or in a bore.
+
+Every pass is kept as the diameter it cuts, for a control that compensates the nose radius. The
+passes are planned in protolathe/rough.py and checked with LibLathe.
+"""
 
 import FreeCAD
-import Path
-import PathTurnScripts.PathTurnBase as PathTurnBase
+from liblathe.op.base import MachiningMode
+from PathScripts import PathUtils
 from PySide import QtCore
 
-import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
-
-import liblathe.op.rough as LLP
-from liblathe.op.base import Direction
+from PathTurnScripts.PathTurnBore import (
+    BACK_OFF,
+    check_far_side,
+    check_near_wall,
+    ensure_smallest_bore,
+    smallest_bore,
+    warn_unchecked_bar,
+)
+from PathTurnScripts.PathTurnCuts import CutsOp, depth_of_cut, insert_reach, length, nose_of, planned, translate
+from PathTurnScripts.PathTurnFinish import CLEARANCE, straight_moves
+from protolathe.bore import mirrored
+from protolathe.contour import Point
+from protolathe.offset import offset
+from protolathe.rough import rough
 
 __title__ = "Path Turn Rough Operation"
 __author__ = "dubstar-04 (Daniel Wood)"
 __url__ = "http://www.freecadweb.org"
-__doc__ = "Class implementation for turning profiling operations."
+__doc__ = "Class implementation for turning roughing operations."
+
+STOCK_TO_LEAVE = 0.25  # mm
 
 
-def translate(context, text, disambig=None):
-    return QtCore.QCoreApplication.translate(context, text, disambig)
-
-
-class ObjectTurnRough(PathTurnBase.ObjectOp):
+class ObjectTurnRough(CutsOp):
     '''Proxy class for turning roughing operations.'''
 
     supports_internal_mode = True
-    uses_stock_to_leave = True
     uses_allow_grooving = True
-    direction_tooltip = translate("TurnPath", "Roughing direction")
-    pass_offset_label = translate("TurnPath", "Radial Pass Offset")
+    pass_offset_label = QtCore.QCoreApplication.translate("TurnPath", "Depth of Cut")
 
-    def pass_offset_label_for(self, obj):
-        if str(obj.Direction) == Direction.RADIAL.value:
-            return translate("TurnPath", "Axial Pass Offset")
-        return translate("TurnPath", "Radial Pass Offset")
+    def initOperation(self, obj):
+        super().initOperation(obj)
+        obj.StockToLeave = STOCK_TO_LEAVE
+        obj.AllowGrooving = True
+
+    @staticmethod
+    def _internal(obj):
+        return str(obj.Mode) == MachiningMode.INTERNAL.value
+
+    def checks_the_bar(self, obj):
+        return self._internal(obj)
 
     def op_generate_gcode(self, obj, turnTool):
-        '''
-        Generate GCode for the op
-        '''
-        RoughOP = LLP.RoughOP()
-        RoughOP.setParams(self.getProps(obj))
+        tool = turnTool.get_segmentgroup()
+        if self._internal(obj):
+            self._bore(obj, tool)
+        else:
+            self._outside(obj, tool)
 
-        containmentBounds = PathTurnHelpers.getTipContainment(obj)
-        RoughOP.add_containment(containmentBounds)
-        RoughOP.add_stock(PathTurnHelpers.getStock(obj))
+    def _outside(self, obj, tool):
+        nose = nose_of(tool)
+        down, up = insert_reach(tool, nose)
+        stock, stock_front, clear, clearance = self.cuts_start(obj)
+        grooves = self._grooves(obj)
+        plan = planned(
+            rough, contour=self.profile.outside, stock=stock, stock_front=stock_front, back=obj.FinalDepth.Value,
+            front=obj.StartDepth.Value, top=obj.MaxDiameter.Value / 2, bottom=obj.MinDiameter.Value / 2,
+            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear,
+            down=down if obj.AllowGrooving else 0.0, up=up, ramp=down, grooves=grooves)
+        self.check_outside(tool, plan.passes, nose, left=True)
+        aside = stock + nose + clear + clearance
+        cuts = []
+        for one in plan.passes:
+            path = offset(one.surface, nose, left=True)
+            cuts.append((one.surface, path, [(aside, path.start.z)], [(aside, path.end.z)]))
+        self.keep(obj, "G41", nose, cuts, plan.left)
+        self._tell(obj, plan.left)
 
-        RoughOP.addPartSegments(self.part_outline)
-        RoughOP.add_tool(turnTool)
+    def _bore(self, obj, tool):
+        """The same passes in a bore: planned on its mirror image, where the wall is the outside of a part."""
+        inside, hole = self.profile.inside, obj.MinDiameter.Value / 2
+        if inside is None:
+            raise RuntimeError(translate(
+                "The model has no bore open at the front. Set Mode to External, or model the bore."))
+        if hole <= 0:
+            raise RuntimeError(translate(
+                "Set Radial Min on the Containment tab to the radius of the hole that is already there: the bar "
+                "goes in through it."))
+        nose = nose_of(tool)
+        _, up = insert_reach(tool, nose, inside=True)
+        stock, stock_front, clear, clearance = self.cuts_start(obj)
+        span = 2 * stock
+        plan = planned(
+            rough, contour=mirrored(inside, span), stock=span - hole, stock_front=stock_front,
+            back=obj.FinalDepth.Value, front=obj.StartDepth.Value, bottom=span - obj.MaxDiameter.Value / 2,
+            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear, down=0.0, up=up)
+        if any(one.recess for one in plan.passes):
+            raise RuntimeError(translate("Roughing a bore must start at its mouth. Check Axial Max."))
+        z_safe = stock_front + nose + clear + clearance
+        aside = (stock + nose + clear + clearance, z_safe)
+        cuts, moves = [], []
+        for one in plan.passes:
+            surface = mirrored(one.surface, span)
+            leg = surface[-1]
+            lane = leg.start.x - max(nose, BACK_OFF) - BACK_OFF  # off the wall by enough to end compensation
+            surface = type(surface)([*surface.segments[:-1], type(leg)(leg.start, Point(lane, leg.start.z))])
+            path, held = offset(surface, nose, left=False), offset(surface, nose + CLEARANCE, left=False)
+            moves += [(Point(held.start.x, z_safe), held.start), *((a, b) for a, b, _ in straight_moves(held)),
+                      (held.end, Point(held.end.x, z_safe))]
+            cuts.append((surface, path, [(path.start.x, z_safe)], [(path.end.x, z_safe)]))
+        if cuts:
+            cuts[0][2].insert(0, aside)
+            cuts[-1][3].append(aside)
+            ensure_smallest_bore(obj.ToolController)
+            check_near_wall(inside, tool, moves, translate(
+                "The insert would hit the bore near {place} ({reason}). Check the tool's rotation."))
+            check_far_side(inside, tool, moves, nose, smallest_bore(obj.ToolController))
+            warn_unchecked_bar(obj, obj.ToolController)
+        self.keep(obj, "G42", nose, cuts, plan.left)
+        self._tell(obj, plan.left)
 
-        PathCode = RoughOP.getGCode()
+    def _grooves(self, obj):
+        """The grooves that the job's Turn Groove operations cut, as (back, front, height)."""
+        from PathTurnScripts.PathTurnGroove import ObjectTurnGroove
 
-        for command in PathCode:
-            pathCommand = Path.Command(command.get_movement(), command.getParams())
-            self.commandlist.append(pathCommand)
+        job, found = PathUtils.findParentJob(obj), []
+        for other in job.Operations.Group:
+            if isinstance(getattr(other, "Proxy", None), ObjectTurnGroove) and getattr(other, "Active", True):
+                try:
+                    groove = other.Proxy.groove(other)
+                except (ValueError, RuntimeError):
+                    continue  # that operation says what is wrong with it
+                if groove is not None:
+                    found.append((groove.back, groove.front, groove.top))
+        return found
+
+    @staticmethod
+    def _tell(obj, left):
+        """Say where the insert leaves more than it was asked to."""
+        if not left:
+            return
+        places = "; ".join(translate("Z {front} to {back}").format(front=length(one.front), back=length(one.back))
+                           for one in left)
+        obj.NotReached = places
+        FreeCAD.Console.PrintWarning(translate("{label}: material is left at {places}.\n").format(
+            label=obj.Label, places=places))
 
 
 def SetupProperties():
-    setup = []
-    setup.append("Mode")
-    setup.append("Direction")
-    setup.append("PassOffset")
-    setup.append("AllowGrooving")
-    return setup
+    return ["Mode", "PassOffset", "AllowGrooving"]
 
 
 def Create(name, obj=None, parentJob=None):

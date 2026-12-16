@@ -11,8 +11,13 @@ TurningAddon.
 - Geometry comes from a section of the solid on the XZ plane. Fillets and chamfers are ordinary
   arcs and lines; no feature intent is recovered.
 - The model is what gets cut. No operation changes a modelled diameter.
-- Output is `.CAM` G-code only. Roughing and finishing are separate files.
-- Finishing output is **part geometry** with G41/G42; the control applies the nose radius once.
+- Output is `.CAM` G-code only.
+- Every cut with a nosed insert is posted as **part geometry** with G41/G42, roughing and facing included: the
+  numbers in the file are the sizes cut, and the control applies the nose radius once. A tool with no nose
+  radius is posted by its corner, with G40 and R 0 in the lathe's table.
+- One operation for each job, as ISO 14649-12 divides turning: Turn Face, Turn Rough, Turn Finish, Turn Groove,
+  Turn Thread, Turn Part-off. The addon's Profile and Chamfer are off the toolbar; their files stay, so older
+  documents open.
 - The lathe knows a tool's number, type and nose radius, nothing else. The insert's shape lives
   in the FreeCAD ToolBit; FreeCAD checks what the insert can reach and simulates the cut.
 - FreeCAD writes only the tool number (`Tn M06`). The user keeps the lathe tool table in step with
@@ -30,6 +35,9 @@ This repository, branch `slx`, forked from TurningAddon 6.1. Targets: FreeCAD 26
 protolathe/                plain Python, no FreeCAD import (new)
   contour.py               Line / Arc model, mm, double precision
   profile.py               closed outline → outside and inside contours; joins split edges
+  insert.py                how steeply an insert goes down and up
+  rough.py                 roughing and facing passes as surfaces
+  groove.py                a groove and the moves that cut it
   rounding.py              round vertices once, refit arc centres, I/K
   arcs.py                  long-arc split, minimum segment
   clip.py                  cut a contour down to an operation's limits
@@ -57,6 +65,10 @@ Tools/make_shapes.py       builds insert shapes that are variants of a bundled o
 Tools/Shape/Iso_V.fcstd    35° rhombic insert, made by that script from Iso_D.fcstd (new)
 Tools/Shape/Iso_W.fcstd    80° trigon insert, made the same way with an outline of its own (new)
 Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set up for Finish (new)
+PathTurnScripts/PathTurnCuts.py   what Turn Rough and Turn Face share: checks, stored passes (new)
+PathTurnScripts/PathTurnRough.py  roughing, planned by protolathe/rough.py (rewritten)
+PathTurnScripts/PathTurnFace*.py  facing, and its panel (new)
+PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
 Tools/Bit/wnmg_mwlnr.fctb  tool preset: WNMG in a right-hand 95° OD holder, set up for Finish (new)
 Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
 machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
@@ -109,24 +121,33 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **In and out of a bore.** The tool enters along Z from in front of the part. After the cut it
   backs 0.5 mm off the surface, moves inward until it clears everything it cut by that much,
   leaves along Z, and only then moves aside.
-- **Roughing.** The addon's Rough operation, unchanged (LibLathe passes), with a Tip centre
-  tool: its path is where the centre of the nose goes. Stock To Leave is what Finish removes;
-  LibLathe keeps it roughly, 0.02 mm closer than asked on the test part. The operation's limits
-  are for the tip: `getTipContainment` gives LibLathe the limits for the centre of the nose. The post writes the
-  path with G40 in straight moves, drops moves that go nowhere and merges segments below the
-  minimum length.
-- **Fed approach.** The addon ends each rapid with the tool's reference point on the stock, so
-  the nose is already in it. The post stops a rapid that leads into a cut one nose radius plus
-  1 mm short and feeds the rest. Where the cut carries straight on, that adds no block.
-- **Grooves and thread reliefs.** The addon's Rough (Radial, Allow Grooving) and Profile
-  operations with a grooving ToolBit, posted as roughing is. The Finish operation's limits stop
-  short of a groove; a second Finish operation covers what follows it.
+- **Roughing.** `protolathe/rough.py` plans straight passes toward the chuck, each as the surface it leaves.
+  Every plain diameter gets a pass at its size plus Stock To Leave; between two of them the steps are equal and
+  no deeper than Depth of Cut. The part is taken as a height over Z with the allowance on it, filled in where
+  the insert's trailing edge, less 2 degrees (Sandvik's free cutting angle), cannot follow. With Enter Recesses
+  (on) a pass goes into a recess down a ramp at that angle, from outside the stock and straight out again. Off,
+  and in a bore, recesses are passed over. A groove with a Turn Groove operation is always left to it. The
+  panel and the file's header say where more than the allowance is left. The bar behind the part is taken as
+  solid at the part's last size. A bore is planned on its mirror image; its hole must be there already.
+- **Facing.** Turn Face: passes toward the centre with G42, each at its own Z, down to the part's face or, with
+  a limit, to a shoulder. A pass to the centre ends at X0, as the control's manual does it.
+- **Checks.** LibLathe sweeps the insert along every pass against the part. The holder is not checked; the
+  panels say so.
+- **Fed approach.** A rapid stops one nose radius plus 1 mm short of the stock and the rest is fed.
+- **Grooves and thread reliefs.** Turn Groove takes the groove's floor, one cylinder face of an outside
+  diameter; `protolathe/groove.py` finds its walls. Plunges from the middle out, then a pass down each wall and
+  along the floor. Z is the insert's corner nearest the chuck. It plunges from the stock, or from just over the
+  groove's edge when a Turn Rough before it has cut there. Outside diameters only.
+- **Radius check.** After each tool change, but for threads and drills, the tool goes to a point an inch clear of
+  the stock under G40 and the program stops (M00). The nose centre is sent one radius beyond a round number, so
+  the readout shows the same round number for every tool whose R in the lathe's table is right. The machine
+  setting Radius check at tool changes turns it off.
 - **Threads.** The Thread operation holds the spec (§6). The post writes one G138 from its
   properties and ignores its path.
-- **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts
-  a Turn Finish operation from its part geometry, a Turn Thread operation as G138, and any
-  other turning operation as the path it computed. Tested: Rough (toward the chuck, facing,
-  grooving) and Profile. The job's own settings decide the files: every active operation in
+- **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts Turn Rough, Turn
+  Face and Turn Finish from the part geometry they stored, a Turn Thread operation as G138, Turn Groove as its
+  corner's moves, and Drill and Part-off as the path they computed. A path is refused for a tool with a nose
+  radius. The job's own settings decide the files: every active operation in
   one program, in order, with a tool change wherever the tool differs; or, with Split Output,
   one file per tool or per operation. Each file is a `.CAM` with a header: units and ABS 0,
   then a line per tool: its nose radius and compensation side, its thread, or, under G40, what
@@ -176,7 +197,7 @@ pyproject.toml             pytest and ruff settings for the desk tests
    nose rolls round the corner on its own radius; in an inside corner the path stops where the
    nose touches both sides. `Path` shows it in straight moves, each arc chorded to within
    0.005 mm, because the addon's simulator and stock guide take straight moves only.
-7. **Roughing and grooving** stay LibLathe polylines.
+7. **Roughing and facing** are straight lines; grooves are straight moves, arcs chorded to 0.005 mm.
 
 To watch: after rounding, nearly tangent edges meet at tiny angles. If the control's
 compensation rejects them as it rejects tiny segments, add a profile setting that snaps such
@@ -365,8 +386,10 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - **Finishing:** G41 for OD work toward the chuck, G42 for ID work toward the chuck. The
   header comment prints, for example, `T10 NOSE R0.0313 G41 OD` or `T15 NOSE R0.0157 G42 ID`;
   the operator checks it against the tool table.
-- **Roughing and grooving:** G40. FreeCAD's path is the path the control follows. Compensation
-  happens once, in FreeCAD.
+- **Roughing and facing:** as finishing. Toward the chuck G41 outside and G42 in a bore; toward the centre G42.
+- **Grooving:** G40 and R 0: the file gives the insert's corner.
+- On a straight cut R then cancels out, but not at the start of a pass, nor on a wall that faces the chuck, a
+  taper or an arc. The radius check is for those.
 - The only way FreeCAD and the lathe can disagree is R itself: the ToolBit against the lathe's
   table.
 
@@ -382,8 +405,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   engine does not.
 - A test checks that every feed position of the path is one nose radius from the stored part
   geometry, so what is previewed is what is posted.
-- A posted roughing or grooving path is the displayed one, except that its approach rapids end
-  earlier (§3, fed approach).
+- Roughing, facing and finishing passes are shown one nose radius from the surfaces that are posted. A test takes
+  the posted file, works out where the nose goes as the lathe does, and checks it against the part.
 
 ## 9. Machine profile (current values)
 
@@ -399,8 +422,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - G00 followed by a feed makes no event; it becomes that event's begin point (round 1).
 - Arcs: G02 = clockwise seen from above, operator at the bottom (round 1). I and K are radius
   increments (round 1). Largest arc per block: 120° (§4, rule 4).
-- Compensation: OD G41, ID G42 (round 2; ID by symmetry). Roughing G40 with Tip centre: the nose
-  centre follows the path (round 3).
+- Compensation: OD G41, ID G42 (round 2; ID by symmetry). Under G40 the nose centre follows the path
+  (round 3 D1, read off the DRO; other owners of this control report the same). D3 is to prove it in metal.
 - Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).
 - Comments: 9 visible characters including the block's N number (round 2).
 - Block numbers: on, from N10 in tens, in the machine definition, so each event's comment field

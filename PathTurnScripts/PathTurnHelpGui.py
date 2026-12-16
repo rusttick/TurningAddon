@@ -131,7 +131,7 @@ def describe(page, operation, variant=""):
         elif other.panelTitle == "Tool":
             tips, shown = PathTurnHelp.TOOL_FIELDS, PathTurnHelp.tool_tab()
         elif isinstance(other, PathOpGui.TaskPanelBaseGeometryPage):
-            tips, shown = PathTurnHelp.FACE_FIELDS, PathTurnHelp.face_tab()
+            tips, shown = PathTurnHelp.FACE_FIELDS, PathTurnHelp.face_tab(operation)
         else:
             continue
         set_tooltips(other.form, tips)

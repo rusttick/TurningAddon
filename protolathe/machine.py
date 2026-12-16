@@ -60,6 +60,11 @@ class Machine:
     feed_per_rev_inch: tuple[float, float] = _setting((0.001, 0.099), "manual 12.12.1")
     feed_per_minute_mm: tuple[float, float] = _setting((2.5, 2500.0), "manual 12.12.1")
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
+    radius_check: bool = _setting(
+        True, "program choice; M00 is the manual's program stop (12.12.2), not yet tried at the lathe",
+        "Radius check at tool changes", "After each tool change the tool goes to a point clear of the part and the "
+        "program stops. The readout must show the numbers in the file's header: if not, the radius in the control's "
+        "tool table is wrong. Press GO to carry on.")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
                 "sets the thread's depth. G138 opens, with the minor diameter it gives (round 3 D5)",

@@ -72,13 +72,34 @@ class ThreadFaceGate(PathSelection.PathBaseGate):
         return True
 
 
+class GrooveFaceGate(PathSelection.PathBaseGate):
+    """Lets through what can be the floor of a groove: a cylinder about the spindle axis, outside the part."""
+
+    def allow(self, doc, obj, sub):
+        from .PathTurnGroove import groove_face
+
+        if not sub or not hasattr(obj, "Shape"):
+            return False
+        try:
+            groove_face(obj.Shape, sub)
+        except ValueError:
+            return False
+        return True
+
+
 def threadselect():
     FreeCADGui.Selection.addSelectionGate(ThreadFaceGate())
+
+
+def grooveselect():
+    FreeCADGui.Selection.addSelectionGate(GrooveFaceGate())
 
 
 def _select_with_turning_fallback(op):
     if op == "TurnThread":
         return threadselect
+    if op == "TurnGroove":
+        return grooveselect
     if op in ("TurnDrill", "TurnChamfer"):
         return PathSelection.profileselect
     try:

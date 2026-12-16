@@ -33,6 +33,7 @@ class HelpTest(unittest.TestCase):
         yield PathTurnHelp.tool_tab()
         yield PathTurnHelp.tool_tab(shared=True)
         yield PathTurnHelp.face_tab()
+        yield PathTurnHelp.face_tab("TurnGroove")
         for needs in (Needs(True, False, True), Needs(False, True, True), Needs(False, True, False)):
             yield PathTurnHelp.controller_editor(needs)
 
