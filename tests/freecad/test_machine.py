@@ -39,8 +39,8 @@ class MachineTest(unittest.TestCase):
         processor = PostProcessorFactory.get_post_processor(None, "prototrak")
         offered = {setting["name"]: setting for setting in type(processor).get_property_schema()}
         self.assertEqual(set(offered), {
-            "minimum_segment_inch", "feed_in_inch", "radius_check", "g40_follows", "thread_cycle", "thread_infeed_overruns", "thread_end",
-            "internal_pull_out"})
+            "minimum_segment_inch", "feed_in_inch", "radius_check", "nose_radius_by", "g40_follows", "thread_cycle",
+            "thread_infeed_overruns", "thread_end", "thread_pull_out_inch", "internal_pull_out_inch", "internal_pull_out"})
         for name, setting in offered.items():
             self.assertEqual(setting["scope"], "machine")  # in the machine editor, not at every posting
             self.assertEqual(setting["default"], getattr(SLX, name))

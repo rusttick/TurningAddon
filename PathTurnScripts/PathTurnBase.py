@@ -171,6 +171,7 @@ def peck_parameters(obj, peck_depth):
 class ObjectOp(PathOp.ObjectOp):
     '''Base class for proxy objects of all turning operations.'''
 
+    tool_needed = translate("PathTurn", "a turning tool")  # said when the job has none that suits
     supports_css = True
     uses_pass_offset = True
     uses_finish_passes = False

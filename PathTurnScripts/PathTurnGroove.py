@@ -64,6 +64,7 @@ class Place(NamedTuple):
 class ObjectTurnGroove(PathTurnBase.ObjectOp):
     """Proxy class for grooving."""
 
+    tool_needed = translate("a grooving tool")
     supports_direction_control = False
     uses_stock_to_leave = True
     pass_offset_label = translate("Step Over")

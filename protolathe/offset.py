@@ -75,8 +75,8 @@ def offset(contour: Contour, distance_out: float, left: bool) -> Contour:
         ax, az = before.heading(at_end=True)
         bx, bz = after.heading()
         turn = ax * bz - az * bx  # positive: the travel turns left in the lathe view
-        if abs(turn) <= TANGENT and ax * bx + az * bz > 0:
-            starts[index + 1] = ends[index]  # tangent: the two offsets already meet
+        if (abs(turn) <= TANGENT and ax * bx + az * bz > 0) or distance(ends[index], starts[index + 1]) <= JOIN:
+            starts[index + 1] = ends[index]  # tangent, or as good as: the two offsets already meet
         elif (turn < 0) == left:
             # Turning away from the tool: an outside corner. The nose rolls round it.
             rolls[index] = Arc(ends[index], starts[index + 1], before.end, clockwise=left)

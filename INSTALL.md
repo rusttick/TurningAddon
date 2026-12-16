@@ -162,7 +162,8 @@ Recompute jobs made with an older version of the addon before posting them.
 order. For separate files turn on **Split Output** on the job's Output tab and order by operation.
 
 Every X and Z that a turning insert cuts is the size of the part there. For a groove Z is the insert's
-chuck-side corner. Print the file's header: the control does not show it.
+chuck-side corner. Print the file's header: the control does not show it. If the machine setting **Nose radius
+applied by** is FreeCAD, the numbers are the tool's path instead, for one insert radius only; the header says so.
 
 **After each tool change** the tool goes to a point clear of the part and the program stops. The readout must
 show the numbers in the header, within 0.001 in. If not, the radius in the lathe's tool table is wrong: stop,

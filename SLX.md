@@ -263,13 +263,13 @@ through the teeth. The thread spec is the addon's Thread operation.
   - Pitch: the standard's pitches (threads per inch, or mm), starting at the coarse pitch of
     that size.
   - Thread Class: 2A or 6g unless another is chosen. A class the face is no blank for is
-    marked; choosing it warns, names the limits, and still posts.
+    marked "face too large" or "face too small" (in a bore "bore"); choosing it warns, names the limits, and still posts.
   - A special thread: type a diameter as the size (inches for Imperial, mm for Metric) or a
     pitch the list lacks. It gets a class all the same: Unified by the UNS rule, metric by
     the formulas ISO 965's tables were made from.
 - **Operation** page, with Custom: a typed pitch and a typed minor diameter. No class.
-- **Operation** page, always: passes (default 8), spring passes, starts (default 1), plunge
-  angle (default 29.5°), run-in (default 3 pitches), Ends In Material (default off), and a
+- **Operation** page, always, in the order the control uses them: plunge angle (default 29.5°),
+  run-in (default 3 pitches), starts (default 1), passes (default 8), spring passes, Ends In Material (default off), and a
   line saying what the face gave, the thread's limits and the minor diameter it is cut to.
 - **Containment** page: the start and final depth come from the model and follow it; a depth
   typed here replaces the model's. The diameters are shown, not edited.
@@ -411,6 +411,12 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   taper or an arc. The radius check is for those.
 - The only way FreeCAD and the lathe can disagree is R itself: the ToolBit against the lathe's
   table.
+- **Where FreeCAD applies the nose radius** (the machine setting Nose radius applied by) the same cuts are written as
+  the path of the point that G40 follows, with G40: the tip's, or the nose centre's. `_tool_path` in `cam.py` offsets
+  the part geometry by R and moves it to that point, so lines stay lines and arcs arcs; slivers where two edges are
+  not quite tangent are taken up by their neighbours. For the tip, straight cuts still read as the sizes cut. The
+  stored operations, what FreeCAD shows and the checks do not change. The header says whose path it is, and that
+  another insert radius needs another file. It is the way out if G41 turns out not to cut the programmed size.
 
 ## 8. Preview
 
@@ -431,10 +437,13 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 
 - Units word: always G20 or G21; G21 switches the control to mm (round 2).
 - Line ends: carriage return and line feed, or a line feed alone (round 3).
-- Repeated words: a G00 or G01 leaves out an X or Z that has not changed (round 1; the machine
-  definition's Duplicate Parameters). Leaving out a repeated G00 or G01 (Duplicate Commands) is the
-  manual's word only. An arc, a block that changes compensation and the first block after a tool
-  change or a thread are always written in full.
+- Repeated words, with the machine definition's Duplicate Parameters off: an X or Z that stays the same is left out of
+  a G00 or G01, a feed and a compensation are said once, a rapid to where the tool is and the G00 back to where a
+  thread ended are not written. Everything is said again after a tool change and a thread, and an arc always gives
+  its X and Z. The events are the same as with everything written out, which a test checks. `AIR.CAM` ran with its
+  feed once and X or Z left out (round 1). X or Z left out beside G41 or G42 is how Autodesk's ProtoTRAK post writes
+  it; D10 tries it here.
+- Leaving out a repeated G00 or G01 (Duplicate Commands) is the manual's word only, until D9.
 - Decimals: the control reads 4 in inch and 3 in mm, decimal point always (manual). The machine
   definition asks for 4; the Post Process dialog's axis and feed precision can ask for fewer,
   and more than the control reads is refused. Feed per minute always has one decimal.
@@ -447,7 +456,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   because a wrong one puts the tool in the part.
 - G40 follows the nose centre (round 3 D1, read off the DRO; other owners of this control report the same). D3 is to
   prove it in metal. A setting, shown in the machine editor. On a control where it follows the tip the radius
-  check is left out.
+  check is left out, and where FreeCAD applies the nose radius the file holds the tip's path.
+- Nose radius applied by: the control, with G41 and G42. FreeCAD is the other choice (§7).
 - The spindle: the control does not start it or choose its direction from a program (manual 4.12). The operator
   does, with FWD or REV.
 - Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).
@@ -462,9 +472,10 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
   the tangent of the angle. Not known; round 3 D4.
 - What a thread with no relief ends in, a fade or a ring: not known; round 3 D4.
-- Inside threads pull out toward the axis (round 3). The manual says by 0.050 in. Whether that is
-  from the pass or from the surface is not known; from the pass, a deeper thread is not cleared.
-  The header of a deeper inside thread says to air run it.
+- Inside threads pull out toward the axis (round 3).
+- How far a thread pulls out: the manual says 0.050 in. Whether that is from the pass or from the surface is not
+  known; from the pass, a deeper thread is not cleared. Two settings, outside and inside, 0.050 in both: the header
+  and the Turn Thread panel say to air run a thread that is deeper. D4's air run measures the outside one.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
 **In FreeCAD's machine editor.** The settings with a label are on the Postprocessor tab, through the post's
@@ -512,7 +523,7 @@ tests need no FreeCAD: `pytest` from the repository root.
 - Between the cuts of selected faces the tool clears the stock, but on its way in to each only what Turn Rough
   leaves. Faces that were not roughed first are met at a rapid.
 - A pull-out shorter than the thread is deep would drag the tool back through it (§9). Air run the
-  first inside thread, and treat it as a test cut.
+  first inside thread, and any the header names, and treat it as a test cut.
 - After a thread the control ends at the major diameter at Z BEGIN. The G00 that follows makes no
   event when it goes back to where the one before the thread went (round 3 D5), so the next move
   starts from there.

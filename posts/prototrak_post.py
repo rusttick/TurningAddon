@@ -19,7 +19,7 @@ from Path.Post.Processor import SCOPE_INTERNAL, SCOPE_MACHINE, PostProcessor
 
 from protolathe.cam import Feed, Finish, Passes, Spindle, program, side_code
 from protolathe.contour import Contour, Point
-from protolathe.machine import MM_PER_INCH, NOSE_CENTRE, NOT_KNOWN, RING, Machine
+from protolathe.machine import FREECAD, MM_PER_INCH, NOSE_CENTRE, NOT_KNOWN, RING, Machine
 from protolathe.threads import Thread
 
 translate = FreeCAD.Qt.translate
@@ -136,7 +136,8 @@ class Prototrak(PostProcessor):
                     if line not in notes:
                         notes.append(line)
             if machine.radius_check and machine.g40_follows != NOSE_CENTRE:
-                notes.insert(1, "NO STOP CHECKS R: G40 FOLLOWS THE TIP ON THIS CONTROL. CHECK THE TOOL TABLE")
+                notes.insert(1, "NO STOP CHECKS R: G40 FOLLOWS THE TIP ON THIS CONTROL. CHECK " + (
+                    "THE INSERT'S OWN R" if machine.nose_radius_by == FREECAD else "THE TOOL TABLE"))
             if checked:
                 notes.insert(1, f"AT EACH M00 STOP THE DRO MUST READ {reads}. IF NOT, R IN THE TOOL TABLE IS WRONG")
             title = self._job.Label if name == "allitems" else f"{self._job.Label} - {name}"
@@ -269,6 +270,15 @@ class Prototrak(PostProcessor):
         # The addon's rapids end with the reference point on the stock.
         return Passes(tool=tool, spindle=spindle, feed=feed, moves=tuple(moves), feed_in=machine.feed_in), note
 
+    @staticmethod
+    def _path_note(tool, machine):
+        """What the header says about the numbers of a cut where FreeCAD applies the nose radius."""
+        if machine.nose_radius_by != FREECAD:
+            return []
+        what = ("THE NOSE'S CENTRE FOR THAT R, NOT THE SIZES CUT" if machine.g40_follows == NOSE_CENTRE
+                else "THE TOOL'S TIP FOR THAT R: TAPERS AND ARCS ARE NOT THE PART'S")
+        return [f"T{tool} THE FILE HOLDS THE PATH OF {what}. ANOTHER R: POST AGAIN"]
+
     def _cuts(self, operation, controller, tool, machine):
         """Turn Rough and Turn Face: every pass as the surface it leaves."""
         if not operation.CutProgram:
@@ -277,17 +287,19 @@ class Prototrak(PostProcessor):
                     label=operation.Label))
         stored = json.loads(operation.CutProgram)
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
+        inside = str(getattr(operation, "Mode", "")) == "Internal"
         cuts = [Finish(
             tool=tool, side=self._side(stored), spindle=spindle, feed=feed,
             path=Contour.from_data(cut["path"]), approach=tuple(Point(*point) for point in cut["approach"]),
-            retract=tuple(Point(*point) for point in cut["retract"])) for cut in stored["cuts"]]
+            retract=tuple(Point(*point) for point in cut["retract"]), nose=stored["nose_radius"], bar=inside)
+            for cut in stored["cuts"]]
 
         def number(length):
             return f"{length * machine.per_mm:.{machine.decimals}f}"
 
-        inside = str(getattr(operation, "Mode", "")) == "Internal"
         side = "FACE" if not hasattr(operation, "Mode") else "ID" if inside else "OD"
-        notes = [f"T{tool} NOSE R{number(stored['nose_radius'])} {side_code(self._side(stored), machine)} {side}{limit}"]
+        notes = [f"T{tool} NOSE R{number(stored['nose_radius'])} {side_code(self._side(stored), machine)} {side}{limit}",
+                 *self._path_note(tool, machine)]
         if inside:
             notes.append(self._bar_note(controller, tool, machine))
         if hasattr(operation, "Mode") and operation.StockToLeave > 0:
@@ -326,15 +338,15 @@ class Prototrak(PostProcessor):
         stored = json.loads(operation.FinishProgram)
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
         nose, side = stored["nose_radius"] * machine.per_mm, self._side(stored)
+        inside = str(getattr(operation, "Mode", "")) == "Internal"
         cuts = [Finish(
             tool=tool, side=side, spindle=spindle, feed=feed, path=Contour.from_data(cut["path"]),
             approach=tuple(Point(*point) for point in cut["approach"]),
-            retract=tuple(Point(*point) for point in cut["retract"]))
+            retract=tuple(Point(*point) for point in cut["retract"]), nose=stored["nose_radius"], bar=inside)
             for cut in stored.get("cuts") or [stored]]  # before version 3 there was one cut
-        inside = str(getattr(operation, "Mode", "")) == "Internal"
         note = (f"T{tool} NOSE R{nose:.{machine.decimals}f} {side_code(side, machine)} "
                 f"{'ID' if inside else 'OD'}{limit}")
-        return cuts, [note, *([self._bar_note(controller, tool, machine)] if inside else [])]
+        return cuts, [note, *self._path_note(tool, machine), *([self._bar_note(controller, tool, machine)] if inside else [])]
 
     @staticmethod
     def _bar_note(controller, tool, machine):
@@ -365,8 +377,6 @@ class Prototrak(PostProcessor):
             spec = operation.Proxy.thread_spec(operation)
         except ValueError as error:
             raise ValueError(f"{operation.Label}: {error}") from error
-        from PathTurnScripts.PathTurnThread import BORE_LANE
-
         inside = operation.Proxy.bore_cut(operation) if spec.inside else None
         clear = inside.at if inside else Point(major / 2 + clearance, start)
         thread = Thread(
@@ -407,11 +417,11 @@ class Prototrak(PostProcessor):
             elif inside.floor is not None:
                 notes.append(f"T{tool} END OF THE BAR NOT CHECKED AGAINST THE BORE'S FLOOR AT Z{number(inside.floor)}")
             notes.append(self._bar_note(controller, tool, machine))
-            if machine.internal_pull_out == NOT_KNOWN:
-                notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: WHICH WAY THE TOOL PULLS OUT IS NOT PROVEN")
-            elif (major - thread.minor) / 2 > BORE_LANE:
-                notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE {number(BORE_LANE)} THE TOOL "
-                             "PULLS OUT")
+        pulled = machine.pull_out(inside=inside is not None)
+        if inside and machine.internal_pull_out == NOT_KNOWN:
+            notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: WHICH WAY THE TOOL PULLS OUT IS NOT PROVEN")
+        elif (major - thread.minor) / 2 > pulled + 1e-6:
+            notes.append(f"T{tool} AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE {number(pulled)} THE TOOL PULLS OUT")
         return thread, notes
 
 

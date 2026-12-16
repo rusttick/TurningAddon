@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from .arcs import prepare
-from .contour import Contour, Point
-from .machine import SLX, Machine
+from .arcs import absorb_short, prepare, split_arcs
+from .contour import Arc, Contour, Line, Point
+from .machine import FREECAD, SLX, TOOL_TIP, Machine
+from .offset import offset
 from .rounding import round_contour
 from .threads import Thread, thread_blocks
 
@@ -39,7 +40,9 @@ class Finish:
     """One tool cutting one contour of part geometry under nose-radius compensation.
 
     Lengths are mm and x is the radius. The tool rapids through `approach`, then to the start
-    of `path`, cuts it, and rapids through `retract` with compensation off.
+    of `path`, cuts it, and rapids through `retract` with compensation off. Those two are for the centre
+    of the nose. `nose` is the insert's radius and `bar` says that its tip points away from the axis: both
+    are for a machine where FreeCAD applies the radius, see _tool_path.
     """
 
     tool: int
@@ -50,6 +53,8 @@ class Finish:
     retract: tuple[Point, ...]
     approach: tuple[Point, ...] = ()
     check: Point | None = None  # see _radius_check
+    nose: float = 0.0
+    bar: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,17 +91,41 @@ def _radius_check(check: Point, motion_block: _Motion, machine: Machine, feed_wo
     """
     x, z = 2 * check.x * machine.per_mm, check.z * machine.per_mm
     return [motion_block("G00", x, z + CHECK_RUN * machine.per_mm),
-            motion_block("G01", x, z, compensation="G40", words=feed_word), "M00"]
+            motion_block("G01", x, z, compensation="G40", feed=feed_word), "M00"]
 
 
 SIDES = ("left", "right", "on")  # of the travel, seen from above with the operator at the bottom
 
 
 def side_code(side: str, machine: Machine) -> str:
-    """G41, G42 or G40 for the tool's side, as the control sees the part."""
-    if side == "on":
+    """G41, G42 or G40 for the tool's side, as the control sees the part. G40 where FreeCAD applies the radius."""
+    if side == "on" or machine.nose_radius_by == FREECAD:
         return "G40"
     return "G41" if (side == "left") == machine.seen_from_above else "G42"
+
+
+def _tool_path(cut: Finish, path: Contour, machine: Machine) -> Finish:
+    """The cut as the path of the point that G40 follows: the nose's centre, or the tip, with the nose beside `path`.
+
+    The tip is the corner of the two lines that touch the nose, toward the chuck and, but for a bar, toward
+    the axis. It is the same distance from the centre everywhere, so the path keeps its lines and arcs.
+    """
+    if cut.nose <= 0:
+        raise ValueError("FreeCAD cannot apply a nose radius that the cut does not give")
+    dx = dz = 0.0
+    if machine.g40_follows == TOOL_TIP:
+        dx, dz = cut.nose if cut.bar else -cut.nose, -cut.nose
+
+    def moved(point: Point) -> Point:
+        return Point(point.x + dx, point.z + dz)
+
+    beside = absorb_short(offset(path, cut.nose, left=cut.side == "left"), machine.minimum_segment)
+    return replace(
+        cut, side="on", approach=tuple(map(moved, cut.approach)), retract=tuple(map(moved, cut.retract)),
+        path=split_arcs(Contour([
+            Line(moved(item.start), moved(item.end)) if isinstance(item, Line)
+            else Arc(moved(item.start), moved(item.end), moved(item.centre), item.clockwise) for item in beside]),
+            machine.maximum_arc_degrees))
 
 
 def _comment(text: str) -> str:
@@ -112,8 +141,9 @@ def _number(value: float, decimals: int) -> str:
 class _Motion:
     """Writes motion blocks, leaving out what the control still knows, if the machine is set to.
 
-    Only a plain G00 or G01 is shortened. An arc and a block that changes compensation say
-    everything, and so does the first block after forget().
+    With repeat_axis_values off that is an X or Z that stays the same, the feed and the compensation.
+    An arc always gives its X and Z. With repeat_commands off it is also the G00 or G01 of a block
+    that says nothing about compensation.
     """
 
     def __init__(self, machine: Machine):
@@ -121,20 +151,35 @@ class _Motion:
         self.forget()
 
     def forget(self) -> None:
+        """Say everything again: a tool change goes home, and a thread ends where the control likes."""
+        self.compensation = self.feed = None
+        self.forget_place()
+
+    def forget_place(self) -> None:
         self.code = self.x = self.z = None
 
-    def __call__(self, code: str, x: float, z: float, compensation: str = "", words: str = "") -> str:
-        """The block to X (a diameter) and Z, in program units; `words` follow the coordinates."""
+    def __call__(self, code: str, x: float, z: float, compensation: str = "", feed: str = "", words: str = "") -> str:
+        """The block to X (a diameter) and Z, in program units; `words` follow the coordinates.
+
+        Empty for a rapid to where the tool already is.
+        """
         decimals = self.machine.decimals
         x_word, z_word = f"X{_number(x, decimals)}", f"Z{_number(z, decimals)}"
-        parts = [compensation, code, x_word, z_word, words]
-        if not compensation and code in ("G00", "G01"):
-            if not self.machine.repeat_axis_values and (x_word, z_word) != (self.x, self.z):
-                parts[2:4] = ["" if x_word == self.x else x_word, "" if z_word == self.z else z_word]
-            if not self.machine.repeat_commands and code == self.code:
-                parts[1] = ""
+        shown_x, shown_z, shown_code = x_word, z_word, code
+        if not self.machine.repeat_axis_values:
+            known = compensation == self.compensation
+            self.compensation = compensation or self.compensation
+            compensation = "" if known else compensation
+            feed, self.feed = "" if feed == self.feed else feed, feed or self.feed
+            if (x_word, z_word) == (self.x, self.z):
+                if code == "G00" and not compensation:
+                    return ""
+            elif code in ("G00", "G01"):
+                shown_x, shown_z = "" if x_word == self.x else x_word, "" if z_word == self.z else z_word
+        if not self.machine.repeat_commands and code in ("G00", "G01") and code == self.code and not compensation:
+            shown_code = ""
         self.code, self.x, self.z = code, x_word, z_word
-        return " ".join(part for part in parts if part)
+        return " ".join(part for part in (compensation, shown_code, shown_x, shown_z, words, feed) if part)
 
 
 def _check(operation: Operation, machine: Machine) -> None:
@@ -237,13 +282,16 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
 
     clockwise, counter = ("G02", "G03") if machine.seen_from_above else ("G03", "G02")
     motion = {"line": "G01", "cw": clockwise, "ccw": counter}
-    blocks = ["G98 G40", machine.units_word]
+    short = not machine.repeat_axis_values
     tool = spindle = None
-    per_rev = False
+    # The feed's unit is said once, so a short program starts with the one it needs first.
+    per_rev = short and next((one.feed.per_rev for one in operations if not isinstance(one, Thread)), False)
+    blocks = ["G99 G40" if per_rev else "G98 G40", machine.units_word]
     merged = 0
     for operation in operations:
-        motion_block.forget()  # a tool change goes home, and a thread ends where the control likes
         loaded = operation.tool != tool
+        if loaded or not short:
+            motion_block.forget()
         if loaded:
             blocks.append(f"T{operation.tool} M06")
             tool, spindle = operation.tool, None  # the tool change stops the spindle
@@ -255,7 +303,11 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             blocks.extend(rapid_to(point) for point in (*operation.way_in, operation.approach))
             blocks.extend(thread_blocks(operation, machine))
             motion_block.forget()
-            blocks.extend(rapid_to(point) for point in (operation.retract, *operation.way_out))
+            out = [operation.retract, *operation.way_out]
+            if short and machine.thread_cycle == "G138" and operation.retract == operation.approach:
+                del out[0]  # the cycle ends there, and the control makes no event of it (round 3 D5)
+            blocks.extend(rapid_to(point) for point in out)
+            motion_block.forget()
             continue
         mode = "G96" if operation.spindle.constant_surface_speed else "G97"
         wanted = f"{mode} S{round(operation.spindle.speed)} M03"
@@ -264,11 +316,12 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             spindle = wanted
         if operation.feed.per_rev != per_rev:
             per_rev = operation.feed.per_rev
+            motion_block.feed = None
             blocks.append("G99" if per_rev else "G98")
         feed_word = f"F{operation.feed.rate:.{machine.feed_per_rev_decimals if per_rev else 1}f}"
         if loaded and operation.check is not None:
             blocks += _radius_check(operation.check, motion_block, machine, feed_word)
-            motion_block.forget()
+            motion_block.forget_place()
         if isinstance(operation, Passes):
             at, fed, index = None, False, 0
             moves = [(rapid, (round(2 * point.x * machine.per_mm, decimals) + 0.0,
@@ -290,22 +343,25 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
                 merged += removed
                 for point in run:
                     blocks.append(motion_block("G01", *point) if fed else
-                                  motion_block("G01", *point, compensation="G40", words=feed_word))
+                                  motion_block("G01", *point, compensation="G40", feed=feed_word))
                     at, fed = point, True
             continue
         path, removed = prepare(operation.path, machine.minimum_segment, machine.maximum_arc_degrees)
         merged += removed
+        if machine.nose_radius_by == FREECAD and operation.side != "on":
+            operation = _tool_path(operation, path, machine)
+            path = operation.path
         rounded = round_contour(path, machine)
         blocks.extend(rapid_to(point) for point in operation.approach)
         blocks.append(motion_block("G00", *rounded.start))
         for index, move in enumerate(rounded.moves):
             words = [] if move.kind == "line" else [f"I{_number(move.i, decimals)}", f"K{_number(move.k, decimals)}"]
-            if index == 0:
-                words.append(feed_word)
             blocks.append(motion_block(motion[move.kind], move.x, move.z, words=" ".join(words),
+                                       feed=feed_word if index == 0 else "",
                                        compensation=side_code(operation.side, machine) if index == 0 else ""))
         blocks.append(rapid_to(operation.retract[0], compensation="G40"))
         blocks.extend(rapid_to(point) for point in operation.retract[1:])
+    blocks = [block for block in blocks if block]
     blocks.append("M30")
 
     comments = [_comment(title)] + [_comment(note) for note in notes]

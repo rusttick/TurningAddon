@@ -215,8 +215,9 @@ class PostTest(unittest.TestCase):
         self.assertIn("feed per revolution", str(refused.exception))
         controller.TurnFeedPerRev = 0.004 * IN
         _, ((_, text),) = self.post(job)
-        self.assertIn("G99\r\n", text)
-        self.assertIn("G41 G01 X0.0000 Z0.0000 F0.0040\r\n", text)
+        self.assertIn("G99 G40\r\n", text)
+        self.assertIn("G40 G01 Z1.5157 F0.0040\r\n", text)
+        self.assertEqual(text.count(" F"), 1)  # once: it does not change
 
     def test_missing_speed_or_feed_names_the_tool_controller(self):
         job, controller = self.job("c2_profile")

@@ -77,6 +77,33 @@ class MachineSettingsTest(unittest.TestCase):
         with self.assertRaises(ValueError):  # and nothing is left to post
             self.post(job)
 
+    def test_how_far_an_outside_thread_pulls_out(self):
+        job, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        depth = (1.0 * IN - operation.MinDiameter.Value) / 2 / IN
+        self.assertGreater(depth, 0.05)
+        warning = "AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE 0.0500 THE TOOL PULLS OUT"
+        self.assertIn(warning, self.post(job))  # the manual's number, until the lathe shows another
+        self.assertIn("Air run it first", operation.Proxy.face_summary(operation))
+        cut = [line for line in self.post(job).splitlines() if "G138" in line]
+        clears = {"thread_pull_out_inch": round(depth + 0.001, 4)}
+        self.assertNotIn("AIR RUN", self.post(job, **clears))
+        self.assertEqual([line for line in self.post(job, **clears).splitlines() if "G138" in line], cut)
+        with patch(*machine_with(**clears)):
+            self.assertNotIn("Air run it first", operation.Proxy.face_summary(operation))
+        # A bore's own number has no say outside.
+        self.assertIn(warning, self.post(job, internal_pull_out_inch=0.2))
+
+    def test_how_far_an_inside_thread_pulls_out(self):
+        job, operation = self.thread("thread_id", 0.876, 8, mode="Internal")
+        self.assertIn("AIR RUN", self.post(job, thread_pull_out_inch=0.2))  # nor an outside thread's in a bore
+        usual = operation.Proxy.bore_cut(operation).at.x
+        with patch(*machine_with(internal_pull_out_inch=0.1)):
+            operation.Proxy.execute(operation)
+            self.assertAlmostEqual(operation.Proxy.bore_cut(operation).at.x, usual - 0.05 * IN, places=6)
+            self.assertNotIn("AIR RUN", self.post(job, internal_pull_out_inch=0.1))
+        with patch(*machine_with(internal_pull_out_inch=0.01)):  # never nearer the wall than before
+            self.assertAlmostEqual(operation.Proxy.bore_cut(operation).at.x, usual, places=6)
+
     def test_the_thread_cycle(self):
         job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True, SpringPasses=1)
         self.assertIn("G138", self.post(job))

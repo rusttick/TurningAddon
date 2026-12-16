@@ -47,7 +47,7 @@ from protolathe.threads import (
 RUNOUT_MARGIN = 0.02  # mm: LibLathe keeps single precision and reads contact as a collision
 SHOULDER_ROOM = 0.1  # mm: added to the room a thread with no relief keeps from a shoulder
 ON_AXIS = 1e-3  # mm: a cylinder whose axis is this close to the spindle's is on it
-BORE_LANE = 1.27  # mm: how far the insert pulls out of the thread in a bore, as the control does (manual 8.7)
+BORE_LANE = 1.27  # mm: the least the insert is kept inside a bore on its way to a thread and back
 SAME = 1e-6  # mm: diameters closer than this are equal
 
 
@@ -156,7 +156,22 @@ def nominal_size(standard, text, face, pitch=0.0, inside=False):
     return number * (thread_limits.MM_PER_INCH if standard == "Imperial" else 1.0)
 
 
+def blank_fault(diameter, held, inside=False):
+    """What is wrong with a face's diameter for a thread of those limits, in a few words; empty when nothing is."""
+    low, high = held.minor if inside else held.major
+    if diameter > high + SAME:
+        return translate("bore too large") if inside else translate("face too large")
+    if diameter < low - SAME:
+        return translate("bore too small") if inside else translate("face too small")
+    return ""
+
+
+def is_threading_tool(tool):
+    return hasattr(tool, "ProfileAngle")
+
+
 class ObjectTurnThread(PathTurnBase.ObjectOp):
+    tool_needed = translate("a threading tool")
     supports_css = False
     feed_is_pitch = True  # one pitch per revolution: the Tool Controller's feed is not used
     uses_pass_offset = False  # the control plans the passes, from Passes; the path shown has as many
@@ -213,6 +228,8 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         return face is not None and face.inside
 
     def isToolSupported(self, obj, tool):
+        if not is_threading_tool(tool):
+            return False
         if super().isToolSupported(obj, tool):
             return True
         # Until a face is selected the thread may be on either side, so a tool for either will do.
@@ -245,14 +262,18 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
 
         A thread of a standard is cut to the middle of its class's pitch diameter, by an insert
         of the tool's tip radius. A Custom thread is cut to the minor diameter typed, or in a bore
-        to the major one. Raises ValueError for a thread that cannot be: no such size or class, or
-        too coarse a pitch.
+        to the major one. Raises ValueError for a thread that cannot be: no such size or class,
+        too coarse a pitch, or a tool that is not for threads.
         """
         face, pitch = self.selected_face(obj), obj.Pitch.Value
         if face is None or pitch <= 0:
             return None
         major = 2 * face.radius
         tool = getattr(getattr(obj, "ToolController", None), "Tool", None)
+        if tool is not None and not is_threading_tool(tool):
+            raise ValueError(translate(
+                "T{number}, {tool}, is not a threading tool. Choose one on the Tool tab, or add one to the job with the "
+                "Turning Tool Library.").format(number=obj.ToolController.ToolNumber, tool=tool.Label))
         tip = getattr(tool, "TipRadius", 0.0)
         tip = float(getattr(tip, "Value", tip))
         standard = str(obj.ThreadStandard)
@@ -456,6 +477,11 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                     "It ends in material. Whether the control leaves a ring of full depth there is not known: try "
                     "it on scrap."),
             }[PathTurnBase.control_profile(obj).thread_end]
+        pulled, depth = PathTurnBase.control_profile(obj).pull_out(face.inside), (spec.major - spec.minor) / 2
+        if depth > pulled + SAME:
+            summary += translate(
+                " Air run it first: it is {depth} deep, and the control is only known to pull the tool out by {pulled} "
+                "before it goes back.").format(depth=_length(depth), pulled=_length(pulled))
         if spec.warning:
             summary += " " + spec.warning
         else:
@@ -598,7 +624,8 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         job = PathUtils.findParentJob(obj)
         stock, clearance = job.Stock.Shape.BoundBox, job.SetupSheet.SafeHeightOffset.Value
         start, end = obj.StartDepth.Value, obj.FinalDepth.Value
-        lane = min(found.face.radius, narrowest(found.contour, end)) - BORE_LANE
+        pulled = PathTurnBase.control_profile(obj).pull_out(inside=True)
+        lane = min(found.face.radius, narrowest(found.contour, end)) - max(BORE_LANE, pulled)
         z_safe, aside = max(stock.ZMax + clearance, start), stock.XMax + clearance
         at = Point(lane, start)
         rapids = [Point(aside, z_safe), Point(lane, z_safe)]

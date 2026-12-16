@@ -136,6 +136,7 @@ def check_reach(contour, tool, moves, advice=""):
 class ObjectTurnFinish(PathTurnBase.ObjectOp):
     """Proxy class for the compensated finishing operation."""
 
+    tool_needed = translate("PathTurn", "a turning insert, such as VNMG, WNMG or CCMT")
     uses_pass_offset = False
     supports_internal_mode = True
     supports_direction_control = False  # always toward the chuck
@@ -177,6 +178,9 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
     def checks_the_bar(self, obj):
         return self._internal(obj)
+
+    def isToolSupported(self, obj, tool):
+        return super().isToolSupported(obj, tool) and hasattr(tool, "Compensation")
 
     def opRejectAddBase(self, obj, base, sub):
         try:

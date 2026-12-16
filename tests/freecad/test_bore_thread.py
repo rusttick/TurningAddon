@@ -101,8 +101,8 @@ class BoreThreadTest(unittest.TestCase):
         self.assertEqual((before.kind, thread.kind, after.kind), ("POSITION", "THREAD", "POSITION"))
         lane = round(0.8760 - 2 * BORE_LANE / IN, 4)
         self.assertAlmostEqual(before.end[0], lane, places=3)  # the tool waits inside the bore's diameter
-        # The G00 back to there after the thread makes no event (machine test D5); the one aside does.
-        self.assertEqual(text.count(f"G00 X{lane:.4f}"), 2)
+        # A G00 back to there after the thread would make no event (machine test D5), so only the one aside is written.
+        self.assertEqual(text.count(f"G00 X{lane:.4f}"), 1)
         self.assertGreater(after.end[0], 2.0)
 
     def test_the_display_passes(self):

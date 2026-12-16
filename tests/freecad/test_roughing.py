@@ -227,10 +227,9 @@ class ReliefTest(Posting):
         groove.Proxy.execute(groove)
         ((_, text),) = self.post([rough, groove])
         self.assertIn("(AT EACH M00 STOP THE DRO MUST READ X3.5000 Z1.5000.", text)
-        blocks = text.split("\r\n")
-        stops = [blocks[n - 1] for n, block in enumerate(blocks) if block.endswith("M00")]
-        self.assertEqual([stop.split("G01 ")[1].split(" F")[0] for stop in stops],
-                         ["X3.5315 Z1.5157", "X3.5000 Z1.5000"])  # the tip is one nose radius inside the centre
+        first, second, _ = text.split("M00\r\n")
+        stops = [events(first)[-1].end, events(first + second)[-1].end]
+        self.assertEqual(stops, [(3.5315, 1.5157), (3.5, 1.5)])  # the tip is one nose radius inside the centre
 
     def test_the_relief_is_roughed_if_the_insert_fits(self):
         operation = self.run_(PathTurnRough, self.vnmg())

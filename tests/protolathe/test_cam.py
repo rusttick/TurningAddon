@@ -360,10 +360,10 @@ def test_a_coordinate_that_stays_the_same_is_left_out_when_asked():
                    ("rapid", 0.9, -0.5), ("rapid", 0.9, 0.1))
     _, axes, both = short_forms([moves])
     assert blocks_of(axes)[4:-1] == [
-        "G00 X1.8000 Z0.1000", "G00 X1.0000", "G40 G01 X1.0000 Z-0.5000 F5.0", "G01 X1.6000", "G00 X1.8000",
+        "G00 X1.8000 Z0.1000", "G00 X1.0000", "G40 G01 Z-0.5000 F5.0", "G01 X1.6000", "G00 X1.8000",
         "G00 Z0.1000"]
     assert blocks_of(both)[4:-1] == [
-        "G00 X1.8000 Z0.1000", "X1.0000", "G40 G01 X1.0000 Z-0.5000 F5.0", "X1.6000", "G00 X1.8000", "Z0.1000"]
+        "G00 X1.8000 Z0.1000", "X1.0000", "G40 G01 Z-0.5000 F5.0", "X1.6000", "G00 X1.8000", "Z0.1000"]
 
 
 def test_arcs_tool_changes_and_threads_are_never_shortened():
@@ -381,6 +381,68 @@ def test_the_short_forms_make_the_same_events():
                    ("rapid", 0.9, -1.2), ("rapid", 0.9, 0.1))
     full, axes, both = (events(text) for text in short_forms([rough, c2_cut(), c4_thread()]))
     assert len(full) > 10 and full == axes == both
+
+
+def roughing_pass(x, **changes):
+    """A pass as Turn Rough stores it, from in front of the part to a shoulder."""
+    path = Contour([Line(P(x, 0.05), P(x, -0.6)), Line(P(x, -0.6), P(x + 0.07, -0.6))])
+    return dataclasses.replace(c2_cut(
+        side="left", path=path, approach=(P(0.7, 0.05),), retract=(P(0.7, -0.58),)), **changes)
+
+
+def test_passes_say_only_what_changes():
+    short = program("T", [roughing_pass(0.5), roughing_pass(0.4)], Machine(repeat_axis_values=False))
+    assert blocks_of(short) == [
+        "G99 G40", "G20", "T10 M06", "G96 S400 M03",
+        "G00 X1.4000 Z0.0500", "G00 X1.0000", "G41 G01 Z-0.6000 F0.0050", "G01 X1.1400", "G40 G00 X1.4000 Z-0.5800",
+        "G00 Z0.0500", "G00 X0.8000", "G41 G01 Z-0.6000", "G01 X0.9400", "G40 G00 X1.4000 Z-0.5800",
+        "M30"]
+
+
+def test_the_feed_is_said_again_when_it_or_its_unit_or_the_tool_changes():
+    machine = Machine(repeat_axis_values=False)
+    cuts = [roughing_pass(0.5), roughing_pass(0.45, feed=Feed(True, 0.003)), roughing_pass(0.4, feed=Feed(False, 5.0)),
+            roughing_pass(0.35), roughing_pass(0.3, tool=11), c4_thread(tool=11), roughing_pass(0.25, tool=11)]
+    feeds = [line.split("F")[1] for line in blocks_of(program("T", cuts, machine)) if " F" in line]
+    assert feeds == ["0.0050", "0.0030", "5.0", "0.0050", "0.0050", "0.0050"]
+
+
+def test_a_rapid_to_where_the_tool_is_is_left_out():
+    twice = roughing_pass(0.5, approach=(P(0.7, 0.05), P(0.7, 0.05), P(0.5, 0.05)))
+    lines = blocks_of(program("T", [twice], Machine(repeat_axis_values=False)))
+    assert lines[4:7] == ["G00 X1.4000 Z0.0500", "G00 X1.0000", "G41 G01 Z-0.6000 F0.0050"]
+
+
+def test_a_thread_ends_with_nothing_the_control_ignores():
+    machine = Machine(repeat_axis_values=False)
+    same = c4_thread(retract=c4_thread().approach)
+    lines = blocks_of(program("T", [same, roughing_pass(0.5, tool=12)], machine))
+    thread = next(index for index, line in enumerate(lines) if line.startswith("G138"))
+    assert lines[thread + 1:thread + 4] == ["G96 S400 M03", "G00 X1.4000 Z0.0500", "G00 X1.0000"]  # in full again
+    assert blocks_of(program("T", [same], dataclasses.replace(machine, repeat_axis_values=True)))[-2].startswith("G00 X")
+    g92 = blocks_of(program("T", [same], dataclasses.replace(machine, thread_cycle="G92")))
+    assert g92[-2].startswith("G00 X")  # a bare X after G92 would be one more pass
+    assert blocks_of(program("T", [c4_thread()], machine))[-2] == "G00 X1.2000 Z0.3500"  # it goes somewhere else
+
+
+def test_a_shorter_program_makes_the_same_events():
+    at = P(1.7657, 1.5157)
+    groove = passes(("rapid", 0.9, -0.3), ("rapid", 0.55, -0.3), ("feed", 0.4, -0.3), ("rapid", 0.55, -0.3),
+                    ("rapid", 0.55, -0.35), ("feed", 0.4, -0.35), ("feed", 0.4, -0.3), ("rapid", 0.9, -0.35))
+    operations = [
+        roughing_pass(0.5, check=at), roughing_pass(0.45), roughing_pass(0.4, feed=Feed(False, 5.0)), c2_cut(side="left"),
+        dataclasses.replace(groove, tool=13, check=at), dataclasses.replace(groove, tool=13),
+        c4_thread(retract=c4_thread().approach), roughing_pass(0.3, tool=12), c4_thread(), roughing_pass(0.35, tool=12), c2_cut(side="left", tool=12)]
+
+    def made(**settings):
+        text = program("T", operations, Machine(block_numbers=False, **settings))
+        return [dataclasses.replace(event, comment="") for event in events(text)], len(text)
+
+    full, long = made()
+    for commands in (True, False):
+        short, size = made(repeat_axis_values=False, repeat_commands=commands)
+        assert short == full
+        assert size < (0.85 if commands else 0.8) * long
 
 
 def test_a_radius_check_after_each_tool_change():

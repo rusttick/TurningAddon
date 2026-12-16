@@ -21,15 +21,24 @@ class Section(NamedTuple):
 
 
 SECTIONS = (
-    Section(translate("Nose radius"), ("g40_follows", "radius_check")),
+    Section(translate("Nose radius"), ("nose_radius_by", "g40_follows", "radius_check")),
     Section(translate("Moves"), ("feed_in_inch", "minimum_segment_inch")),
-    Section(translate("Threads"), ("thread_cycle", "thread_infeed_overruns", "thread_end", "internal_pull_out")),
+    Section(translate("Threads"), ("thread_cycle", "thread_infeed_overruns", "thread_end", "thread_pull_out_inch", "internal_pull_out_inch",
+                                  "internal_pull_out")),
 )
 
 # How to choose. A lathe test is described so that it can be done from this text alone.
 CHOOSE = {
+    "nose_radius_by": translate(
+        "With the insert's radius in the tool table, cut two bands on one bar with one tool, the same last depth of cut: "
+        "one programmed with G40, one with G41. If the G41 band comes out at its programmed diameter and the G40 band "
+        "two nose radii smaller, choose The control. If the G40 band comes out at its programmed diameter, choose "
+        "FreeCAD here and Tool tip under G40 follows: the two go together. If neither does, cut nothing until you "
+        "know why."),
     "g40_follows": translate(
-        "With no part in the chuck, air run one G40 cut twice: first with the tool's radius at 0 in the tool table, "
+        "A band cut with G40, a radius in the tool table, settles it: at its programmed diameter it is Tool tip, two "
+        "nose radii smaller Nose centre. Without a cut: "
+        "with no part in the chuck, air run one G40 cut twice: first with the tool's radius at 0 in the tool table, "
         "then at 0.25. If the readout ends 0.5 lower in X and 0.25 lower in Z the second time, choose Nose centre. "
         "If it ends the same, choose Tool tip."),
     "radius_check": translate(
@@ -48,6 +57,12 @@ CHOOSE = {
     "thread_end": translate(
         "Cut a thread that stops in plain bar and look at its end. If the groove gets shallower and vanishes, choose "
         "Fades out. If it runs all the way round at full depth, choose Leaves a ring."),
+    "thread_pull_out_inch": translate(
+        "Air run a thread deeper than 0.05 on the radius, with no part. On the last pass read X on the readout while "
+        "the tool goes back along Z. Take the thread's minor diameter from it and halve the rest. Round down."),
+    "internal_pull_out_inch": translate(
+        "Air run a thread in a bore, with no part. On the last pass read X on the readout while the tool goes back "
+        "along Z. Take it from the thread's major diameter and halve the rest. Round down."),
     "internal_pull_out": translate(
         "Air run a thread in a bore and watch X on the readout at the end of a pass. If it gets smaller, choose Toward "
         "the axis."),
@@ -99,8 +114,9 @@ OPTIONS = {
         "On: every move says G00 or G01. Off: only where it changes, for a shorter file. "
         "The manual allows off, but it has not been tried at the lathe."),
     ("duplicates", "parameters"): translate(
-        "On: every move gives both X and Z. Off: an X or Z that stays the same is left out, which is easier to read. "
-        "Off has run at the lathe."),
+        "On: every move gives both X and Z, and every cut its feed and compensation. Off: what stays the same is left "
+        "out, which is easier to read. The events at the control are the same. Off has run at the lathe, but not yet "
+        "with X or Z left out beside G41 or G42: turn it on if such a file does not open."),
 }
 
 MACHINE_FIELDS = {

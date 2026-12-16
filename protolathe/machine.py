@@ -15,6 +15,7 @@ MM_PER_INCH = 25.4
 NOT_KNOWN = "Not known"
 FADES, RING = "Fades out", "Leaves a ring"
 NOSE_CENTRE, TOOL_TIP = "Nose centre", "Tool tip"
+CONTROL, FREECAD = "The control", "FreeCAD"
 TOWARD_AXIS, AWAY_FROM_AXIS = "Toward the axis", "Away from the axis"
 
 
@@ -57,11 +58,20 @@ class Machine:
     seen_from_above: bool = _setting(
         True, "G02 is clockwise and G41 left of the travel as the operator sees the part from above (rounds 1 and "
               "2). Fanuc and Haas have both the other way round")
+    nose_radius_by: str = _setting(
+        CONTROL, "program choice; G41 and G42 put the nose beside the programmed size (round 2 C1 and round 3 D1 point "
+                 "to it); D3 is to prove it in metal",
+        "Nose radius applied by", "The control: the file holds the part's own sizes with G41 or G42, and the control "
+        "keeps the nose beside them. FreeCAD: the file holds the tool's path for the insert's radius, with G40. "
+        "Straight cuts still read as the sizes cut if G40 follows the tool tip; tapers and arcs do not, and another "
+        "insert radius needs the file posted again.",
+        "G41 and G42 have run in the air. Not yet proven by a cut.", choices=(CONTROL, FREECAD))
     g40_follows: str = _setting(
         NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports; D3 is to prove it in metal",
-        "G40 follows", "Which point of the tool goes where the file says when compensation is off. The radius check "
-        "rests on it: only where G40 follows the nose centre does the readout show a wrong radius. With Tool tip "
-        "the check is left out of the file.",
+        "G40 follows", "Which point of the tool goes where the file says when compensation is off. Where "
+        "FreeCAD applies the nose radius, the file holds that point's path. The radius check rests on it too: only "
+        "where G40 follows the nose centre does the readout show a wrong radius. With Tool tip the check is left out "
+        "of the file.",
         "Read off the display in an air run. Not yet proven by a cut.", choices=(NOSE_CENTRE, TOOL_TIP))
     block_numbers: bool = _setting(
         True, "program choice; an event's comment field shows its block's N number (round 2)")
@@ -101,8 +111,19 @@ class Machine:
         "What the control leaves where a thread stops with no relief to end in. It changes only what the Turn "
         "Thread panel and the file's header tell you.",
         "Not known.", choices=(NOT_KNOWN, FADES, RING))
+    thread_pull_out_inch: float = _setting(
+        0.05, "manual 8.7: 0.050 from the thread. Round 3 D4's air run is to measure it from the last pass",
+        "Outside threads: pull-out (in)", "How far from a pass the tool is, on the radius, while it goes back for the "
+        "next one. A deeper thread may be dragged through on the way: the file's header and the Turn Thread panel then "
+        "say to air run it first. It changes nothing that is cut.",
+        "The manual's number. Not yet measured.", min=0.0, max=1.0, decimals=4)
+    internal_pull_out_inch: float = _setting(
+        0.05, "manual 8.7, and about that from the pass in an air run (round 3 D6)",
+        "Inside threads: pull-out (in)", "The same in a bore. The tool is also kept this far inside the bore on its way "
+        "to the thread and back, 0.05 at least, so a larger number needs a larger bore.",
+        "The manual's number, and about what an air run showed.", min=0.0, max=1.0, decimals=4)
     internal_pull_out: str = _setting(
-        TOWARD_AXIS, "seen in an air run (round 3 D6)", "Inside threads pull out",
+        TOWARD_AXIS, "seen in an air run (round 3 D6)", "Inside threads: pull-out direction",
         "Which way the tool moves at the end of a thread pass in a bore. Away from the axis it would hit the part, "
         "so threads in a bore are then refused. With Not known the file's header says to air run it first.",
         "Seen in an air run.",
@@ -165,6 +186,10 @@ class Machine:
     def feed_in(self) -> float:
         """How far short of the material a rapid stops, beyond the nose radius, in mm."""
         return self.feed_in_inch * MM_PER_INCH
+
+    def pull_out(self, inside: bool) -> float:
+        """How far a threading tool is from the last pass while it goes back, in mm."""
+        return (self.internal_pull_out_inch if inside else self.thread_pull_out_inch) * MM_PER_INCH
 
     def feed_limits(self, per_rev: bool) -> tuple[float, float]:
         """Lowest and highest feed, in program units per rev or per minute."""

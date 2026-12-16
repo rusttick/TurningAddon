@@ -54,6 +54,8 @@ class ObjectTurnDrill(PathTurnBase.ObjectOp):
         if prop == "RetractionMode":
             self.setEditorModes(obj, self.opFeatures(obj))
 
+    tool_needed = FreeCAD.Qt.translate("PathTurn", "a drill")
+
     def isToolSupported(self, obj, tool):
         return is_drill_tool(tool)
 

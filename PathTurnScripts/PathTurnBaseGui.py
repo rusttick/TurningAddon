@@ -6,11 +6,13 @@
 
 import math
 import os
+import sys
 
 import FreeCAD
 import FreeCADGui
 import Path.Log as PathLog
 import Path.Main.Stock as PathStock
+import Path.Op.Base as PathOp
 import Path.Op.Gui.Base as PathOpGui
 import Path.Op.Gui.Selection as PathSelection
 from PathScripts import PathUtils
@@ -140,7 +142,10 @@ if not getattr(PathOpGui.ViewProvider.setEdit, "_turning_tool_check", False):
             controller = getattr(view.Object, "ToolController", None)
             tool = getattr(controller, "Tool", None)
             if not view.Object.Proxy.isToolSupported(view.Object, tool):
-                compatible = PathUtils.findToolController(view.Object, view.Object.Proxy)
+                try:
+                    compatible = PathUtils.findToolController(view.Object, view.Object.Proxy)
+                except PathUtils.PathNoTCExistsException:
+                    compatible = None  # the panel's Tool tab says so
                 if compatible is not None:
                     PathLog.warning(FreeCAD.Qt.translate(
                         "PathTurn", "Replacing incompatible Tool Controller with {name}.").format(
@@ -226,12 +231,33 @@ def checkStockAxis(job):
         PathTurnHelpers.centreStockOnAxis(stock)
 
 
+def toolNeeded(create):
+    """The kind of tool an operation's module says it needs."""
+    return next(thing.tool_needed for thing in vars(sys.modules[create.__module__]).values()
+                if isinstance(thing, type) and thing.__module__ == create.__module__ and hasattr(thing, "tool_needed"))
+
+
+def refuseWithoutTool(needed):
+    """Say which tool the operation needs, the job having none that suits, and stop FreeCAD adding it."""
+    QtGui.QMessageBox.warning(
+        FreeCADGui.getMainWindow(), FreeCAD.Qt.translate("PathTurn", "No tool for this operation"),
+        FreeCAD.Qt.translate(
+            "PathTurn", "This operation needs {tool}, and the job has none.\n\nAdd one to the job with the Turning Tool "
+            "Library, then add the operation again.").format(tool=needed))
+    raise PathOp.PathNoTCException()
+
+
 def stockCheckedFactory(create):
-    """Wrap an operation factory so adding the operation checks the stock position."""
+    """Wrap an operation factory so adding the operation checks its tool and the stock position."""
     def factory(name, obj=None, parentJob=None):
-        operation = create(name, obj, parentJob)
+        try:
+            operation = create(name, obj, parentJob)
+        except PathUtils.PathNoTCExistsException:  # the job's first operation; a later one is offered the last one's tool
+            refuseWithoutTool(toolNeeded(create))
         # The Job Setup Sheet also calls this factory with non-document prototypes.
         if isinstance(operation, FreeCAD.DocumentObject):
+            if not operation.Proxy.isToolSupported(operation, getattr(operation.ToolController, "Tool", None)):
+                refuseWithoutTool(operation.Proxy.tool_needed)
             checkStockAxis(parentJob or PathUtils.findParentJob(operation))
         return operation
     return factory

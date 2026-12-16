@@ -44,6 +44,7 @@ def insert_reach(tool, nose, inside=False):
 class CutsOp(PathTurnBase.ObjectOp):
     """Base of the operations that keep their passes as part geometry. They need a tool with a nose."""
 
+    tool_needed = translate("a turning insert, such as VNMG, WNMG or CCMT")
     supports_direction_control = False
     uses_stock_to_leave = True
     posts_surfaces = True

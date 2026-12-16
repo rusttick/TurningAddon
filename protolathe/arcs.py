@@ -154,6 +154,38 @@ def merge_short(contour: Contour, minimum: float) -> tuple[Contour, int]:
         removed += 1
 
 
+def absorb_short(path: Contour, minimum: float) -> Contour:
+    """A tool's path with no segment shorter than `minimum` (mm): its neighbours meet where its middle was.
+
+    For the slivers a path beside a contour has where two segments are not quite tangent. Their neighbours
+    need not meet if carried on, so `merge_short` cannot take them out. The path moves by under half the
+    minimum, and its two ends stay.
+    """
+    def between(segment: Segment, start: Point, end: Point) -> Segment:
+        if isinstance(segment, Line) or (start == segment.start and end == segment.end):
+            return Line(start, end) if isinstance(segment, Line) else segment
+        try:
+            return Arc.through(start, segment.middle, end)
+        except ContourError:
+            return Line(start, end)
+
+    segments = list(path)
+    while len(segments) > 1:
+        index = min(range(len(segments)), key=lambda i: segments[i].length)
+        short = segments[index]
+        if short.length >= minimum * (1 - 1e-9):
+            break
+        at = short.start if index == 0 else short.end if index == len(segments) - 1 else short.middle
+        if index > 0:
+            before = segments[index - 1]
+            segments[index - 1] = between(before, before.start, at)
+        if index < len(segments) - 1:
+            after = segments[index + 1]
+            segments[index + 1] = between(after, at, after.end)
+        del segments[index]
+    return Contour(segments)
+
+
 def prepare(contour: Contour, minimum: float, largest_degrees: float) -> tuple[Contour, int]:
     """Split long arcs, then remove short segments. Returns the contour and how many were removed."""
     return merge_short(split_arcs(contour, largest_degrees), minimum)

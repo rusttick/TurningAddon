@@ -327,9 +327,9 @@
     </widget>
    </item>
    <item row="17" column="0">
-    <widget class="QLabel" name="springPassesLabel">
+    <widget class="QLabel" name="plungeAngleLabel">
      <property name="text">
-      <string>Spring Passes</string>
+      <string>Plunge Angle</string>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -337,9 +337,18 @@
     </widget>
    </item>
    <item row="17" column="1">
-    <widget class="QSpinBox" name="springPasses">
-     <property name="minimum">
-      <number>0</number>
+    <widget class="QDoubleSpinBox" name="plungeAngle">
+     <property name="suffix">
+      <string> °</string>
+     </property>
+     <property name="decimals">
+      <number>2</number>
+     </property>
+     <property name="maximum">
+      <double>89.9</double>
+     </property>
+     <property name="singleStep">
+      <double>0.5</double>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -347,9 +356,9 @@
     </widget>
    </item>
    <item row="18" column="0">
-    <widget class="QLabel" name="threadPassesLabel">
+    <widget class="QLabel" name="runInLabel">
      <property name="text">
-      <string>Passes</string>
+      <string>Run-in</string>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -357,12 +366,18 @@
     </widget>
    </item>
    <item row="18" column="1">
-    <widget class="QSpinBox" name="threadPasses">
-     <property name="minimum">
+    <widget class="QDoubleSpinBox" name="runIn">
+     <property name="suffix">
+      <string> pitches</string>
+     </property>
+     <property name="decimals">
       <number>1</number>
      </property>
      <property name="maximum">
-      <number>99</number>
+      <double>99.0</double>
+     </property>
+     <property name="singleStep">
+      <double>0.5</double>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -393,9 +408,9 @@
     </widget>
    </item>
    <item row="20" column="0">
-    <widget class="QLabel" name="plungeAngleLabel">
+    <widget class="QLabel" name="threadPassesLabel">
      <property name="text">
-      <string>Plunge Angle</string>
+      <string>Passes</string>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -403,18 +418,12 @@
     </widget>
    </item>
    <item row="20" column="1">
-    <widget class="QDoubleSpinBox" name="plungeAngle">
-     <property name="suffix">
-      <string> °</string>
-     </property>
-     <property name="decimals">
-      <number>2</number>
+    <widget class="QSpinBox" name="threadPasses">
+     <property name="minimum">
+      <number>1</number>
      </property>
      <property name="maximum">
-      <double>89.9</double>
-     </property>
-     <property name="singleStep">
-      <double>0.5</double>
+      <number>99</number>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -422,9 +431,9 @@
     </widget>
    </item>
    <item row="21" column="0">
-    <widget class="QLabel" name="runInLabel">
+    <widget class="QLabel" name="springPassesLabel">
      <property name="text">
-      <string>Run-in</string>
+      <string>Spring Passes</string>
      </property>
      <property name="visible">
       <bool>false</bool>
@@ -432,18 +441,9 @@
     </widget>
    </item>
    <item row="21" column="1">
-    <widget class="QDoubleSpinBox" name="runIn">
-     <property name="suffix">
-      <string> pitches</string>
-     </property>
-     <property name="decimals">
-      <number>1</number>
-     </property>
-     <property name="maximum">
-      <double>99.0</double>
-     </property>
-     <property name="singleStep">
-      <double>0.5</double>
+    <widget class="QSpinBox" name="springPasses">
+     <property name="minimum">
+      <number>0</number>
      </property>
      <property name="visible">
       <bool>false</bool>

@@ -243,10 +243,9 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
                 try:
                     size = PathTurnThread.nominal_size(standard, self._size(), diameter or 0, pitch or 0, inside)
                     held = thread_limits.limits(standard, size, pitch or 0, fit)
-                    low, high = held.minor if inside else held.major
-                    if diameter and not low - 1e-6 <= diameter <= high + 1e-6:
-                        label += (FreeCAD.Qt.translate("PathTurn", "  (bore outside its minor limits)") if inside
-                                  else FreeCAD.Qt.translate("PathTurn", "  (face outside its major limits)"))
+                    fault = PathTurnThread.blank_fault(diameter, held, inside) if diameter else ""
+                    if fault:
+                        label += f"  ({fault})"
                 except ValueError:
                     pass
                 choices.append((label, fit))

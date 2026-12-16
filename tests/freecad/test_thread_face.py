@@ -11,7 +11,8 @@ from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, s
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
-from PathTurnScripts import PathTurnThread
+from PathTurnScripts import PathTurnFinish, PathTurnThread
+from protolathe.thread_limits import limits
 from protolathe.threads import basic_minor
 
 BLANK, RELIEF_FLOOR, CHAMFER = "Face3", "Face5", "Face2"  # of thread_od
@@ -118,6 +119,47 @@ class ThreadFaceTest(unittest.TestCase):
         message = self.refusal(self.thread("thread_od", BLANK, tip=0.05))
         self.assertIn("no relief behind it deeper than the thread", message)
         self.assertIn("minor diameter of 20.5", message)
+
+    def test_only_a_threading_tool_cuts_a_thread(self):
+        self.document = open_fixture("thread_od")
+        job, turning = make_job(self.document)
+        finish = PathTurnFinish.Create("TurnFinish", parentJob=job)
+        self.assertEqual(finish.ToolController, turning)
+        grooving, bar = add_tool(job, bit="grooving", number=3), add_tool(job, bit="ccmt_sclcr_bar", number=4)
+        none = PathTurnThread.Create("None", parentJob=job)  # FreeCAD offers it the tool of the operation before
+        self.assertIsNone(none.ToolController)
+        threading = add_tool(job, bit="threading", number=12)
+        operation = PathTurnThread.Create("TurnThread", parentJob=job)
+        self.assertEqual(operation.ToolController, threading)
+        for controller in (turning, grooving, bar):
+            self.assertFalse(operation.Proxy.isToolSupported(operation, controller.Tool), controller.Label)
+        self.assertFalse(finish.Proxy.isToolSupported(finish, threading.Tool))
+        self.assertFalse(finish.Proxy.isToolSupported(finish, grooving.Tool))
+
+    def test_a_thread_left_with_a_turning_insert_says_so(self):
+        # As a document saved before the tool was checked has it. The insert's radius is a catalogue entry, not a number.
+        self.document = open_fixture("thread_od")
+        job, _ = make_job(self.document)
+        add_tool(job, bit="threading", number=12)
+        operation = PathTurnThread.Create("TurnThread", parentJob=job)
+        operation.ToolController = add_tool(job, bit="wnmg_mwlnr", number=2)
+        operation.Proxy.addBase(operation, job.Model.Group[0], "Face3")
+        operation.Proxy.setThread(operation, "Imperial", IN / 8)
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("T2, WNMG in MWLNR, is not a threading tool", str(refused.exception))
+        self.assertIn("is not a threading tool", operation.Proxy.face_summary(operation))
+        self.assertFalse(operation.Path.Commands)  # nothing to post
+
+    def test_the_class_list_says_which_way_a_diameter_is_off(self):
+        fault = PathTurnThread.blank_fault
+        for inside, fit, word in ((False, "2A", "face"), (True, "2B", "bore")):
+            held = limits("Imperial", "1", IN / 8, fit)
+            low, high = held.minor if inside else held.major
+            for diameter in (low, high, (low + high) / 2):
+                self.assertEqual(fault(diameter, held, inside), "")
+            self.assertEqual(fault(high + 0.001, held, inside), f"{word} too large")
+            self.assertEqual(fault(low - 0.001, held, inside), f"{word} too small")
 
     def test_a_face_outside_the_class_is_warned_of_and_posted(self):
         # A 1.0000 blank is over 1-12 UNF-2A's largest major diameter, 0.9982.
