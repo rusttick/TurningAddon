@@ -134,10 +134,14 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **Checks.** LibLathe sweeps the insert along every pass against the part. The holder is not checked; the
   panels say so.
 - **Fed approach.** A rapid stops one nose radius plus 1 mm short of the stock and the rest is fed.
-- **Grooves and thread reliefs.** Turn Groove takes the groove's floor, one cylinder face of an outside
-  diameter; `protolathe/groove.py` finds its walls. Plunges from the middle out, then a pass down each wall and
-  along the floor. Z is the insert's corner nearest the chuck. It plunges from the stock, or from just over the
-  groove's edge when a Turn Rough before it has cut there. Outside diameters only.
+- **Grooves and thread reliefs.** Turn Groove takes the groove's floor, one cylinder face, outside or in a bore;
+  `protolathe/groove.py` finds its walls. Plunges from the middle out, then a pass down each wall and along the
+  floor. Z is the insert's corner nearest the chuck. Outside it plunges from the stock, or from just over the
+  groove's edge when a Turn Rough before it has cut there.
+- **A groove in a bore** is planned on the bore's mirror image. The bore is taken as cut already, to size or to
+  what a Turn Rough before it leaves; the header says to bore first. The tool goes in and out along Z, 1 mm
+  inside the narrowest place on its way. The insert is checked against both sides of the bore and the bar
+  against its Smallest Bore. Not checked: the end of the bar against a blind bore's floor.
 - **Radius check.** After each tool change, but for threads and drills, the tool goes to a point an inch clear of
   the stock under G40 and the program stops (M00). The nose centre is sent one radius beyond a round number, so
   the readout shows the same round number for every tool whose R in the lathe's table is right. The machine

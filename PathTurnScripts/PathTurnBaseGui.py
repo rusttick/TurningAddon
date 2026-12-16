@@ -73,7 +73,7 @@ class ThreadFaceGate(PathSelection.PathBaseGate):
 
 
 class GrooveFaceGate(PathSelection.PathBaseGate):
-    """Lets through what can be the floor of a groove: a cylinder about the spindle axis, outside the part."""
+    """Lets through what can be the floor of a groove: a cylinder about the spindle axis, outside or in a bore."""
 
     def allow(self, doc, obj, sub):
         from .PathTurnGroove import groove_face

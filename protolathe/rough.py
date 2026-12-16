@@ -216,13 +216,15 @@ def rough(contour: Contour, *, stock: float, stock_front: float, back: float, de
     steps are even and no deeper than `depth`. `clear` is how far from the stock a pass starts. `down`
     and `up` are what the insert follows, in degrees, clearance included; down 0 stays out of recesses.
     `ramp` is what it can go down at, recesses or not, to start behind material at `front`.
-    `grooves` are stretches another operation cuts: (back, front, height). A pass in a recess is fed
+    `grooves` are stretches another operation cuts: (back, front, radius of the edge). A pass in a recess is fed
     in from outside the stock and right out again.
     """
     top = stock if top is None else min(top, stock)
     # The bar goes on behind the part, at the part's last size: no pass goes down there.
     behind = (min(back, contour.end.z) - 1.0, contour.end.z, contour.end.x + leave)
-    height = Height(contour, leave, [*grooves, behind])
+    # A groove another operation cuts is passed over as if filled up to its edge, the allowance on it too.
+    closed = [(low, high, edge + leave) for low, high, edge in grooves]
+    height = Height(contour, leave, [*closed, behind])
     open_front = front is None or front >= stock_front - JOIN
     reach = Reachable(height, down, up, ramp, None if open_front else (front, top))
     end = height.front + nose if open_front else min(front, height.front + nose)

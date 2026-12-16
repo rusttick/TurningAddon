@@ -28,6 +28,9 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         form.layout().addWidget(form.grooveFace, form.layout().rowCount(), 0, 1, 2)
         return form
 
+    def help_variant(self, obj):
+        return "Internal" if obj.Proxy.is_bore(obj) else ""
+
     def _show_face(self, obj):
         """Say what the selected face gives, or why it is no groove."""
         self.form.grooveFace.setText(obj.Proxy.face_summary(obj) or FreeCAD.Qt.translate(

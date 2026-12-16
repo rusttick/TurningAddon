@@ -305,6 +305,8 @@ class Prototrak(PostProcessor):
             f"T{tool} Z IS FOR THE INSERT'S CORNER NEAREST THE CHUCK: TOUCH OFF THAT ONE",
             f"T{tool} INSERT {number(stored['width'])} WIDE. GROOVE FLOOR X{number(2 * stored['floor'])}",
             f"T{tool} GROOVE WALLS FROM Z{number(stored['front'])} TO Z{number(stored['back'])}"]
+        if stored.get("inside"):
+            notes += [f"T{tool} THE GROOVE IS IN THE BORE: BORE THAT FIRST", self._bar_note(controller, tool, machine)]
         moves = tuple((rapid, Point(x, z)) for rapid, x, z in stored["moves"])
         return Passes(tool=tool, spindle=spindle, feed=feed, moves=moves), notes
 

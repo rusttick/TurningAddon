@@ -279,6 +279,14 @@ OPERATIONS = {
         "<p><b>At the lathe:</b> touch off the corner of the insert <b>nearest the chuck</b>, because the file's Z is "
         "for that one. Set the tool's radius to <b>0</b> in the tool table. The ToolBit's Width must be the "
         "insert's real width, or one wall is cut in the wrong place.</p>"), "groove"),
+    "TurnGroove/Internal": TabHelp(translate(
+        "<p>Cuts the groove in the bore whose floor is chosen on the Groove Face tab: plunges outward from the "
+        "middle out, then a pass up each wall and along the floor. <b>Bore the hole first.</b> The tool goes in and "
+        "comes out along Z.</p>"
+        "<p>The insert is checked against both sides of the bore, and the bar against the <b>Smallest bore</b> of its "
+        "Tool Controller. The end of the bar is not checked against the bottom.</p>"
+        "<p><b>At the lathe:</b> touch off the corner <b>nearest the chuck</b>, and set the tool's radius to <b>0</b>. "
+        "The ToolBit's Width must be the insert's real width.</p>")),
     "TurnProfile/Internal": TabHelp(translate(
         "<p>Follows the shape of the bore in one or more passes, each nearer the wall than the last. FreeCAD "
         "works out the path for the tool's nose, in short straight moves.</p>"
@@ -350,7 +358,7 @@ CONTAINMENT = {
         "middle; 0 faces to the centre.</p>"),
     "TurnGroove": translate(
         "<p>The face chosen on the Groove Face tab gives all four limits, and they follow the model. <b>Radial</b> "
-        "limits are radii: the groove's floor and its edge. <b>Axial</b> limits are the Z of its walls.</p>"),
+        "limits are radii: the groove's edge and its floor. <b>Axial</b> limits are the Z of its walls.</p>"),
     "TurnProfile": _CONTAINMENT + translate("<p>The limits hold the centre of the tool's nose.</p>") + _CHUCK,
     "TurnFinish": _CONTAINMENT + translate(
         "<p>Only the part of the contour inside the box is cut, and it must be one unbroken stretch. To finish "
@@ -416,10 +424,10 @@ def face_tab(operation="TurnThread"):
     """The help of the page that holds an operation's one face."""
     if operation == "TurnGroove":
         return TabHelp(translate(
-            "<p>Select the floor of the groove in the 3D view, the narrow diameter at its bottom, and press <b>Use "
+            "<p>Select the floor of the groove in the 3D view, the diameter at its bottom, and press <b>Use "
             "Selected Face</b>. The floor gives the groove its size, its walls and its depth.</p>"
-            "<p>The groove must be modelled, with a wall on both sides, in an outside diameter. One operation cuts "
-            "one groove. After adding it, recompute Turn Rough: it then leaves this groove alone.</p>"), "groove")
+            "<p>The groove must be modelled, with a wall on both sides, in an outside diameter or in a bore. One "
+            "operation cuts one groove. After adding it, recompute Turn Rough: it then leaves this groove alone.</p>"), "groove")
     return TabHelp(translate(
         "<p>A thread is cut on one plain cylinder of the model: an outside diameter, or a bore. Select it in the "
         "3D view and press <b>Use Selected Face</b>. The model stays plain: a helix is never modelled.</p>"

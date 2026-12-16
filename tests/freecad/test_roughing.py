@@ -6,11 +6,13 @@ import json
 import unittest
 
 import FreeCAD
+import Part
 from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN, bushing_inside, c2_part, gap, samples, thread_od_part
 
 from PathTurnScripts import PathTurnController, PathTurnFace, PathTurnFinish, PathTurnGroove, PathTurnProfile, PathTurnRough
+from PathTurnScripts.PathTurnBore import ensure_smallest_bore
 from protolathe.contour import Contour, Line, Point
 from protolathe.converter import events
 from protolathe.offset import offset
@@ -301,3 +303,109 @@ class BoreTest(Posting):
         with self.assertRaises(RuntimeError) as refused:
             operation.Proxy.execute(operation)
         self.assertIn("already there", str(refused.exception))
+
+
+class BoreGrooveTest(unittest.TestCase):
+    """A groove X1.2 from Z-0.6 to Z-0.85 in an X1.0 bore, 1.5 long and through."""
+
+    def setUp(self):
+        self.document = FreeCAD.newDocument("Bore")
+        model = self.document.addObject("Part::Feature", "Part")
+        groove = Part.makeCylinder(0.6 * IN, 0.25 * IN, FreeCAD.Vector(0, 0, -0.85 * IN))
+        model.Shape = self.sleeve().cut(groove)
+        self.job, _ = make_job(self.document, model)
+        self.job.Machine = MACHINE
+        self.tool = add_tool(self.job, bit="grooving", number=8, Mode="Internal", Length=6)
+        self.tool.HorizFeed = "50.8 mm/min"
+
+    def tearDown(self):
+        FreeCAD.closeDocument(self.document.Name)
+
+    @staticmethod
+    def sleeve(radius=0.5, length=1.5):
+        bar = Part.makeCylinder(1.0 * IN, length * IN, FreeCAD.Vector(0, 0, -length * IN))
+        return bar.cut(Part.makeCylinder(radius * IN, length * IN, FreeCAD.Vector(0, 0, -length * IN)))
+
+    def groove(self, smallest_bore=0.75 * IN):
+        operation = PathTurnGroove.Create("Groove", parentJob=self.job)
+        ensure_smallest_bore(self.tool)
+        self.tool.TurnSmallestBore = smallest_bore
+        self.assertTrue(operation.Proxy.isToolSupported(operation, self.tool.Tool))  # before a face is picked
+        operation.ToolController = self.tool
+        model = self.job.Model.Group[0]
+        operation.Proxy.addBase(operation, model, next(
+            f"Face{n}" for n, face in enumerate(model.Shape.Faces, 1)
+            if isinstance(face.Surface, Part.Cylinder) and abs(face.Surface.Radius - 0.6 * IN) < 1e-3))
+        return operation
+
+    def post(self, *operations):
+        processor = PostProcessorFactory.get_post_processor(
+            {"job": self.job, "operations": list(operations)}, "prototrak")
+        processor._machine = shipped_machine()
+        ((_, text),) = processor.export2()
+        return text
+
+    def test_the_groove_is_cut_outward_to_its_size(self):
+        operation = self.groove()
+        operation.Proxy.execute(operation)
+        self.assertIn("In the bore", operation.Proxy.face_summary(operation))
+        self.assertAlmostEqual(operation.MaxDiameter.Value, 1.2 * IN, places=4)
+        self.assertAlmostEqual(operation.MinDiameter.Value, 1.0 * IN, places=4)
+        text = self.post(operation)
+        for line in ("(T8 THE GROOVE IS IN THE BORE: BORE THAT FIRST)", "(T8 BAR FOR BORES FROM 0.7500)",
+                     "(T8 GROOVE WALLS FROM Z-0.6000 TO Z-0.8500)"):
+            self.assertIn(line + "\r\n", text)
+        _, *cuts = [event for event in events(text) if event.kind == "TURN"]
+        self.assertEqual(max(event.end[0] for event in cuts), 1.2)
+        self.assertEqual(min(event.end[1] for event in cuts), -0.85)
+        for event in cuts:  # between the walls, on both corners
+            self.assertGreaterEqual(event.end[1], -0.85)
+            self.assertLessEqual(event.end[1] + 2.0 / IN, -0.6 + 1e-3)
+
+    def test_it_moves_along_the_bore_clear_of_its_wall(self):
+        operation = self.groove()
+        operation.Proxy.execute(operation)
+        moves = json.loads(operation.GrooveProgram)["moves"]
+        front = self.job.Stock.Shape.BoundBox.ZMax
+        self.assertGreater(min(moves[0][2], moves[1][2], moves[-2][2], moves[-1][2]), front)
+        for (_, x0, z0), (rapid, x1, z1) in itertools.pairwise(moves):
+            if rapid and z0 != z1:
+                self.assertLessEqual(max(x0, x1), 0.5 * IN - 1.0 + 1e-6)
+
+    def test_the_path_is_the_posted_moves(self):
+        operation = self.groove()
+        operation.Proxy.execute(operation)
+        moves = json.loads(operation.GrooveProgram)["moves"]
+        shown = [(c.Name, c.Parameters["X"], c.Parameters["Z"]) for c in operation.Path.Commands if "X" in c.Parameters]
+        self.assertEqual(len(shown), len(moves))
+        for (name, x, z), (rapid, at_x, at_z) in zip(shown, moves, strict=True):
+            self.assertEqual(name, "G0" if rapid else "G1")  # an internal ToolBit stands on its own chuck-side corner
+            self.assertAlmostEqual(x, at_x, places=4)
+            self.assertAlmostEqual(z, at_z, places=4)
+
+    def test_a_bar_that_does_not_fit_is_refused(self):
+        operation = self.groove(smallest_bore=1.1 * IN)
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        self.assertIn("bar does not fit", str(refused.exception))
+        self.assertEqual(operation.GrooveProgram, "")
+
+    def test_an_outside_tool_is_refused(self):
+        operation = self.groove()
+        outside = add_tool(self.job, bit="grooving", number=9)
+        self.assertFalse(operation.Proxy.isToolSupported(operation, outside.Tool))
+
+    def test_roughing_the_bore_leaves_the_groove_alone(self):
+        bar = add_tool(self.job, bit="ccmt_sclcr_bar", number=16)
+        rough = PathTurnRough.Create("Rough", parentJob=self.job)
+        rough.ToolController = bar
+        rough.Mode = "Internal"
+        set_limit(rough, "MinDiameter", 0.8 * IN)
+        rough.Proxy.execute(rough)
+        self.assertTrue(rough.NotReached)
+        groove = self.groove()
+        rough.Proxy.execute(rough)
+        self.assertEqual(rough.NotReached, "")
+        groove.Proxy.execute(groove)  # and the groove keeps off what roughing left
+        moves = json.loads(groove.GrooveProgram)["moves"]
+        self.assertAlmostEqual(moves[1][1], 0.5 * IN - rough.StockToLeave - 1.0, places=4)

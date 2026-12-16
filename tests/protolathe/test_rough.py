@@ -135,3 +135,9 @@ def test_facing_down_to_a_shoulder_stops_short_of_what_is_in_front():
 
 def test_no_stock_in_front_is_nothing_to_face():
     assert faces(c2_part(), stock_front=0.0).passes == ()
+
+
+@pytest.mark.parametrize("down", [0.0, 50.0])
+def test_a_groove_left_to_another_operation_is_not_told_as_left(down):
+    groove = (-1.375 * IN, -1.0 * IN, 0.9905 / 2 * IN)
+    assert plan(thread_od_part(), 0.65, -1.9, grooves=[groove], down=down).left == ()

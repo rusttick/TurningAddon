@@ -152,7 +152,9 @@ The usual order in a job is Turn Face, Turn Rough, Turn Groove, Turn Finish, Tur
 - **Turn Face** brings the end of the bar to the part's face. Leave it out if you face by hand.
 - **Turn Rough** leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of the stock unless its
   final depth says otherwise. Keep it clear of the chuck. Its panel says where the insert did not reach.
-- **Turn Groove** takes the floor of one groove, selected on the model. Recompute Turn Rough after adding
+- **Turn Groove** takes the floor of one groove, selected on the model, outside or in a bore. For a bore the
+  grooving ToolBit's **Mode** must be Internal and its Tool Controller needs **Smallest bore**; bore the hole
+  before it. Recompute Turn Rough after adding
   one: it then leaves that groove alone.
 - **Turn Finish** stops where the insert cannot follow. End it before a groove with its final depth.
 

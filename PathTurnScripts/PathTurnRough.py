@@ -66,7 +66,7 @@ class ObjectTurnRough(CutsOp):
         nose = nose_of(tool)
         down, up = insert_reach(tool, nose)
         stock, stock_front, clear, clearance = self.cuts_start(obj)
-        grooves = self._grooves(obj)
+        grooves = self._grooves(obj, inside=False)
         plan = planned(
             rough, contour=self.profile.outside, stock=stock, stock_front=stock_front, back=obj.FinalDepth.Value,
             front=obj.StartDepth.Value, top=obj.MaxDiameter.Value / 2, bottom=obj.MinDiameter.Value / 2,
@@ -98,7 +98,8 @@ class ObjectTurnRough(CutsOp):
         plan = planned(
             rough, contour=mirrored(inside, span), stock=span - hole, stock_front=stock_front,
             back=obj.FinalDepth.Value, front=obj.StartDepth.Value, bottom=span - obj.MaxDiameter.Value / 2,
-            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear, down=0.0, up=up)
+            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear, down=0.0, up=up,
+            grooves=[(back, front, span - radius) for back, front, radius in self._grooves(obj, inside=True)])
         if any(one.recess for one in plan.passes):
             raise RuntimeError(translate("Roughing a bore must start at its mouth. Check Axial Max."))
         z_safe = stock_front + nose + clear + clearance
@@ -124,19 +125,20 @@ class ObjectTurnRough(CutsOp):
         self.keep(obj, "right", nose, cuts, plan.left)
         self._tell(obj, plan.left)
 
-    def _grooves(self, obj):
-        """The grooves that the job's Turn Groove operations cut, as (back, front, height)."""
+    @staticmethod
+    def _grooves(obj, inside):
+        """The grooves the job's Turn Groove operations cut on that side, as (back, front, radius of the edge)."""
         from PathTurnScripts.PathTurnGroove import ObjectTurnGroove
 
         job, found = PathUtils.findParentJob(obj), []
         for other in job.Operations.Group:
             if isinstance(getattr(other, "Proxy", None), ObjectTurnGroove) and getattr(other, "Active", True):
                 try:
-                    groove = other.Proxy.groove(other)
+                    place = other.Proxy.place(other)
                 except (ValueError, RuntimeError):
                     continue  # that operation says what is wrong with it
-                if groove is not None:
-                    found.append((groove.back, groove.front, groove.top))
+                if place is not None and (place.inside is not None) == inside:
+                    found.append((place.groove.back, place.groove.front, place.radius(place.groove.top)))
         return found
 
     @staticmethod
