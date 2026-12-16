@@ -6,13 +6,13 @@ from pathlib import Path
 
 import FreeCAD
 import FreeCADGui
-import Part
 import Path.Log as PathLog
 import Path.Op.Gui.Base as PathOpGui
 from PySide import QtCore, QtGui
 
 from . import PathTurnAddonHelpers as helpers
 from . import PathTurnHelp
+from . import PathTurnSnap
 
 
 class TaskPanelContainment(PathOpGui.TaskPanelPage):
@@ -152,28 +152,10 @@ class TaskPanelContainment(PathOpGui.TaskPanelPage):
         setattr(self.obj, prop, value)
 
     def selectionValue(self, name, selection):
-        if name.startswith("axial"):
-            return PathOpGui.TaskPanelHeightsPage.selectionZLevel(self, self.obj, selection)
+        """What the one selected feature gives a limit, or None."""
         if len(selection) != 1 or len(selection[0].SubObjects) != 1:
             return None
-        sub = selection[0].SubObjects[0]
-        radius = None
-        if sub.ShapeType == "Vertex":
-            radius = math.hypot(sub.Point.x, sub.Point.y)
-        elif sub.ShapeType in ("Edge", "Face"):
-            geometry = sub.Curve if sub.ShapeType == "Edge" else sub.Surface
-            if isinstance(geometry, (Part.Circle, Part.Cylinder)):
-                axis = geometry.Axis
-                center = geometry.Center
-                if (abs(abs(axis.z) - 1) < 1e-7
-                        and math.hypot(center.x, center.y) < 1e-7):
-                    radius = geometry.Radius
-            elif (sub.ShapeType == "Edge" and isinstance(geometry, Part.Line)
-                  and len(sub.Vertexes) == 2):
-                a, b = [v.Point for v in sub.Vertexes]
-                if math.hypot(a.x - b.x, a.y - b.y) < 1e-7:
-                    radius = math.hypot(a.x, a.y)
-        return radius
+        return PathTurnSnap.limit(name, selection[0].SubObjects[0])
 
     def updateSelection(self, obj, selection):
         for name in self.widgets:
@@ -185,8 +167,8 @@ class TaskPanelContainment(PathOpGui.TaskPanelPage):
         value = self.selectionValue(name, FreeCADGui.Selection.getSelectionEx())
         if value is None:
             PathLog.warning(FreeCAD.Qt.translate(
-                "PathTurn", "Select a vertex, an axial edge or a spindle-centred circle/cylinder "
-                "for a radial limit; select a vertex or horizontal edge/face for an axial limit."))
+                "PathTurn", "Select one face, edge or point of the model. A radius needs one that is round "
+                "about the spindle."))
             return
         self.setCoordinate(name, value)
 

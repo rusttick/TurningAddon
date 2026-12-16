@@ -34,8 +34,11 @@ class FinishTest(unittest.TestCase):
         return operation
 
     def run_operation(self, operation):
+        """What is stored, with its one cut's own entries beside the rest."""
         operation.Proxy.execute(operation)
-        return json.loads(operation.FinishProgram)
+        stored = json.loads(operation.FinishProgram)
+        (cut,) = stored["cuts"]
+        return {**stored, **cut}
 
     def refused(self, operation):
         with self.assertRaises(RuntimeError) as refusal:

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="236" viewBox="0 0 500 236">
+  <title>What G40 follows: the centre of the nose, or the touched-off tip</title>
+  <text x="120" y="16" fill="#2e3436" font-family="sans-serif" font-size="12" text-anchor="middle" font-weight="bold">Nose centre</text>
+  <path d="M 10,90 L 230,90" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-dasharray="4,3"/>
+  <path d="M 100,30 L 100,170" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-dasharray="4,3"/>
+  <path d="M 75.56,98.84 L 112,140 L 168,120 L 108.84,65.56" fill="#a3a8ab" stroke="none"/>
+  <circle cx="100" cy="90" r="26" fill="#d3d7cf" stroke="#2e3436" stroke-width="1.4"/>
+  <circle cx="100" cy="90" r="4.5" fill="#5fa80f"/>
+  <path d="M 67,64 L 81,64" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <path d="M 74,57 L 74,71" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <text x="10" y="190" fill="#2e3436" font-family="sans-serif" font-size="10">The readout shows the tip, one radius off,</text>
+  <text x="10" y="204" fill="#2e3436" font-family="sans-serif" font-size="10">so a wrong radius shows.</text>
+  <text x="375" y="16" fill="#2e3436" font-family="sans-serif" font-size="12" text-anchor="middle" font-weight="bold">Tool tip</text>
+  <path d="M 265,90 L 485,90" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-dasharray="4,3"/>
+  <path d="M 355,30 L 355,170" fill="none" stroke="#2e3436" stroke-width="0.8" stroke-dasharray="4,3"/>
+  <path d="M 356.56,124.84 L 393,160 L 449,142 L 389.84,91.56" fill="#a3a8ab" stroke="none"/>
+  <circle cx="381" cy="116" r="26" fill="#d3d7cf" stroke="#2e3436" stroke-width="1.4"/>
+  <circle cx="355" cy="90" r="4.5" fill="#5fa80f"/>
+  <path d="M 347,90 L 363,90" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <path d="M 355,82 L 355,98" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <text x="265" y="190" fill="#2e3436" font-family="sans-serif" font-size="10">The readout shows the same</text>
+  <text x="265" y="204" fill="#2e3436" font-family="sans-serif" font-size="10">whatever the radius is.</text>
+  <circle cx="16" cy="228" r="4.5" fill="#5fa80f"/>
+  <text x="26" y="232" fill="#2e3436" font-family="sans-serif" font-size="10">where the file says</text>
+  <path d="M 155,228 L 169,228" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <path d="M 162,221 L 162,235" fill="none" stroke="#cc0000" stroke-width="2"/>
+  <text x="176" y="232" fill="#2e3436" font-family="sans-serif" font-size="10">the tip, which the readout shows</text>
+</svg>

@@ -204,30 +204,21 @@ class ObjectTurnGroove(PathTurnBase.ObjectOp):
         self.profile = one_profile(self, obj)
         return []
 
-    def _earlier_roughing(self, obj, mode):
-        """The Turn Rough operations before this one in the job that cut that side and will be posted."""
-        from PathTurnScripts.PathTurnRough import ObjectTurnRough
-
-        found = []
-        for other in PathUtils.findParentJob(obj).Operations.Group:
-            if other == obj:
-                break
-            if (isinstance(getattr(other, "Proxy", None), ObjectTurnRough) and getattr(other, "Active", True)
-                    and str(other.Mode) == mode and other.CutProgram):
-                found.append(other)
-        return found
-
     def _stands_at(self, obj, stock):
         """How far out material may stand over a groove outside, mm: the stock, or what an earlier roughing left."""
+        from PathTurnScripts.PathTurnRough import earlier_roughing
+
         groove = self.found.groove
         edges = max(groove.front_wall[0].start.x, groove.back_wall[-1].end.x)
-        for other in self._earlier_roughing(obj, "External"):
+        for other in earlier_roughing(obj, "External"):
             if (other.FinalDepth.Value <= groove.back and other.StartDepth.Value >= groove.front
                     and other.MinDiameter.Value / 2 <= edges):
                 return min(stock, edges + other.StockToLeave)
         return stock
 
     def op_generate_gcode(self, obj, turnTool):
+        from PathTurnScripts.PathTurnRough import left_by_roughing
+
         low, high, back, _ = self._box(obj)
         width, place, groove = self._width(obj), self.found, self.found.groove
         job = PathUtils.findParentJob(obj)
@@ -243,7 +234,7 @@ class ObjectTurnGroove(PathTurnBase.ObjectOp):
             stands = self._stands_at(obj, stock)
         else:
             # The bore is there already, at its size or with what roughing leaves on it.
-            left = max((other.StockToLeave for other in self._earlier_roughing(obj, "Internal")), default=0.0)
+            left = left_by_roughing(obj, "Internal")
             hole = narrowest(place.inside, groove.back + JUST_INSIDE) - left
             if hole - clear <= 0:
                 raise RuntimeError(translate("The bore in front of the groove is too small for a tool to go in."))

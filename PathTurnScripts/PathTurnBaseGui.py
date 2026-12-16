@@ -25,7 +25,7 @@ from PathTurnScripts import PathTurnHelp, PathTurnHelpGui
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
-from PathTurnScripts import PathTurnControllerGui
+from PathTurnScripts import PathTurnControllerGui, PathTurnMachineGui
 from PathTurnScripts.PathTurnControllerGui import TaskPanelToolPage
 from PathTurnScripts.PathTurnToolBit import post_from_parameters
 
@@ -45,6 +45,7 @@ for _iconFile in os.listdir(_iconDir):
         FreeCADGui.addIcon(":/icons/" + _iconFile, _svg, "SVG")
 
 PathTurnControllerGui.install()
+PathTurnMachineGui.install()
 
 LOGLEVEL = False
 
@@ -57,14 +58,23 @@ else:
 _path_selection = PathSelection.select
 
 
-class ThreadFaceGate(PathSelection.PathBaseGate):
-    """Lets through what a thread can be cut on: a cylinder about the spindle axis, outside or a bore."""
+class SnapGate(PathSelection.PathBaseGate):
+    """Lets through what can set a limit on the Containment tab: any point, edge or face of a model."""
+
+    def allow(self, doc, obj, sub):
+        return bool(sub) and hasattr(obj, "Shape") and sub.startswith(("Vertex", "Edge", "Face"))
+
+
+class ThreadFaceGate(SnapGate):
+    """Lets through what a thread can be cut on, a cylinder about the spindle axis, and points and edges for limits."""
 
     def allow(self, doc, obj, sub):
         from .PathTurnThread import thread_face
 
-        if not sub or not hasattr(obj, "Shape"):
+        if not super().allow(doc, obj, sub):
             return False
+        if not sub.startswith("Face"):
+            return True
         try:
             thread_face(obj.Shape, sub)
         except ValueError:
@@ -87,6 +97,10 @@ class GrooveFaceGate(PathSelection.PathBaseGate):
         return True
 
 
+def snapselect():
+    FreeCADGui.Selection.addSelectionGate(SnapGate())
+
+
 def threadselect():
     FreeCADGui.Selection.addSelectionGate(ThreadFaceGate())
 
@@ -100,6 +114,8 @@ def _select_with_turning_fallback(op):
         return threadselect
     if op == "TurnGroove":
         return grooveselect
+    if op in ("TurnFace", "TurnRough", "TurnFinish", "TurnPartoff", "TurnProfile"):
+        return snapselect  # FreeCAD's own lets through what can be drilled
     if op in ("TurnDrill", "TurnChamfer"):
         return PathSelection.profileselect
     try:

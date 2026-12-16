@@ -18,9 +18,14 @@ NOSE_CENTRE, TOOL_TIP = "Nose centre", "Tool tip"
 TOWARD_AXIS, AWAY_FROM_AXIS = "Toward the axis", "Away from the axis"
 
 
-def _setting(default, source: str, label: str = "", help: str = "", **limits):
-    """A setting and its source. With a label the machine editor shows it; `limits` are the editor's."""
-    return field(default=default, metadata={"source": source, "label": label, "help": help, "limits": limits})
+def _setting(default, source: str, label: str = "", help: str = "", known: str = "", **limits):
+    """A setting and its source. With a label the machine editor shows it; `limits` are the editor's.
+
+    `help` says what the setting does and `known` how far its value is proven, both for a reader who
+    has forgotten everything. How to find the value out is in PathTurnMachineHelp.py.
+    """
+    return field(default=default, metadata={
+        "source": source, "label": label, "help": help, "known": known, "limits": limits})
 
 
 @dataclass(frozen=True)
@@ -37,11 +42,14 @@ class Machine:
     minimum_segment_inch: float = _setting(
         0.0005, "0.0003 ran under G41 round outside corners (round 3 D2), 0.0002 failed under G40 (round 2 C3); "
                 "this keeps clear of the failure", "Shortest segment (in)",
-        "The shortest line or arc the control takes under nose radius compensation. Shorter ones are "
-        "merged into their neighbours.", min=0.0001, max=0.1, decimals=4)
+        "The shortest line or arc the file may hold. Shorter ones are joined to their neighbours, which moves the "
+        "cut by less than this length.",
+        "0.0003 ran and 0.0002 stopped the control, both in the air.", min=0.0001, max=0.1, decimals=4)
     feed_in_inch: float = _setting(
         1 / MM_PER_INCH, "program choice: 1 mm", "Fed approach (in)",
-        "How far short of the material a rapid stops, beyond the nose radius. The rest is fed.",
+        "How far short of the stock a rapid move ends. The rest of the way is at cutting feed, so a bar a little "
+        "larger than you said is met by a slow tool. 0.0394 is 1 mm.",
+        "A choice, not a fact about the control.",
         min=0.0, max=1.0, decimals=4)
     maximum_arc_degrees: float = _setting(
         120.0, "ARC event keeps end points, radius and direction, not the centre (round 1); "
@@ -51,9 +59,10 @@ class Machine:
               "2). Fanuc and Haas have both the other way round")
     g40_follows: str = _setting(
         NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports; D3 is to prove it in metal",
-        "G40 follows", "The point of the tool that goes where the file says with no compensation, when the tool table "
-        "has a nose radius. With the tool's tip the radius check cannot show a wrong radius, so it is left out. "
-        "Machine test D3.", choices=(NOSE_CENTRE, TOOL_TIP))
+        "G40 follows", "Which point of the tool goes where the file says when compensation is off. The radius check "
+        "rests on it: only where G40 follows the nose centre does the readout show a wrong radius. With Tool tip "
+        "the check is left out of the file.",
+        "Read off the display in an air run. Not yet proven by a cut.", choices=(NOSE_CENTRE, TOOL_TIP))
     block_numbers: bool = _setting(
         True, "program choice; an event's comment field shows its block's N number (round 2)")
     block_number_start: int = _setting(10, "program choice")
@@ -71,27 +80,32 @@ class Machine:
     radius_check: bool = _setting(
         True, "program choice; M00 is the manual's program stop (12.12.2), not yet tried at the lathe",
         "Radius check at tool changes", "After each tool change the tool goes to a point clear of the part and the "
-        "program stops. The readout must show the numbers in the file's header: if not, the radius in the control's "
-        "tool table is wrong. Press GO to carry on.")
+        "program stops. The readout must show the numbers in the file's header. If it does not, the radius in the "
+        "lathe's tool table is wrong: correct it and start again. If it does, press GO.",
+        "The manual lists M00 as a stop. Not yet tried.")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
                 "sets the thread's depth. G138 opens, with the minor diameter it gives (round 3 D5)",
-        "Thread cycle", "G138 gives the control the whole thread, and it plans the passes. G92 gives it one X "
-        "for each pass, and cannot cut inside threads.", choices=("G138", "G92"))
+        "Thread cycle", "How a thread is written. G138 gives the control the whole thread and it plans the passes. "
+        "G92 lists the diameter of every pass, and cannot cut a thread in a bore.",
+        "G138 opens at the lathe. Not yet cut. G92 has not been tried.", choices=("G138", "G92"))
     thread_infeed_overruns: bool = _setting(
         True, "not known: whether thread passes cut at a plunge angle end beyond Z END. Assumed so, by "
               "the thread depth times the tangent of the angle, until round 3 D4 says",
-        "Thread passes run past Z END", "On: passes at a plunge angle are taken to end beyond the thread's end, by "
-        "its depth times the tangent of the angle, and the thread is kept that much farther from a shoulder. "
-        "Machine test D4.")
+        "Thread passes run past Z END", "Passes that move in at an angle start nearer the chuck the deeper they go. "
+        "On: they are taken to end nearer the chuck too, and a thread is kept that much farther from a shoulder. Off: "
+        "they all end at the same Z.",
+        "Not known. On is the safe choice.")
     thread_end: str = _setting(
         NOT_KNOWN, "not known: round 3 D4", "Thread ending in material",
-        "What a thread with no relief ends in: a groove that fades out, or a ring of full depth all the way "
-        "round. The Turn Thread panel and the posted file say so. Machine test D4.", choices=(NOT_KNOWN, FADES, RING))
+        "What the control leaves where a thread stops with no relief to end in. It changes only what the Turn "
+        "Thread panel and the file's header tell you.",
+        "Not known.", choices=(NOT_KNOWN, FADES, RING))
     internal_pull_out: str = _setting(
         TOWARD_AXIS, "seen in an air run (round 3 D6)", "Inside threads pull out",
-        "Which way the tool moves at the end of a pass in a bore. Away from the axis it would hit the part, so "
-        "inside threads are then refused. Not known: the posted file says to air run it first.",
+        "Which way the tool moves at the end of a thread pass in a bore. Away from the axis it would hit the part, "
+        "so threads in a bore are then refused. With Not known the file's header says to air run it first.",
+        "Seen in an air run.",
         choices=(NOT_KNOWN, TOWARD_AXIS, AWAY_FROM_AXIS))
     line_end: str = _setting(
         "\r\n", "manual 12.12.2 note 3; a line feed alone opens as well (round 3 D8)")
@@ -167,7 +181,7 @@ class Machine:
     def editable(cls) -> list[dict]:
         """The settings a machine definition may hold, as FreeCAD's machine editor takes them."""
         kinds = {bool: "bool", float: "float", str: "choice"}
-        return [{"name": f.name, "type": kinds[type(f.default)], "label": f.metadata["label"], "default": f.default,
+        return [{"name": f.name, "known": f.metadata["known"], "type": kinds[type(f.default)], "label": f.metadata["label"], "default": f.default,
                  "help": f.metadata["help"],
                  **{name: list(value) if name == "choices" else value for name, value in f.metadata["limits"].items()}}
                 for f in fields(cls) if f.metadata["label"]]

@@ -102,6 +102,10 @@ class PostTest(unittest.TestCase):
         now = processor.export2()[0][1]
         finish = next(op for op in job.Operations.Group if hasattr(op, "FinishProgram"))
         stored = json.loads(finish.FinishProgram)
+        (cut,) = stored.pop("cuts")
+        stored.update(version=2, **cut)
+        finish.FinishProgram = json.dumps(stored)
+        self.assertEqual(processor.export2()[0][1], now)
         stored.update(version=1, compensation={"left": "G41", "right": "G42"}[stored.pop("side")])
         finish.FinishProgram = json.dumps(stored)
         self.assertEqual(processor.export2()[0][1], now)

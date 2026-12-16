@@ -126,12 +126,11 @@ def describe(page, operation, variant=""):
         elif isinstance(other, TaskPanelContainment):
             tips, shown = PathTurnHelp.CONTAINMENT_FIELDS, PathTurnHelp.containment_tab(operation)
             for name in PathTurnHelp.LIMITS:
-                side = "radial" if name.startswith("radial") else "axial"
-                getattr(other.form, name + "Set").setToolTip(rich(PathTurnHelp.LIMIT_BUTTONS[side]))
+                getattr(other.form, name + "Set").setToolTip(rich(PathTurnHelp.LIMIT_BUTTONS[name]))
         elif other.panelTitle == "Tool":
             tips, shown = PathTurnHelp.TOOL_FIELDS, PathTurnHelp.tool_tab()
         elif isinstance(other, PathOpGui.TaskPanelBaseGeometryPage):
-            tips, shown = PathTurnHelp.FACE_FIELDS, PathTurnHelp.face_tab(operation)
+            tips, shown = PathTurnHelp.face_fields(operation), PathTurnHelp.face_tab(operation)
         else:
             continue
         set_tooltips(other.form, tips)

@@ -48,7 +48,7 @@ class VnmgInMvjnrTest(unittest.TestCase):
         if final_depth is not None:
             set_limit(operation, "FinalDepth", final_depth * IN)
         operation.Proxy.execute(operation)
-        return Contour.from_data(json.loads(operation.FinishProgram)["path"])
+        return Contour.from_data(json.loads(operation.FinishProgram)["cuts"][0]["path"])
 
     def test_the_tool_library_offers_it(self):
         presets = {preset.values["name"]: preset for preset in PathTurnAdapter.tool_shape_presets()}
@@ -124,7 +124,7 @@ class WnmgInMwlnrTest(unittest.TestCase):
         operation = PathTurnFinish.Create("TurnFinish", parentJob=job)
         operation.ToolController = controller
         operation.Proxy.execute(operation)
-        return Contour.from_data(json.loads(operation.FinishProgram)["path"])
+        return Contour.from_data(json.loads(operation.FinishProgram)["cuts"][0]["path"])
 
     def test_the_tool_library_offers_it(self):
         presets = {preset.values["name"]: preset for preset in PathTurnAdapter.tool_shape_presets()}

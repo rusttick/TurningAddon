@@ -42,6 +42,7 @@ protolathe/                plain Python, no FreeCAD import (new)
   arcs.py                  long-arc split, minimum segment
   clip.py                  cut a contour down to an operation's limits
   offset.py                exact offset of lines and arcs (nose-centre path)
+  faces.py                 some faces of a contour: the runs they make, where the nose fits, the way in
   bore.py                  working inside a bore: where a thread in it ends, the way out, the bar's room
   threads.py               a thread as one G138 block, or G92; the depth a class asks for; where a
                            thread on a diameter begins and ends
@@ -51,7 +52,7 @@ protolathe/                plain Python, no FreeCAD import (new)
   converter.py             model of the control's .CAM → event conversion
 PathTurnScripts/
   PathTurnSection.py       solid → exact contour (new)
-  PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py (new)
+  PathTurnFinish.py        "Finish" operation, with PathTurnFinishGui.py: the panel and its Faces page (new)
   PathTurnHelp.py          the panels' tooltips and the text at the bottom of each tab; PathTurnHelpGui.py
                            shows them, with the diagrams (new)
   PathTurnController.py    what a Tool Controller means to turning: its users, the settings that count, copies;
@@ -68,6 +69,8 @@ Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set
 PathTurnScripts/PathTurnCuts.py   what Turn Rough and Turn Face share: checks, stored passes (new)
 PathTurnScripts/PathTurnRough.py  roughing, planned by protolathe/rough.py (rewritten)
 PathTurnScripts/PathTurnFace*.py  facing, and its panel (new)
+PathTurnScripts/PathTurnSnap.py  the limit a point, edge or face of the model gives (new)
+PathTurnScripts/PathTurnMachine*.py  explains a lathe in FreeCAD's machine editor (new)
 PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
 Tools/Bit/wnmg_mwlnr.fctb  tool preset: WNMG in a right-hand 95° OD holder, set up for Finish (new)
 Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
@@ -113,9 +116,21 @@ pyproject.toml             pytest and ruff settings for the desk tests
   It clips the contour to its limits (diameters and depths), which must leave one connected
   stretch; adds a straight lead-in, and a lead-out if asked, continuing the contour's direction
   at each end; offsets the result by the nose radius; and runs the reach check (§5). It stores
-  two things: `FinishProgram`, the part geometry with its approach and retract points, for the
+  two things: `FinishProgram`, the part geometry of each cut with its approach and retract points, for the
   post; and `Path`, the nose-centre path, for display and simulation. The post reads
   `FinishProgram` and ignores `Path`. An operation that fails leaves both empty.
+- **Finishing some faces.** With faces on the Faces page only those are cut, inside the limits; with none, the
+  whole contour, the front face included. Neighbours are one cut. Others are cuts of their own, outside with
+  the tool going along the stock between them and in a bore by way of its mouth. The profile is taken with one segment for
+  each face, so two faces on one diameter are told apart. The faces follow the model. A face on the side Mode
+  does not name, or on the back of the part, is refused by name.
+  - **Way in.** A cut that starts with the front face starts past the axis, as the whole contour does. Any other
+    is fed straight in along X, two nose radii plus the lead-in (0.5 mm at least) in front of the cut, then
+    follows Z to it. The rapid stops one nose radius, the machine's Fed approach and what Turn Rough leaves
+    short of that line; in a bore 0.5 mm takes the place of the Fed approach.
+  - **Beside a wall that is not selected** the cut stops, or starts, where the nose touches the wall. A shoulder
+    selected alone is reached along the diameter in front of it, at that diameter's own size.
+  - **Way out.** One nose radius off the surface and back from what is behind the cut, then out.
 - **Limits at a relief.** A final depth at the edge of a square relief ends the cut there: the
   relief's near wall faces the chuck and is left out.
 - **In and out of a bore.** The tool enters along Z from in front of the part. After the cut it
@@ -452,6 +467,13 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   The header of a deeper inside thread says to air run it.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
+**In FreeCAD's machine editor.** The settings with a label are on the Postprocessor tab, through the post's
+property schema. `PathTurnMachineGui.py` lays them out with their explanation and a Reset; a setting at the
+addon's value is not stored, so it follows the addon. FreeCAD's own settings for every post are marked internal,
+because this post reads none. Options, axes and toolheads get an introduction and tooltips, and what the post does
+not use is hidden. A machine with another post looks as FreeCAD made it. The text is in `PathTurnMachineHelp.py`, and
+what a setting does and how far it is proven stand beside its value in `protolathe/machine.py`: change them with it.
+
 ## 10. Feeds and speeds (later)
 
 FreeCAD 26.3 has a resolver (`Path/Tool/FeedsSpeeds/`) that asks a list of providers and writes
@@ -485,10 +507,10 @@ tests need no FreeCAD: `pytest` from the repository root.
   has not been opened and tried by hand yet.
 - If R differs between FreeCAD and the lathe, preview and cut disagree silently. The header
   and setup sheet are the only guard.
-- The control's tool table must have the right R for roughing too: the file holds the path of the
-  centre of the nose, and the control puts the tip one R past it.
-- LibLathe's passes run the full length of the stock unless the operation's limits stop them,
-  and nothing checks the chuck. Set the Rough operation's final depth.
+- Turn Rough cuts the full length of the stock unless its limits stop it, and nothing checks the chuck. Set
+  its final depth.
+- Between the cuts of selected faces the tool clears the stock, but on its way in to each only what Turn Rough
+  leaves. Faces that were not roughed first are met at a rapid.
 - A pull-out shorter than the thread is deep would drag the tool back through it (§9). Air run the
   first inside thread, and treat it as a test cut.
 - After a thread the control ends at the major diameter at Z BEGIN. The G00 that follows makes no

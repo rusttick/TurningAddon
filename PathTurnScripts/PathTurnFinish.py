@@ -6,16 +6,19 @@ exactly as modelled. `Path` is where the centre of the insert's nose goes, for d
 simulation; its arcs are chorded finely because the simulator takes straight moves only.
 
 Mode chooses the outside contour, or in Internal the bore's: from its mouth to its bottom, or to
-the back of the part.
+the back of the part. With faces selected only those are cut, neighbours in one go and the others
+each with its own way in and out: see protolathe/faces.py.
 """
 
 import itertools
 import json
 import math
 import re
+from typing import NamedTuple
 
 import FreeCAD
 import Path
+import Path.Op.Base as PathOp
 from liblathe.base.point import Point as LathePoint
 from liblathe.base.segment import Segment as LatheSegment
 from liblathe.base.segmentgroup import SegmentGroup
@@ -32,20 +35,47 @@ from PathTurnScripts.PathTurnBore import (
     smallest_bore,
     warn_unchecked_bar,
 )
-from PathTurnScripts.PathTurnSection import SectionError, turned_profile, where
-from protolathe.bore import way_out
-from protolathe.clip import clip, without_undercut_end
-from protolathe.contour import Arc, ContourError, Line, Point
+from PathTurnScripts.PathTurnSection import SectionError, is_turned, lies_on, turned_profile, where
+from protolathe.bore import mirrored, way_out
+from protolathe.clip import clip, stretches, without_undercut_end
+from protolathe.contour import JOIN, Arc, Contour, ContourError, Line, Point, distance
+from protolathe.faces import fitted, led_in, runs
 from protolathe.insert import FREE_ANGLE, steepest_descent, way_down
 from protolathe.offset import offset
 
 CHORD = 0.005  # mm: how far a chord of the displayed path may lie from its arc
 CLEARANCE = 0.01  # mm: the reach check holds the insert this far off the part; contact reads as a collision
+LEAST_LEAD = 0.5  # mm: a way in beside the part starts at least this far in front of the cut, whatever Lead-in is
 ON_CENTRE = 1e-3  # mm: the nose arc's centre must be this close to the tool's reference point
 
 
 def translate(context, text, disambig=None):
     return QtCore.QCoreApplication.translate(context, text, disambig)
+
+
+def length(value):
+    return FreeCAD.Units.Quantity(value, FreeCAD.Units.Length).UserString
+
+
+def finish_face(shape, sub):
+    """The face of that name, if it is turned about the spindle axis. Anything else raises ValueError."""
+    try:
+        face = shape.getElement(sub)
+    except Exception as error:  # FreeCAD raises several kinds for a name that is gone
+        raise ValueError(translate("PathTurn", "{face} is no longer on the model. Select it again.").format(
+            face=sub)) from error
+    if getattr(face, "ShapeType", "") != "Face" or not is_turned(face):
+        raise ValueError(translate("PathTurn", "Select faces of the model that are turned about the spindle axis."))
+    return face
+
+
+class Cut(NamedTuple):
+    """One stretch of the contour: what is wanted of it, and that with its way in and out."""
+
+    surface: Contour
+    path: Contour
+    selected: bool  # cut for its faces, so its neighbours are left alone
+    plunged: bool  # fed in along X first; otherwise it starts in front of the part
 
 
 def lathe_segments(contour):
@@ -85,7 +115,7 @@ def straight_moves(path):
     return moves
 
 
-def check_reach(contour, tool, moves):
+def check_reach(contour, tool, moves, advice=""):
     """Sweep the whole insert outline along the moves, (start, end, ...) held just off the part."""
     part = SegmentGroup()
     for segment in lathe_segments(contour):
@@ -98,8 +128,9 @@ def check_reach(contour, tool, moves):
         reason = str(error).split(": ", 1)[-1].split(" at origin")[0].split(":")[0]
         raise RuntimeError(translate(
             "PathTurn", "The insert cannot reach the contour near {place} ({reason}). Check the tool's "
-                        "rotation, or end the operation before this point.").format(
-                place=where(start.x, start.z), reason=reason)) from error
+                        "rotation, or {advice}.").format(
+                place=where(start.x, start.z), reason=reason, advice=advice or translate(
+                    "PathTurn", "end the operation before this point"))) from error
 
 
 class ObjectTurnFinish(PathTurnBase.ObjectOp):
@@ -112,6 +143,14 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
     def initOperation(self, obj):
         super().initOperation(obj)
         self._addFinishProperties(obj)
+
+    def opFeatures(self, obj):
+        return super().opFeatures(obj) | PathOp.FeatureBaseFaces
+
+    def onDocumentRestored(self, obj):
+        if not hasattr(obj, "Base"):  # saved before Finish took faces
+            self.addBaseProperty(obj)
+        super().onDocumentRestored(obj)
 
     def opOnDocumentRestored(self, obj):
         super().opOnDocumentRestored(obj)
@@ -139,6 +178,65 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
     def checks_the_bar(self, obj):
         return self._internal(obj)
 
+    def opRejectAddBase(self, obj, base, sub):
+        try:
+            finish_face(base.Shape, sub)
+        except ValueError as error:
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {error}\n")
+            return True
+        return False
+
+    @staticmethod
+    def selected(obj):
+        """The selected faces as (model object, face name)."""
+        return [(base, name) for base, names in (getattr(obj, "Base", None) or ()) for name in names or ("",)]
+
+    def _selected_runs(self, obj):
+        """The contour in one segment for each face, and the stretches of it the selected faces make.
+
+        ValueError says which face is not on the side Mode asks for.
+        """
+        picked = self.selected(obj)
+        if any(base != picked[0][0] for base, _ in picked):
+            raise ValueError(translate("PathTurn", "Select faces of one model only."))
+        shape = picked[0][0].Shape
+        faces = [(name, finish_face(shape, name)) for _, name in picked]
+        profile = turned_profile(shape, obj.Document, joined=False)
+        internal = self._internal(obj)
+        contour, other = (profile.inside, profile.outside) if internal else (profile.outside, profile.inside)
+        wanted = [False] * len(contour or ())
+        for name, face in faces:
+            on = [lies_on(segment, face) for segment in contour or ()]
+            if any(on):
+                wanted = [a or b for a, b in zip(wanted, on, strict=True)]
+                continue
+            if any(lies_on(segment, face) for segment in other or ()):
+                raise ValueError((translate(
+                    "PathTurn", "{face} is on the outside. Set Mode to External, or remove it.") if internal else translate(
+                    "PathTurn", "{face} is in the bore. Set Mode to Internal, or remove it.")).format(face=name))
+            raise ValueError(translate(
+                "PathTurn", "{face} cannot be cut from the front of the part. Remove it.").format(face=name))
+        return contour, runs(contour, wanted)
+
+    def face_summary(self, obj):
+        """What will be cut, in a line for the task panel."""
+        if not self.selected(obj):
+            if self._internal(obj):
+                return translate("PathTurn", "Cuts the whole bore. To cut only some of it, add its faces on the Faces tab.")
+            return translate("PathTurn", "Cuts the whole outside, <b>the front face included</b>. To leave a face "
+                                         "alone, add the others on the Faces tab.")
+        try:
+            _, stretches_ = self._selected_runs(obj)
+        except ValueError as error:  # SectionError is one
+            return str(error)
+        places = []
+        for run in stretches_:
+            depths = [z for item in run for z in (item.start.z, item.end.z)]
+            front, back = length(max(depths)), length(min(depths))
+            places.append(f"Z {front}" if front == back else translate("PathTurn", "Z {front} to {back}").format(
+                front=front, back=back))
+        return translate("PathTurn", "Cuts only the selected faces: {places}").format(places="; ".join(places))
+
     def opExecute(self, obj):
         obj.FinishProgram = ""  # a failed operation must leave nothing to post
         super().opExecute(obj)
@@ -162,72 +260,154 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
             self.contour = self.profile.inside
         return lathe_segments(self.contour)
 
+    def _limited(self, obj, contour, cutter):
+        # The limits straight from the properties: LibLathe's bound box keeps single precision.
+        return cutter(contour, obj.MinDiameter.Value / 2, obj.MaxDiameter.Value / 2,
+                      obj.FinalDepth.Value, obj.StartDepth.Value)
+
+    def _cuts(self, obj, nose, faces):
+        """What a nose of that radius cuts, in order: the whole contour, or `faces` from _selected_runs."""
+        outside, lead_in, lead_out = not self._internal(obj), obj.LeadIn.Value, obj.LeadOut.Value
+        if faces is None:
+            surface = without_undercut_end(
+                self._limited(obj, self.contour, clip), obj.FinalDepth.Value, outside=outside)
+            return [Cut(surface, surface.extended(lead_in, lead_out), selected=False, plunged=False)]
+
+        from PathTurnScripts.PathTurnRough import left_by_roughing
+
+        part, wanted = faces
+        left = left_by_roughing(obj, str(obj.Mode))
+        # How far the nose stays off the line of the cut until it is fed.
+        room = left + (PathTurnBase.control_profile(obj).feed_in if outside else BACK_OFF)
+        span = 2 * max(max(item.start.x, item.end.x) for item in part) + 1.0
+
+        def seen(contour):  # a bore is worked out as the outside of a part
+            return contour if outside else mirrored(contour, span)
+
+        cuts = []
+        for run in wanted:
+            for stretch in self._limited(obj, run, stretches):
+                surface = without_undercut_end(stretch, obj.FinalDepth.Value, outside=outside)
+                at_the_front = distance(surface.start, part.start) <= JOIN
+                surface = fitted(seen(surface), seen(part), nose)
+                if at_the_front:
+                    path = surface.extended(lead_in, lead_out)
+                else:
+                    path = led_in(surface.extended(0.0, lead_out), nose, max(lead_in, LEAST_LEAD, left), room,
+                                  math.inf if outside else span)
+                cuts.append(Cut(seen(surface), seen(path), selected=True, plunged=not at_the_front))
+        if not cuts:
+            raise ContourError("the limits leave nothing of the selected faces to cut")
+        return cuts
+
     def op_generate_gcode(self, obj, turnTool):
         internal = self._internal(obj)
         tool = turnTool.get_segmentgroup()
         nose = round(nose_radius(tool.getSegments()), 6)  # LibLathe keeps single precision
         try:
-            # The limits straight from the properties: LibLathe's bound box keeps single precision.
-            cut = clip(self.contour, obj.MinDiameter.Value / 2, obj.MaxDiameter.Value / 2,
-                       obj.FinalDepth.Value, obj.StartDepth.Value)
-            cut = without_undercut_end(cut, obj.FinalDepth.Value, outside=not internal)
-            cut = cut.extended(obj.LeadIn.Value, obj.LeadOut.Value)
-            path = offset(cut, nose, left=not internal)
-            held_off = offset(cut, nose + CLEARANCE, left=not internal)
-        except ContourError as error:
+            faces = self._selected_runs(obj) if self.selected(obj) else None
+            cuts = self._cuts(obj, nose, faces)
+            paths = [offset(cut.path, nose, left=not internal) for cut in cuts]
+            # For the checks, the same for a nose that much larger: off the surfaces beside the cut as well.
+            held_off = [offset(cut.path, nose + CLEARANCE, left=not internal)
+                        for cut in self._cuts(obj, nose + CLEARANCE, faces)]
+        except ValueError as error:  # ContourError and SectionError are both
             raise RuntimeError(str(error)) from error
 
         job = PathUtils.findParentJob(obj)
         stock = job.Stock.Shape.BoundBox
         clearance = job.SetupSheet.SafeHeightOffset.Value
-        x_clear = max(stock.XMax, max(max(s.start.x, s.end.x) for s in path)) + clearance
+        x_clear = max(stock.XMax, *(max(s.start.x, s.end.x) for path in paths for s in path)) + clearance
         z_safe = stock.ZMax + clearance
+        rapids = self._bore_rapids if internal else self._outside_rapids
+        ways = [rapids(cut, path, nose, x_clear, z_safe) for cut, path in zip(cuts, paths, strict=True)]
+        # Outside the stock the tool goes straight from one cut to the next, and in a bore by way of its mouth.
+        aside = (x_clear, z_safe)
+        ways[0][0].insert(0, aside)
+        if ways[-1][1][-1] != aside:
+            ways[-1][1].append(aside)
+
         if internal:
-            # In along Z from in front of the part, and back out that way, clear of what was cut.
-            approach = [(x_clear, z_safe), (path.start.x, z_safe)]
-            retract = [tuple(point) for point in way_out(path, BACK_OFF, z_safe)] + [(x_clear, z_safe)]
             ensure_smallest_bore(obj.ToolController)
-            moves = self._bore_moves(held_off, z_safe)
+            moves = [move for cut, path in zip(cuts, held_off, strict=True)
+                     for move in self._bore_moves(cut, path, nose, z_safe)]
             check_near_wall(self.contour, tool, moves, translate(
                 "PathTurn", "The insert cannot reach the bore near {place} ({reason}). Check the tool's rotation, "
                             "or end the operation before this point."))
             check_far_side(self.contour, tool, moves, nose, smallest_bore(obj.ToolController))
             warn_unchecked_bar(obj, obj.ToolController)
         else:
-            approach, retract = self._outside_rapids(cut, path, x_clear, z_safe)
-            check_reach(self.contour, tool, straight_moves(held_off))
-        self._warn_of_rubbing(obj, tool, cut, nose, internal)
+            for cut, path in zip(cuts, held_off, strict=True):
+                moves = straight_moves(path)
+                if cut.selected:
+                    moves += itertools.pairwise([path.end, *self._back_off(path, nose, x_clear)])
+                if cut.plunged:
+                    moves.insert(0, (Point(x_clear, path.start.z), path.start))
+                check_reach(self.contour, tool, moves, advice=translate(
+                    "PathTurn", "leave out the face there") if cut.selected else "")
+        for cut in cuts:
+            self._warn_of_rubbing(obj, tool, cut.surface, nose, internal)
 
         feed = obj.ToolController.HorizFeed.Value
         commands = [Path.Command("G18")]
-        commands += [Path.Command("G0", {"X": x, "Z": z}) for x, z in approach]
-        commands.append(Path.Command("G0", {"X": path.start.x, "Z": path.start.z}))
-        commands += [Path.Command("G1", {"X": end.x, "Z": end.z, "F": feed}) for _, end, _ in straight_moves(path)]
-        commands += [Path.Command("G0", {"X": x, "Z": z}) for x, z in retract]
+        for path, (approach, retract) in zip(paths, ways, strict=True):
+            commands += [Path.Command("G0", {"X": x, "Z": z}) for x, z in approach]
+            commands.append(Path.Command("G0", {"X": path.start.x, "Z": path.start.z}))
+            commands += [Path.Command("G1", {"X": end.x, "Z": end.z, "F": feed}) for _, end, _ in straight_moves(path)]
+            commands += [Path.Command("G0", {"X": x, "Z": z}) for x, z in retract]
         self.commandlist.extend(commands)
 
         obj.FinishProgram = json.dumps({
-            "version": 2,
+            "version": 3,
             # Toward the chuck the tool is left of the travel outside the part, and right of it in a bore.
             "side": "right" if internal else "left",
             "nose_radius": nose,
-            "approach": approach,
-            "path": cut.to_data(),
-            "retract": retract,
+            "cuts": [{"approach": approach, "path": cut.path.to_data(), "retract": retract}
+                     for cut, (approach, retract) in zip(cuts, ways, strict=True)],
         })
 
     @staticmethod
-    def _outside_rapids(cut, path, x_clear, z_safe):
-        # Come down onto the start from the side the tool is on: along Z onto a face, along X onto a diameter.
-        heading = cut[0].heading()
-        onto_a_face = abs(heading[0]) > abs(heading[1])
-        approach = [(x_clear, z_safe), (path.start.x, z_safe) if onto_a_face else (x_clear, path.start.z)]
-        return approach, [(x_clear, path.end.z), (x_clear, z_safe)]
+    def _back_off(path, nose, x_clear):
+        """The way out of a selected cut outside: off the surface and away from a wall behind it, then along X."""
+        (hx, hz), gap = path[-1].heading(at_end=True), max(nose, BACK_OFF)
+        along = gap if abs(hz) >= abs(hx) else 0.0  # after a face there is only its own side to leave by
+        off = Point(path.end.x - hz * gap - hx * along, path.end.z + hx * gap - hz * along)
+        return [off, Point(x_clear, off.z)]
+
+    @classmethod
+    def _outside_rapids(cls, cut, path, nose, x_clear, z_safe):
+        if cut.plunged:
+            approach = [(x_clear, path.start.z)]
+        else:
+            # Come down onto the start from the side the tool is on: along Z onto a face, along X onto a diameter.
+            heading = cut.path[0].heading()
+            onto_a_face = abs(heading[0]) > abs(heading[1])
+            approach = [(path.start.x, z_safe) if onto_a_face else (x_clear, path.start.z)]
+        if cut.selected:
+            return approach, [tuple(point) for point in cls._back_off(path, nose, x_clear)]
+        return approach, [(x_clear, path.end.z)]
+
+    @classmethod
+    def _bore_rapids(cls, cut, path, nose, x_clear, z_safe):
+        # In along Z from in front of the part, and back out that way, clear of what was cut.
+        return [(path.start.x, z_safe)], [tuple(point) for point in cls._out_of_bore(cut, path, nose, z_safe)]
 
     @staticmethod
-    def _bore_moves(path, z_safe):
+    def _out_of_bore(cut, path, nose, z_safe):
+        if not cut.selected:
+            return way_out(path, BACK_OFF, z_safe)
+        gap = max(nose, BACK_OFF)
+        # The way in is nearer the axis than anything it cut.
+        out = way_out(Contour(path.segments[1:]) if cut.plunged else path, gap, z_safe)
+        hx, hz = path[-1].heading(at_end=True)
+        if abs(hz) >= abs(hx):  # away from a floor behind the cut too
+            out = [Point(point.x, point.z - hz * gap) for point in out[:-1]] + out[-1:]
+        return out
+
+    @classmethod
+    def _bore_moves(cls, cut, path, nose, z_safe):
         """Every move made inside the bore: in, along the cut and out."""
-        stops = [path.end, *way_out(path, BACK_OFF, z_safe)]
+        stops = [path.end, *cls._out_of_bore(cut, path, nose, z_safe)]
         return [(Point(path.start.x, z_safe), path.start), *((a, b) for a, b, _ in straight_moves(path)),
                 *itertools.pairwise(stops)]
 

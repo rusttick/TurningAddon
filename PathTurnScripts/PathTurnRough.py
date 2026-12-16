@@ -153,6 +153,23 @@ class ObjectTurnRough(CutsOp):
             label=obj.Label, places=places))
 
 
+def earlier_roughing(obj, mode):
+    """The Turn Rough operations before this one in the job that cut that side and will be posted."""
+    found = []
+    for other in PathUtils.findParentJob(obj).Operations.Group:
+        if other == obj:
+            break
+        if (isinstance(getattr(other, "Proxy", None), ObjectTurnRough) and getattr(other, "Active", True)
+                and str(other.Mode) == mode and other.CutProgram):
+            found.append(other)
+    return found
+
+
+def left_by_roughing(obj, mode):
+    """The most those leave on the part, mm."""
+    return max((other.StockToLeave for other in earlier_roughing(obj, mode)), default=0.0)
+
+
 def SetupProperties():
     return ["Mode", "PassOffset", "AllowGrooving"]
 

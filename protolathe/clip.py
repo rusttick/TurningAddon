@@ -45,12 +45,8 @@ def _point(segment: Segment, fraction: float) -> Point:
     return segment.point_at(fraction * segment.sweep)
 
 
-def clip(contour: Contour, x_min: float, x_max: float, z_min: float, z_max: float) -> Contour:
-    """The stretch of the contour inside the limits (radius x and Z, mm; the limits included).
-
-    The limits must leave one connected stretch: an operation cuts one pass. Raises
-    ContourError when nothing is left or when the contour leaves the limits and comes back.
-    """
+def stretches(contour: Contour, x_min: float, x_max: float, z_min: float, z_max: float) -> list[Contour]:
+    """Every stretch of the contour inside the limits (radius x and Z, mm; the limits included), in order."""
     limits = (x_min, x_max, z_min, z_max)
 
     def inside(point: Point) -> bool:
@@ -75,14 +71,24 @@ def clip(contour: Contour, x_min: float, x_max: float, z_min: float, z_max: floa
             else:
                 runs.append([piece])
             joined = True
+    return [Contour(run) for run in runs]
+
+
+def clip(contour: Contour, x_min: float, x_max: float, z_min: float, z_max: float) -> Contour:
+    """The one stretch of the contour inside the limits.
+
+    The limits must leave one connected stretch: it is cut in one pass. Raises ContourError when
+    nothing is left or when the contour leaves the limits and comes back.
+    """
+    runs = stretches(contour, x_min, x_max, z_min, z_max)
     if not runs:
         raise ContourError("the limits leave nothing of the contour to cut")
     if len(runs) > 1:
-        gap = runs[0][-1].end
+        gap = runs[0].end
         raise ContourError(
             f"the limits leave {len(runs)} separate stretches of the contour; the first ends at "
             f"radius {gap.x:.4f} Z{gap.z:.4f} mm")
-    return Contour(runs[0])
+    return runs[0]
 
 
 def without_undercut_end(contour: Contour, z_min: float, outside: bool) -> Contour:

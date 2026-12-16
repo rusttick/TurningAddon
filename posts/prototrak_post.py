@@ -15,7 +15,7 @@ import math
 import FreeCAD
 import Path
 from Path.Post import PostList
-from Path.Post.Processor import SCOPE_MACHINE, PostProcessor
+from Path.Post.Processor import SCOPE_INTERNAL, SCOPE_MACHINE, PostProcessor
 
 from protolathe.cam import Feed, Finish, Passes, Spindle, program, side_code
 from protolathe.contour import Contour, Point
@@ -31,9 +31,17 @@ FEET_PER_METRE = 1000 / 304.8
 class Prototrak(PostProcessor):
     """ProtoTRAK SLX (.CAM) post processor."""
 
+    turning_settings = True  # the machine editor explains this post's settings: see PathTurnMachineGui.py
+
+    @classmethod
+    def get_common_property_schema(cls):
+        """FreeCAD's settings for every post. This one reads none of them, so the machine editor does not show them."""
+        return [{**setting, "scope": SCOPE_INTERNAL} if setting.get("scope", SCOPE_MACHINE) == SCOPE_MACHINE else setting
+                for setting in super().get_common_property_schema()]
+
     @classmethod
     def get_property_schema(cls):
-        """What is still open about the control, for FreeCAD's machine editor: see protolathe/machine.py."""
+        """What may differ from one control to another, for FreeCAD's machine editor: see protolathe/machine.py."""
         return [{**setting, "scope": SCOPE_MACHINE, "label": translate("CAM", setting["label"]),
                  "help": translate("CAM", setting["help"])} for setting in Machine.editable()]
 
@@ -317,16 +325,16 @@ class Prototrak(PostProcessor):
                     label=operation.Label))
         stored = json.loads(operation.FinishProgram)
         spindle, feed, limit = self._speed_and_feed(operation, controller, machine)
-        nose = stored["nose_radius"] * machine.per_mm
-        cut = Finish(
-            tool=tool, side=self._side(stored), spindle=spindle, feed=feed,
-            path=Contour.from_data(stored["path"]),
-            approach=tuple(Point(*point) for point in stored["approach"]),
-            retract=tuple(Point(*point) for point in stored["retract"]))
+        nose, side = stored["nose_radius"] * machine.per_mm, self._side(stored)
+        cuts = [Finish(
+            tool=tool, side=side, spindle=spindle, feed=feed, path=Contour.from_data(cut["path"]),
+            approach=tuple(Point(*point) for point in cut["approach"]),
+            retract=tuple(Point(*point) for point in cut["retract"]))
+            for cut in stored.get("cuts") or [stored]]  # before version 3 there was one cut
         inside = str(getattr(operation, "Mode", "")) == "Internal"
-        note = (f"T{tool} NOSE R{nose:.{machine.decimals}f} {side_code(cut.side, machine)} "
+        note = (f"T{tool} NOSE R{nose:.{machine.decimals}f} {side_code(side, machine)} "
                 f"{'ID' if inside else 'OD'}{limit}")
-        return cut, [note, *([self._bar_note(controller, tool, machine)] if inside else [])]
+        return cuts, [note, *([self._bar_note(controller, tool, machine)] if inside else [])]
 
     @staticmethod
     def _bar_note(controller, tool, machine):

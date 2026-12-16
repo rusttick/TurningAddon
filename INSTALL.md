@@ -44,30 +44,22 @@ A job needs a machine, and FreeCAD's job editor lists only machines saved in you
 1. Preferences, CAM, **Assets** page. Under **Machines** press **Add**.
 2. In the machine editor's **Template** list open the **TurningAddon** folder and pick
    **TRAK TRL 1630SX**.
-3. **Save**.
+3. Type the name again, **TRAK TRL 1630SX**: FreeCAD calls a machine made from a template New Machine.
+4. **Save**.
 
 The machine is a 2-axis lathe with a 150–2500 RPM spindle, manual tool change and inch output,
 and it names the post processor, `prototrak`, which the addon also ships.
 
-What is not known about the control yet is a setting of the machine, at the bottom of the post
-processor's settings in the machine editor. Change one when a test at the lathe has answered it,
-then recompute the job:
+To change it later, select it on the Assets page and edit it. The editor explains itself for a lathe with this
+post: each tab says what counts on it, and what this post does not use is hidden.
 
-| Setting | Until changed | What it does |
-|---|---|---|
-| Shortest segment (in) | 0.0005 | merges shorter lines and arcs |
-| Fed approach (in) | 0.0394 | how far short of a cut a rapid stops, beyond the nose radius |
-| G40 follows | Nose centre | with Tool tip the radius check is left out: it could not show a wrong radius |
-| Radius check at tool changes | on | stops after each tool change to check R on the readout |
-| Thread cycle | G138 | the block a thread is written as |
-| Thread passes run past Z END | on | keeps a thread farther from a shoulder |
-| Thread ending in material | Not known | what the Turn Thread panel and the file say about its end |
-| Inside threads pull out | Toward the axis | refuses inside threads if it is away from the axis |
+- **Postprocessor** tab: how the control behaves. Each setting says what it does, how to find the right value
+  at the lathe and how sure the addon's own is. A changed one is marked, stays when the addon is updated, and has
+  a Reset.
+- **Options** tab: units, block numbers, decimals and what is left out of a block.
+- **Toolheads** tab: the RPM limits.
 
-**Duplicate Parameters** is off in the machine's output options: a G00 or G01 leaves out an X or Z
-that has not changed. Turn it on to write both every time. **Duplicate Commands** is on; turned off,
-a G00 or G01 is not repeated either, which has not been tried at the lathe. The Post Process dialog
-has both as well.
+Recompute the job after a change.
 
 After updating the clone, compare your saved machine with the template: a machine saved from an
 older template keeps its old settings. Delete it on the Assets page and add it again.
@@ -156,7 +148,13 @@ The usual order in a job is Turn Face, Turn Rough, Turn Groove, Turn Finish, Tur
   grooving ToolBit's **Mode** must be Internal and its Tool Controller needs **Smallest bore**; bore the hole
   before it. Recompute Turn Rough after adding
   one: it then leaves that groove alone.
-- **Turn Finish** stops where the insert cannot follow. End it before a groove with its final depth.
+- **Turn Finish** cuts the whole outside, the front face included, or only the faces you give it. Select them in the
+  3D view (Ctrl for several) before starting it, or add them on its **Faces** tab. To leave the front face alone, add
+  all the others. Faces on both sides of a groove are cut in one operation. Rough them first: between faces the tool
+  only clears what Turn Rough leaves. It is refused where the insert cannot follow.
+
+The arrows on that tab take a limit from any point, edge or face you click, in Turn Face and Turn Rough too. The
+number is copied: set it again if the model changes there.
 
 Recompute jobs made with an older version of the addon before posting them.
 

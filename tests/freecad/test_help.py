@@ -8,11 +8,12 @@ import unittest
 from xml.etree import ElementTree
 
 import FreeCAD
-from jobs import ADDON, add_tool, make_job, open_fixture, set_limit
+from jobs import ADDON, add_tool, make_job, open_fixture, set_limit, shipped_machine
 from shapes import IN
 
-from PathTurnScripts import PathTurnFinish, PathTurnHelp
+from PathTurnScripts import PathTurnFinish, PathTurnHelp, PathTurnMachineHelp
 from PathTurnScripts.PathTurnController import Needs
+from protolathe.machine import Machine
 
 PANELS = os.path.join(ADDON, "Gui", "Resources", "panels")
 DIAGRAMS = os.path.join(ADDON, "Gui", "Resources", "Diagrams")
@@ -34,6 +35,7 @@ class HelpTest(unittest.TestCase):
         yield PathTurnHelp.tool_tab(shared=True)
         yield PathTurnHelp.face_tab()
         yield PathTurnHelp.face_tab("TurnGroove")
+        yield PathTurnHelp.face_tab("TurnFinish")
         for needs in (Needs(True, False, True), Needs(False, True, True), Needs(False, True, False)):
             yield PathTurnHelp.controller_editor(needs)
 
@@ -43,7 +45,7 @@ class HelpTest(unittest.TestCase):
             self.assertGreater(len(re.sub("<[^>]*>", "", tab.text)), 80)
 
     def test_every_diagram_is_there_and_every_file_is_used(self):
-        named = {tab.diagram for tab in self.tabs() if tab.diagram}
+        named = {tab.diagram for tab in self.tabs() if tab.diagram} | set(PathTurnMachineHelp.DIAGRAMS.values())
         files = {os.path.basename(path)[:-4] for path in glob.glob(os.path.join(DIAGRAMS, "*.svg"))}
         self.assertEqual(named, files)
         for name in files:
@@ -79,3 +81,36 @@ class LeadTest(unittest.TestCase):
             self.assertEqual(operation.FinishProgram, "")
         finally:
             FreeCAD.closeDocument(document.Name)
+
+
+class MachineHelpTest(unittest.TestCase):
+    """The machine editor's own text: every setting explained, and no option named that FreeCAD does not have."""
+
+    def test_every_setting_says_what_it_does_how_to_choose_it_and_how_sure_it_is(self):
+        settings = {setting["name"]: setting for setting in Machine.editable()}
+        placed = [name for section in PathTurnMachineHelp.SECTIONS for name in section.settings]
+        self.assertEqual(sorted(placed), sorted(settings))
+        self.assertEqual(set(PathTurnMachineHelp.CHOOSE), set(settings))
+        for setting in settings.values():
+            self.assertTrue(setting["help"] and setting["known"], setting["name"])
+            self.assertNotRegex(setting["help"] + setting["known"] + PathTurnMachineHelp.CHOOSE[setting["name"]],
+                                r"\b(D\d|round \d)")  # a test's name says nothing to a reader who has forgotten it
+
+    def test_the_introductions_parse(self):
+        for text in (PathTurnMachineHelp.POST_INTRO, PathTurnMachineHelp.MACHINE_INTRO,
+                     PathTurnMachineHelp.TOOLHEADS_INTRO, PathTurnMachineHelp.OPTIONS_INTRO):
+            ElementTree.fromstring(f"<tab>{text}</tab>")
+
+    def test_the_options_explained_are_freecads(self):
+        machine = shipped_machine()
+        for section, name in PathTurnMachineHelp.OPTIONS:
+            holder = machine.output if section == "main" else getattr(machine.output, section)
+            self.assertTrue(hasattr(holder, name), f"{section}.{name}")
+
+    def test_the_editor_is_not_offered_what_the_post_ignores(self):
+        from Path.Post.Processor import SCOPE_JOB, SCOPE_MACHINE, PostProcessorFactory, properties_in_scope
+
+        post = type(PostProcessorFactory.get_post_processor(None, "prototrak"))
+        shown = [setting["name"] for setting in properties_in_scope(
+            post.get_full_property_schema(), SCOPE_MACHINE, SCOPE_JOB)]
+        self.assertEqual(sorted(shown), sorted(setting["name"] for setting in Machine.editable()))

@@ -33,7 +33,7 @@ def where(x, z):
     return f"Z {_length(z)}" if x < 0.005 else f"diameter {_length(2 * x)}, Z {_length(z)}"
 
 
-def _is_turned(face):
+def is_turned(face):
     """True when the face's surface is a surface of revolution about the Z axis."""
     surface = face.Surface
     u0, u1, v0, v1 = face.ParameterRange
@@ -63,7 +63,7 @@ def _feature(shape, index, document):
 
 def _check_turned(shape, document):
     for index, face in enumerate(shape.Faces, 1):
-        if _is_turned(face):
+        if is_turned(face):
             continue
         centre = face.CenterOfMass
         feature = _feature(shape, index, document)
@@ -137,8 +137,11 @@ def _loop(wire):
     return segments
 
 
-def turned_profile(shape, document=None):
+def turned_profile(shape, document=None, joined=True):
     """The outside and inside contours of a turned solid, as a protolathe Profile.
+
+    Neighbours on one line or circle are one segment, unless `joined` is off: then every segment lies on
+    one face of the solid.
 
     The solid must be one valid solid, turned about the Z axis: every face a surface of
     revolution about it. Give the document to have a refusal name the feature at fault.
@@ -156,6 +159,18 @@ def turned_profile(shape, document=None):
             f"The section is in {len(section.Faces)} pieces with "
             f"{sum(len(face.Wires) for face in section.Faces)} outlines; a turned part has one of each.")
     try:
-        return split_loop(join_same(_loop(section.Faces[0].OuterWire), closed=True))
+        loop = _loop(section.Faces[0].OuterWire)
+        return split_loop(join_same(loop, closed=True) if joined else loop)
     except ContourError as error:
         raise SectionError(str(error)) from error
+
+
+def lies_on(segment, face):
+    """True when a segment of the shape's unjoined profile is the section of that face.
+
+    The face is asked at its own side of the spindle axis, so one that does not go all the way round counts.
+    """
+    middle, centre = segment.middle, face.CenterOfMass
+    angle = math.atan2(centre.y, centre.x)
+    point = Part.Vertex(middle.x * math.cos(angle), middle.x * math.sin(angle), middle.z)
+    return point.distToShape(face)[0] <= 2 * FIT

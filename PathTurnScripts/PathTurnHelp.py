@@ -83,12 +83,14 @@ FIELDS = {
     },
     "TurnFinish": {
         "mode": translate(
-            "External cuts the part's outside, from the middle of its face over its diameters.\n"
+            "External cuts the part's outside, from the middle of its face over its diameters, or the faces on the "
+            "Faces tab.\n"
             "Internal cuts the bore, from its mouth to its bottom or out of the back. It needs a boring bar."),
         "leadIn": translate(
             "A straight run at cutting feed before the contour, in the direction the contour starts.\n"
             "It gives the control room to take up nose radius compensation before the tool is on the part. "
-            "On a face it starts past the centre, at a negative X."),
+            "On the front face it starts past the centre, at a negative X. Beside the part the tool comes in along X "
+            "first, at feed, this far in front of the cut or a little more."),
         "leadOut": translate(
             "A straight run at cutting feed after the contour, in the direction the contour ends.\n"
             "Use it to run off the end of the part. 0 ends the cut where the contour ends. A lead-out that "
@@ -176,9 +178,12 @@ LIMITS = {
     "axialMin": translate("The Z nearest the chuck where the operation works. Nothing else keeps the tool off the jaws."),
 }
 LIMIT_BUTTONS = {
-    "radial": translate("Take the radius of what is selected in the 3D view: a point, an edge parallel to the axis, "
-                        "or a circle or cylinder about the axis."),
-    "axial": translate("Take the Z of what is selected in the 3D view: a point, or an edge or face square to the axis."),
+    "radialMax": translate("Take the largest radius of what is selected in the 3D view: a point, an edge or a face."),
+    "radialMin": translate("Take the smallest radius of what is selected in the 3D view: a point, an edge or a face."),
+    "axialMax": translate("Take the end nearest the tailstock of what is selected in the 3D view: a point, an edge or a "
+                          "face. The number is copied: it does not follow the model."),
+    "axialMin": translate("Take the end nearest the chuck of what is selected in the 3D view: a point, an edge or a "
+                          "face. The number is copied: it does not follow the model."),
 }
 LIMIT_EXPRESSION = translate("Right-click to set an expression.")
 
@@ -248,6 +253,20 @@ FACE_FIELDS = {
 }
 
 
+FACES_FIELDS = {
+    "baseList": translate("The faces this operation cuts. Click one to highlight it in the 3D view. With none the whole "
+                          "contour is cut."),
+    "addBase": translate("Add the faces selected in the 3D view. Hold Ctrl to select several."),
+    "deleteBase": translate("Take the faces marked in the list off this operation."),
+    "clearBase": translate("Take all the faces off: the whole contour is cut again, the front face included."),
+}
+
+
+def face_fields(operation):
+    """The tooltips of the page that holds an operation's faces."""
+    return FACES_FIELDS if operation == "TurnFinish" else FACE_FIELDS
+
+
 def fields(operation):
     """The tooltips of an operation's own tab: {field: text}."""
     return {**COMMON_FIELDS, **FIELDS[operation]}
@@ -298,13 +317,15 @@ OPERATIONS = {
         "<p>For the final size use <b>Turn Finish</b>, which posts the part's true lines and arcs. Turn Profile "
         "suits leaving an even layer after roughing, and finishing a groove.</p>"), "profile"),
     "TurnFinish": TabHelp(translate(
-        "<p>One pass to final size along the part's exact outside contour, toward the chuck. The file holds the "
+        "<p>One pass to final size along the part's exact outside contour, or only the faces on the <b>Faces</b> "
+        "tab, toward the chuck. The file holds the "
         "part's own lines and arcs, and the control offsets them by the nose radius in <b>its</b> tool table. "
         "That radius must equal the ToolBit's TipRadius, or the part comes out the wrong size.</p>"
         "<p>It is refused where the insert cannot reach. To stop before such a place, raise Axial Min on the "
-        "Containment tab.</p>"), "finish"),
+        "Containment tab, or select the faces that it can.</p>"), "finish"),
     "TurnFinish/Internal": TabHelp(translate(
-        "<p>One pass to final size along the bore, from its mouth toward the chuck. The tool goes in and comes "
+        "<p>One pass to final size along the bore, from its mouth toward the chuck, or only the faces on the "
+        "<b>Faces</b> tab. The tool goes in and comes "
         "out along Z. The file holds the part's own lines and arcs, and the control offsets them by the nose "
         "radius in <b>its</b> tool table, which must equal the ToolBit's TipRadius.</p>"
         "<p>The insert is checked against both sides of the bore, and the bar against the <b>Smallest bore</b> of "
@@ -345,7 +366,9 @@ OPERATIONS = {
 
 _CONTAINMENT = translate(
     "<p>The box this operation may work in. <b>Radial</b> limits are radii, not diameters. <b>Axial</b> limits "
-    "are Z positions: Axial Max faces the tailstock and Axial Min the chuck.</p>")
+    "are Z positions: Axial Max faces the tailstock and Axial Min the chuck.</p>"
+    "<p>To stop at a feature, click it in the 3D view and press the arrow beside a limit. Each limit takes the end of "
+    "the feature that faces it.</p>")
 _CHUCK = translate(
     "<p>Axial Min starts at the back of the stock, which is usually inside the chuck. Raise it until the tool "
     "stays clear of the jaws: nothing else checks that.</p>")
@@ -361,8 +384,8 @@ CONTAINMENT = {
         "limits are radii: the groove's edge and its floor. <b>Axial</b> limits are the Z of its walls.</p>"),
     "TurnProfile": _CONTAINMENT + translate("<p>The limits hold the centre of the tool's nose.</p>") + _CHUCK,
     "TurnFinish": _CONTAINMENT + translate(
-        "<p>Only the part of the contour inside the box is cut, and it must be one unbroken stretch. To finish "
-        "past a groove, use a second Turn Finish with its own limits.</p>") + _CHUCK,
+        "<p>Only what lies inside the box is cut, of the faces on the Faces tab too. With no faces there it must be one "
+        "unbroken stretch: to finish on both sides of a groove, select the faces.</p>") + _CHUCK,
     "TurnChamfer": translate(
         "<p>The two limits that meet at the corner to break. <b>Radial</b> limits are radii, not diameters, and "
         "<b>axial</b> limits are Z positions. Select the corner's edge in the 3D view and press the arrows to set "
@@ -421,7 +444,15 @@ def tool_tab(shared=False):
 
 
 def face_tab(operation="TurnThread"):
-    """The help of the page that holds an operation's one face."""
+    """The help of the page that holds an operation's face or faces."""
+    if operation == "TurnFinish":
+        return TabHelp(translate(
+            "<p>Select the faces to cut in the 3D view and press <b>Add Faces</b>. Those are cut and no others. "
+            "With none here the whole contour is cut, the front face included.</p>"
+            "<p>Neighbouring faces are cut in one go. The others are each a cut of their own, with the tool going "
+            "out and round between them.</p>"
+            "<p>Beside a shoulder that is not selected the cut stops where the nose touches it. Roughing should have "
+            "been there first: between faces the tool only clears what Turn Rough leaves.</p>"), "finish")
     if operation == "TurnGroove":
         return TabHelp(translate(
             "<p>Select the floor of the groove in the 3D view, the diameter at its bottom, and press <b>Use "
