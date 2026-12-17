@@ -32,7 +32,7 @@ Checked: the addon's programs have cut metal.
 - [ ] **Turn Groove**, outside or in a bore. Not cut
 - [ ] **Boring:** Turn Rough and Turn Finish in Internal mode. Not cut
 - [ ] **Turn Thread, outside.** A 3/4-20 UNEF-2A came out within its class. The tool may drag through a thread deeper
-  than 0.050 in on its way back, and its move away afterwards is not checked against the part
+  than 0.050 in on its way back. Its move out beside the stock afterwards has not been seen at the lathe
 - [x] **Turn Thread, ending in material** with no relief: the thread fades out
 - [ ] **Turn Thread, in a bore.** Run in the air; not cut
 - [ ] **Turn Drill.** Not run at the lathe, and its posted file has no automatic test

@@ -171,9 +171,9 @@ class PostTest(unittest.TestCase):
 
         found = events(text)
         kinds = [event.kind for event in found]
-        # In, the finishing pass, out, and the thread.
+        # In, the finishing pass, out, beside the thread, to it, the thread, and out beside the stock.
         self.assertEqual(kinds, ["POSITION", "POSITION", "TURN", "TURN", "TURN", "TURN", "POSITION", "POSITION",
-                                 "POSITION", "THREAD"])
+                                 "POSITION", "POSITION", "THREAD", "POSITION"])
         cuts = [event for event in found if event.kind == "TURN"]
         self.assertTrue(all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
         self.assertTrue(cuts[0].surface_speed and cuts[0].feed_per_rev)

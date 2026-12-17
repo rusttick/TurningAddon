@@ -26,6 +26,7 @@ translate = FreeCAD.Qt.translate
 
 POST_TYPE = "machine"
 FEET_PER_METRE = 1000 / 304.8
+APART = 1.0  # mm: so far from the point before a thread the move after it ends, to be a move at all
 
 
 class Prototrak(PostProcessor):
@@ -362,6 +363,17 @@ class Prototrak(PostProcessor):
             return f"T{tool} BAR NOT CHECKED AGAINST THE BORE"
         return f"T{tool} BAR FOR BORES FROM {bar * machine.per_mm:.{machine.decimals}f}"
 
+    def _around_to_thread(self, clear, clearance):
+        """Rapids to a thread on the outside, from in front of the stock and beside it; away from it they run backward.
+
+        After the cycle the tool is at the major diameter, and a G00 back to where it was before the thread makes no
+        event. So the move straight out ends farther out than `clear`, or the next move would start from the thread.
+        """
+        stock = self._job.Stock.Shape.optimalBoundingBox(False, False)
+        aside, z_safe = max(stock.XMax + clearance, clear.x + APART), stock.ZMax + clearance
+        beside = Point(aside, clear.z)
+        return (Point(aside, z_safe), beside) if clear.z < z_safe else (beside,)
+
     def _thread(self, operation, controller, tool, machine):
         clearance = self._job.SetupSheet.SafeHeightOffset.Value
         major, start = operation.MaxDiameter.Value, operation.StartDepth.Value
@@ -383,13 +395,14 @@ class Prototrak(PostProcessor):
             raise ValueError(f"{operation.Label}: {error}") from error
         inside = operation.Proxy.bore_cut(operation) if spec.inside else None
         clear = inside.at if inside else Point(major / 2 + clearance, start)
+        around = self._around_to_thread(clear, clearance) if inside is None else ()
         thread = Thread(
             tool=tool, rpm=float(controller.SpindleSpeed), major=major, minor=operation.MinDiameter.Value,
             z_start=start, z_end=operation.FinalDepth.Value, pitch=operation.Pitch.Value,
             passes=int(operation.Passes), spring_passes=int(operation.SpringPasses),
             plunge_angle=float(operation.PlungeAngle), starts=int(operation.Starts), outside=inside is None,
             approach=clear, retract=clear,
-            way_in=inside.way_in if inside else (), way_out=inside.way_out if inside else ())
+            way_in=inside.way_in if inside else around, way_out=inside.way_out if inside else tuple(reversed(around)))
 
         def number(length):
             return f"{length * machine.per_mm:.{machine.decimals}f}"

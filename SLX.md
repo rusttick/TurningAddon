@@ -384,11 +384,11 @@ Left-hand and tapered threads are not supported.
 
 ### What reaches the file
 
-A rapid to one clearance outside the major diameter at the start depth (for a bore: to inside it,
-by way of a point in front of the part), then G138, the control's
+A rapid to beside the stock at the start depth, by way of a point in front of it where the thread starts behind its front, and
+one to a clearance outside the major diameter (for a bore: to inside it, by way of a point in front of the part), then G138, the control's
 custom thread: `XB XE` major diameter, `ZB` start depth, `XM` minor diameter, `ZE` final depth,
 `PI` pitch, `NP`/`SP` passes and spring passes, `A` plunge angle, `SI1` outside / `SI0` inside,
-`ST` starts, `S` RPM, `T` tool, then a rapid back out. The program sets the depth; the control
+`ST` starts, `S` RPM, `T` tool, then the same rapids back out. The program sets the depth; the control
 divides it into passes. G138 needs the control's Advanced Features Option.
 
 - The header names the thread and its class, the two diameters and the tip radius, then the
@@ -545,9 +545,10 @@ tests need no FreeCAD: `pytest` from the repository root.
   leaves. Faces that were not roughed first are met at a rapid.
 - A pull-out shorter than the thread is deep would drag the tool back through it (§9). Air run the
   first inside thread, and any the header names, and treat it as a test cut.
-- After a thread the control ends at the major diameter at Z BEGIN. The G00 that follows makes no
-  event when it goes back to where the one before the thread went (round 3 D5), so the next move
-  starts from there.
+- After a thread the control ends at the major diameter at Z BEGIN, and a G00 back to where the one before the thread
+  went makes no event (round 3 D5). So the G00 after an outside thread goes farther out, beside the stock, where its events are
+  expected to show one more POSITION. If the control drops every G00 after a thread, the next move still starts from the thread: not
+  opened at the lathe yet.
 - No inside thread has been cut, only air-run, and no outside one deeper than 0.035 in.
 
 ## 13. Later
