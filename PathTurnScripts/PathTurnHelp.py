@@ -275,18 +275,25 @@ def fields(operation):
 # ---------------------------------------------------------------------------------------------
 # Tabs. An operation's own tab may have a variant, named after the setting that asks for it.
 
+_CANCEL = translate(
+    "<p>In the file <b>G40</b> turns the nose radius off before the tool goes back for the next pass. Left and right "
+    "go by the direction of travel, so on the way back the same code would move the insert toward the part. Haas and "
+    "Fanuc ask for it in their manuals; the ProtoTRAK's does not say. To leave it out, turn off <b>G40 after every "
+    "pass</b> on the Options tab when you post, or in the machine's settings.</p>")
+
 OPERATIONS = {
     "TurnRough": TabHelp(translate(
         "<p>Takes the bulk of the material off in straight passes toward the chuck, and leaves <b>Stock to "
         "leave</b> for Turn Finish. The end of the bar is <b>Turn Face</b>'s work.</p>"
         "<p>The file gives each pass as the diameter it cuts, and the control applies the nose radius in "
-        "<b>its</b> tool table. Only the insert is checked against the part, <b>not its holder</b>.</p>"), "rough_axial"),
+        "<b>its</b> tool table. Only the insert is checked against the part, <b>not its holder</b>.</p>") + _CANCEL,
+        "rough_axial"),
     "TurnRough/Internal": TabHelp(translate(
         "<p>Opens out a bore in straight passes toward the chuck, from the middle outward, and leaves <b>Stock to "
         "leave</b> for Turn Finish. The hole must already be there for the bar to enter: on the Containment tab, "
         "set Radial Min to its radius.</p>"
         "<p>The file gives each pass as the diameter it cuts. The bar is checked against the <b>Smallest bore</b> "
-        "of its Tool Controller. Recesses are passed over.</p>")),
+        "of its Tool Controller. Recesses are passed over.</p>") + _CANCEL),
     "TurnFace": TabHelp(translate(
         "<p>Brings the end of the stock down to the part's face, in passes toward the centre. The file gives each "
         "pass as the Z it cuts.</p>"

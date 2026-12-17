@@ -15,7 +15,7 @@ import math
 import FreeCAD
 import Path
 from Path.Post import PostList
-from Path.Post.Processor import SCOPE_INTERNAL, SCOPE_MACHINE, PostProcessor
+from Path.Post.Processor import SCOPE_INTERNAL, SCOPE_JOB, SCOPE_MACHINE, PostProcessor
 
 from protolathe.cam import Feed, Finish, Passes, Spindle, program, side_code
 from protolathe.contour import Contour, Point
@@ -41,9 +41,13 @@ class Prototrak(PostProcessor):
 
     @classmethod
     def get_property_schema(cls):
-        """What may differ from one control to another, for FreeCAD's machine editor: see protolathe/machine.py."""
-        return [{**setting, "scope": SCOPE_MACHINE, "label": translate("CAM", setting["label"]),
-                 "help": translate("CAM", setting["help"])} for setting in Machine.editable()]
+        """What may differ from one control to another, for FreeCAD's machine editor: see protolathe/machine.py.
+
+        A setting with scope job is on the Post Process dialog's Options tab as well, for one file.
+        """
+        return [{**setting, "scope": SCOPE_JOB if setting["per_post"] else SCOPE_MACHINE,
+                 "label": translate("CAM", setting["label"]), "help": translate("CAM", setting["help"])}
+                for setting in Machine.editable()]
 
     def __init__(self, job):
         super().__init__(
@@ -139,7 +143,7 @@ class Prototrak(PostProcessor):
                 notes.insert(1, "NO STOP CHECKS R: G40 FOLLOWS THE TIP ON THIS CONTROL. CHECK " + (
                     "THE INSERT'S OWN R" if machine.nose_radius_by == FREECAD else "THE TOOL TABLE"))
             if checked:
-                notes.insert(1, f"AT EACH M00 STOP THE DRO MUST READ {reads}. IF NOT, R IN THE TOOL TABLE IS WRONG")
+                notes.insert(1, f"AT EACH M00 STOP THE DRO MUST READ {reads}. IF NOT, CHECK R IN THE TOOL TABLE")
             title = self._job.Label if name == "allitems" else f"{self._job.Label} - {name}"
             output.append((name, program(title, operations, machine, notes)))
         if not output:

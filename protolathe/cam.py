@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import zip_longest
 
 from .arcs import absorb_short, prepare, split_arcs
 from .contour import Arc, Contour, Line, Point
@@ -40,8 +41,8 @@ class Finish:
     """One tool cutting one contour of part geometry under nose-radius compensation.
 
     Lengths are mm and x is the radius. The tool rapids through `approach`, then to the start
-    of `path`, cuts it, and rapids through `retract` with compensation off. Those two are for the centre
-    of the nose. `nose` is the insert's radius and `bar` says that its tip points away from the axis: both
+    of `path`, cuts it, and rapids through `retract` with compensation off, unless the machine leaves it
+    on until the last pass: see _stays_on. Those two are for the centre of the nose. `nose` is the insert's radius and `bar` says that its tip points away from the axis: both
     are for a machine where FreeCAD applies the radius, see _tool_path.
     """
 
@@ -102,6 +103,13 @@ def side_code(side: str, machine: Machine) -> str:
     if side == "on" or machine.nose_radius_by == FREECAD:
         return "G40"
     return "G41" if (side == "left") == machine.seen_from_above else "G42"
+
+
+def _stays_on(cut: Operation, following: Operation | None, machine: Machine) -> bool:
+    """Whether compensation is left on after a cut, because the next one is the same tool's on the same side."""
+    return (not machine.g40_every_pass and machine.nose_radius_by != FREECAD
+            and isinstance(cut, Finish) and isinstance(following, Finish)
+            and (cut.tool, cut.side) == (following.tool, following.side))
 
 
 def _tool_path(cut: Finish, path: Contour, machine: Machine) -> Finish:
@@ -288,7 +296,10 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     per_rev = short and next((one.feed.per_rev for one in operations if not isinstance(one, Thread)), False)
     blocks = ["G99 G40" if per_rev else "G98 G40", machine.units_word]
     merged = 0
-    for operation in operations:
+    left_on = False
+    for operation, following in zip_longest(operations, operations[1:]):
+        stays_on = _stays_on(operation, following, machine)
+        left_on = left_on or stays_on
         loaded = operation.tool != tool
         if loaded or not short:
             motion_block.forget()
@@ -359,12 +370,14 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
             blocks.append(motion_block(motion[move.kind], move.x, move.z, words=" ".join(words),
                                        feed=feed_word if index == 0 else "",
                                        compensation=side_code(operation.side, machine) if index == 0 else ""))
-        blocks.append(rapid_to(operation.retract[0], compensation="G40"))
+        blocks.append(rapid_to(operation.retract[0], compensation="" if stays_on else "G40"))
         blocks.extend(rapid_to(point) for point in operation.retract[1:])
     blocks = [block for block in blocks if block]
     blocks.append("M30")
 
     comments = [_comment(title)] + [_comment(note) for note in notes]
+    if left_on:
+        comments.append(_comment("NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST"))
     if merged:
         comments.append(_comment(
             f"{merged} SEGMENTS SHORTER THAN "

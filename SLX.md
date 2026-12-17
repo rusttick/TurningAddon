@@ -157,10 +157,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
   what a Turn Rough before it leaves; the header says to bore first. The tool goes in and out along Z, 1 mm
   inside the narrowest place on its way. The insert is checked against both sides of the bore and the bar
   against its Smallest Bore. Not checked: the end of the bar against a blind bore's floor.
-- **Radius check.** After each tool change, but for threads and drills, the tool goes to a point an inch clear of
-  the stock under G40 and the program stops (M00). The nose centre is sent one radius beyond a round number, so
-  the readout shows the same round number for every tool whose R in the lathe's table is right. The machine
-  setting Radius check at tool changes turns it off.
+- **Radius check,** off unless the machine setting Radius check at tool changes is on. After each tool change, but
+  for threads and drills, the tool goes to a point an inch clear of the stock under G40 and the program stops
+  (M00). The nose centre is sent one radius beyond a round number, so the readout should show the same round number
+  for every tool whose R in the lathe's table is right. At the lathe it did not show the expected numbers (round 4).
 - **Threads.** The Thread operation holds the spec (§6). The post writes one G138 from its
   properties and ignores its path.
 - **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts Turn Rough, Turn
@@ -406,9 +406,16 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   header comment prints, for example, `T10 NOSE R0.0313 G41 OD` or `T15 NOSE R0.0157 G42 ID`;
   the operator checks it against the tool table.
 - **Roughing and facing:** as finishing. Toward the chuck G41 outside and G42 in a bore; toward the centre G42.
+- **G40 before every rapid out of a pass.** Left and right go by the direction of travel, so on the way back the
+  same code would put the nose R closer to the part. Haas asks for a departure move after each compensated path;
+  Fanuc and Haas want it cancelled before a program ends. The sources are in `PathTurnRough.py`. On the ProtoTRAK a
+  rapid becomes a POSITION event, which has no tool offset, so it may not be needed there: not tried without it.
+  The machine setting G40 after every pass (on) can be turned off, also for one file on the Post Process dialog's
+  Options tab. Then one G40 follows the last of a run of cuts by one tool on one side, whichever operations they
+  belong to, and the header says to air run the file. Only `cam.py` reads it, so nothing has to be recomputed.
 - **Grooving:** G40 and R 0: the file gives the insert's corner.
 - On a straight cut R then cancels out, but not at the start of a pass, nor on a wall that faces the chuck, a
-  taper or an arc. The radius check is for those.
+  taper or an arc. R in the lathe's table is the operator's to set; the header lists it for each tool.
 - The only way FreeCAD and the lathe can disagree is R itself: the ToolBit against the lathe's
   table.
 - **Where FreeCAD applies the nose radius** (the machine setting Nose radius applied by) the same cuts are written as
@@ -440,10 +447,10 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - Repeated words, with the machine definition's Duplicate Parameters off: an X or Z that stays the same is left out of
   a G00 or G01, a feed and a compensation are said once, a rapid to where the tool is and the G00 back to where a
   thread ended are not written. Everything is said again after a tool change and a thread, and an arc always gives
-  its X and Z. The events are the same as with everything written out, which a test checks. `AIR.CAM` ran with its
-  feed once and X or Z left out (round 1). X or Z left out beside G41 or G42 is how Autodesk's ProtoTRAK post writes
-  it; D10 tries it here.
-- Leaving out a repeated G00 or G01 (Duplicate Commands) is the manual's word only, until D9.
+  its X and Z. The events are the same as with everything written out, which a test checks. Parts
+  have been cut that way, with X or Z left out beside G41 and G42 too (round 4).
+- A repeated G00 or G01 may be left out (Duplicate Commands): parts have been cut that way (round 4).
+- M00 stops until GO and shows 15 characters of the comment in its block (round 4).
 - Decimals: the control reads 4 in inch and 3 in mm, decimal point always (manual). The machine
   definition asks for 4; the Post Process dialog's axis and feed precision can ask for fewer,
   and more than the control reads is refused. Feed per minute always has one decimal.
@@ -454,10 +461,11 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   writes the control's word for it: left is G41 here (round 2), G42 on a Fanuc or Haas, where G02 and G03 are
   the other way round too. One setting, `seen_from_above`, decides both; the machine editor does not show it,
   because a wrong one puts the tool in the part.
-- G40 follows the nose centre (round 3 D1, read off the DRO; other owners of this control report the same). D3 is to
-  prove it in metal. A setting, shown in the machine editor. On a control where it follows the tip the radius
+- G40 follows the nose centre (round 3 D1, read off the DRO; other owners of this control report the same).
+  Cuts made with G41 agree with it (round 4). A setting, shown in the machine editor. On a control where it follows the tip the radius
   check is left out, and where FreeCAD applies the nose radius the file holds the tip's path.
-- Nose radius applied by: the control, with G41 and G42. FreeCAD is the other choice (§7).
+- Nose radius applied by: the control, with G41 and G42: a diameter, a face and two tapers came out to size (round
+  4). FreeCAD is the other choice (§7).
 - The spindle: the control does not start it or choose its direction from a program (manual 4.12). The operator
   does, with FWD or REV.
 - Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).

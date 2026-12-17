@@ -6,6 +6,20 @@
 
 Every pass is kept as the diameter it cuts, for a control that compensates the nose radius. The
 passes are planned in protolathe/rough.py and checked with LibLathe.
+
+Why the posted file says G40 before the rapid that ends every pass, unless the machine setting G40 after
+every pass is off. Left and right go by the direction
+of travel. On a pass toward the chuck G41 keeps the nose off the part; on the way back, and on the way in
+to the next pass, the same G41 would put it one nose radius closer to the part. So each pass is its own
+compensated path: it starts on a fed move, ends on a rapid with G40, and both are off the part.
+
+- Haas, Lathe Programming (2022), p. 70: a departure move "for each compensated path", equal to or greater
+  than the nose radius, with the tool not in contact with the part. Page 64: always cancel before the end
+  of a program.
+- Fanuc 6T-Model B operator's manual (B-54024E/01), 6.4.2: a program must end in cancel mode, or the tool
+  stops a radius away from its end point.
+- The ProtoTRAK SLX manual asks for nothing of the kind. A rapid becomes a POSITION event there, which
+  has no tool offset (8.1), so that control may not need the G40. Not tried without it: that is what the setting is for.
 """
 
 import FreeCAD

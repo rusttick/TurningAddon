@@ -25,7 +25,7 @@ def nose_paths(text, nose):
     """Where the centre of the nose goes in each cut of a posted file, worked out as the lathe does it.
 
     The cuts are the runs of events that join. LEFT and RIGHT put the nose beside what the file says,
-    so this rests on machine tests C1 and D1, and D3 is to prove it in metal.
+    as it cut a diameter, a face and two tapers to size in round 4.
     """
     runs = []
     for event in events(text):
@@ -55,10 +55,11 @@ class Posting(unittest.TestCase):
     def tearDown(self):
         FreeCAD.closeDocument(self.document.Name)
 
-    def post(self, operations=None):
+    def post(self, operations=None, **settings):
         target = {"job": self.job, "operations": operations} if operations else self.job
         processor = PostProcessorFactory.get_post_processor(target, "prototrak")
         processor._machine = shipped_machine()
+        processor._machine.postprocessor_properties.update(settings)
         return processor.export2()
 
     def make(self, module, controller=None, **settings):
@@ -103,7 +104,7 @@ class RoughingTest(Posting):
         self.assertIn("(T10 ROUGHING LEAVES 0.0098 ON EVERY SURFACE)\r\n", text)
         self.assert_path_is_the_posted_one(operation)
         self.assert_posted_file_leaves(text, c2_part(), 0.25)
-        cuts = [event for event in events(text) if event.kind == "TURN"][1:]  # after the radius check
+        cuts = [event for event in events(text) if event.kind == "TURN"]
         self.assertTrue(cuts and all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
         # The file reads as the sizes cut: the part's diameters and the allowance.
         turned = {event.end[0] for event in cuts if event.begin[0] == event.end[0]}
@@ -130,7 +131,7 @@ class RoughingTest(Posting):
         self.run_(PathTurnRough)
         self.run_(PathTurnFinish)
         ((_, text),) = self.post()
-        self.assertEqual((text.count("M06"), text.count("M00\r\n")), (1, 1))  # one tool, one change, one check
+        self.assertEqual((text.count("M06"), text.count("M00\r\n")), (1, 0))  # one tool, one change, no stop
         self.assertEqual(text.count("(T10 NOSE R0.0157 G41 OD)\r\n"), 1)
 
         self.job.SplitOutput = True
@@ -212,7 +213,7 @@ class ReliefTest(Posting):
         self.assertEqual(text, golden("thread_od_relief.CAM", text))
         self.assertIn("(T7 GROOVING G40, TABLE R 0)\r\n", text)
         self.assertIn("CORNER NEAREST THE CHUCK", text)
-        cuts = [event for event in events(text) if event.kind == "TURN"][1:]
+        cuts = [event for event in events(text) if event.kind == "TURN"]
         self.assertTrue(all(event.offset == "CENTER" and event.tool == 7 for event in cuts))
         self.assertEqual((min(e.end[0] for e in cuts), min(e.end[1] for e in cuts)), (0.82, -1.375))
         for event in cuts:  # the insert's other corner stays off the front wall
@@ -225,7 +226,7 @@ class ReliefTest(Posting):
     def test_the_radius_check_reads_the_same_for_every_tool(self):
         rough, groove = self.run_(PathTurnRough), self.groove()
         groove.Proxy.execute(groove)
-        ((_, text),) = self.post([rough, groove])
+        ((_, text),) = self.post([rough, groove], radius_check=True)
         self.assertIn("(AT EACH M00 STOP THE DRO MUST READ X3.5000 Z1.5000.", text)
         first, second, _ = text.split("M00\r\n")
         stops = [events(first)[-1].end, events(first + second)[-1].end]

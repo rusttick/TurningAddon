@@ -10,7 +10,8 @@ from jobs import MACHINE, add_tool, machine_with, make_job, open_fixture, shippe
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
-from PathTurnScripts import PathTurnRough, PathTurnThread
+from PathTurnScripts import PathTurnFinish, PathTurnRough, PathTurnThread
+from protolathe.converter import events
 
 
 class MachineSettingsTest(unittest.TestCase):
@@ -123,7 +124,7 @@ class MachineSettingsTest(unittest.TestCase):
             operation.Proxy.execute(operation)  # roughing plans its passes with it
         self.assertIn("Z0.2551", self.post(job, feed_in_inch=0.2))
 
-    def test_the_radius_check_can_be_turned_off(self):
+    def test_the_radius_check_can_be_turned_on(self):
         self.document = open_fixture("c2_profile")
         job, controller = make_job(self.document)
         job.Machine = MACHINE
@@ -131,13 +132,48 @@ class MachineSettingsTest(unittest.TestCase):
         operation = PathTurnRough.Create("TurnRough", parentJob=job)
         operation.ToolController = controller
         operation.Proxy.execute(operation)
-        self.assertEqual(self.post(job).count("M00\r\n"), 1)
-        tip = self.post(job, g40_follows="Tool tip")  # such a control's readout would not show a wrong radius
+        self.assertEqual(self.post(job, radius_check=True).count("M00\r\n"), 1)
+        tip = self.post(job, radius_check=True, g40_follows="Tool tip")  # such a control's readout would not show a wrong radius
         self.assertNotIn("M00\r\n", tip)
         self.assertIn("(NO STOP CHECKS R: ", tip)
-        off = self.post(job, radius_check=False)
+        off = self.post(job)
         self.assertNotIn("M00", off)
         self.assertNotIn("DRO", off)
+
+    def test_g40_after_every_pass(self):
+        self.document = open_fixture("c2_profile")
+        job, controller = make_job(self.document)
+        job.Machine = MACHINE
+        controller.HorizFeed = "127 mm/min"
+        for module in (PathTurnRough, PathTurnFinish):
+            operation = module.Create(module.__name__.split(".")[-1], parentJob=job)
+            operation.ToolController = controller
+            operation.Proxy.execute(operation)
+        usual, off = self.post(job), self.post(job, g40_every_pass=False)
+        self.assertGreater(usual.count("G40 G00"), 10)
+        self.assertEqual((off.count("G40 G00"), off.count("G41 G01")), (1, 1))  # roughing and finishing are one run
+        self.assertIn("(NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST)", off)
+        self.assertNotIn("NO G40", usual)
+
+        def cuts(text):
+            return [(event.kind, event.begin, event.end, event.offset) for event in events(text)
+                    if event.kind != "POSITION"]
+
+        self.assertEqual(cuts(off), cuts(usual))
+
+    def test_the_post_process_dialog_changes_it_for_one_file(self):
+        self.document = open_fixture("c2_profile")
+        job, controller = make_job(self.document)
+        job.Machine = MACHINE
+        controller.HorizFeed = "127 mm/min"
+        operation = PathTurnRough.Create("TurnRough", parentJob=job)
+        operation.ToolController = controller
+        operation.Proxy.execute(operation)
+        processor = PostProcessorFactory.get_post_processor(job, "prototrak")
+        processor._machine = shipped_machine()
+        processor.apply_configuration_bundle(overrides={"g40_every_pass": False})  # as the dialog does
+        processor._bundle_applied = True
+        self.assertEqual(processor.export2()[0][1].count("G40 G00"), 1)
 
     def test_a_setting_the_fork_does_not_know_is_refused(self):
         job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)

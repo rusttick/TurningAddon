@@ -40,9 +40,11 @@ class MachineTest(unittest.TestCase):
         offered = {setting["name"]: setting for setting in type(processor).get_property_schema()}
         self.assertEqual(set(offered), {
             "minimum_segment_inch", "feed_in_inch", "radius_check", "nose_radius_by", "g40_follows", "thread_cycle",
+            "g40_every_pass",
             "thread_infeed_overruns", "thread_end", "thread_pull_out_inch", "internal_pull_out_inch", "internal_pull_out"})
         for name, setting in offered.items():
-            self.assertEqual(setting["scope"], "machine")  # in the machine editor, not at every posting
+            # In the machine editor; one of them at every posting as well.
+            self.assertEqual(setting["scope"], "job" if name == "g40_every_pass" else "machine")
             self.assertEqual(setting["default"], getattr(SLX, name))
             self.assertTrue(setting["label"] and setting["help"])
 

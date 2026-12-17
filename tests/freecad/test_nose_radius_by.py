@@ -69,14 +69,14 @@ class NoseRadiusByTest(Posting):
         text = self.assert_shown_is_posted(operation, 0.4)
         self.assertEqual(text, golden("c2_profile_tip.CAM", text))
         self.assertIn("(T10 NOSE R0.0157 G40 OD)\r\n(T10 THE FILE HOLDS THE PATH OF THE TOOL'S TIP FOR THAT R: ", text)
-        self.assertIn("CHECK THE INSERT'S OWN R)", text)
-        self.assertNotIn("M00", text.split("%")[0].split("M30")[0].split("G98")[1])
+        self.assertNotIn("M00", text)
+        self.assertIn("CHECK THE INSERT'S OWN R)", self.text(operation, radius_check=True, **TIP))
         for path in self.centres(text, 0.4, inside=False, tip=True):
             if isinstance(path, Line):
                 for point in samples(Contour([path])):
                     self.assertGreater(gap(point, c2_part()), 0.4 - ROUNDING)
         self.assertIn("THE NOSE'S CENTRE FOR THAT R, NOT THE SIZES CUT", self.text(operation, **CENTRE))
-        self.assertEqual(self.text(operation, **CENTRE).count("M00\r\n"), 1)  # there the stop still checks R
+        self.assertEqual(self.text(operation, radius_check=True, **CENTRE).count("M00\r\n"), 1)  # there it can
 
     def test_selected_faces(self):
         operation = self.make(PathTurnFinish)
@@ -142,7 +142,7 @@ class NoseRadiusByGrooveTest(Posting):
         operation.Proxy.addBase(operation, model, floor)
         operation.Proxy.execute(operation)
         texts = []
-        for settings in ({"radius_check": False}, {"radius_check": False, **TIP}):
+        for settings in ({}, TIP):
             processor = PostProcessorFactory.get_post_processor(
                 {"job": self.job, "operations": [operation]}, "prototrak")
             processor._machine = shipped_machine()

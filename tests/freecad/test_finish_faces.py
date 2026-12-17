@@ -115,7 +115,7 @@ class FacesTest(unittest.TestCase):
                 self.assertGreaterEqual(command.Parameters["X"], 0.186 * IN + NOSE - 1e-5)
         text = self.post(operation)
         self.assertEqual(text, golden("finish_faces.CAM", text))
-        self.assertIn("G00 X0.5137 Z0.1024\r\nN110 G41 G01 X0.3720\r\n", text)
+        self.assertIn("G00 X0.5137 Z0.1024\r\nN80 G41 G01 X0.3720 F5.0\r\n", text)
         self.assertNotIn("X0.0000", text)
         self.assertNotIn("X-", text)
 

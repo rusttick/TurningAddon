@@ -399,6 +399,49 @@ def test_passes_say_only_what_changes():
         "M30"]
 
 
+def test_g40_once_after_the_last_pass_on_a_side():
+    machine = Machine(repeat_axis_values=False, g40_every_pass=False)
+    short = program("T", [roughing_pass(0.5), roughing_pass(0.4)], machine)
+    assert blocks_of(short) == [
+        "G99 G40", "G20", "T10 M06", "G96 S400 M03",
+        "G00 X1.4000 Z0.0500", "G00 X1.0000", "G41 G01 Z-0.6000 F0.0050", "G01 X1.1400", "G00 X1.4000 Z-0.5800",
+        "G00 Z0.0500", "G00 X0.8000", "G01 Z-0.6000", "G01 X0.9400", "G40 G00 X1.4000 Z-0.5800",
+        "M30"]
+    assert "(NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST)" in short
+
+
+def test_g40_comes_before_another_side_tool_or_kind_of_cut():
+    machine = Machine(repeat_axis_values=False, g40_every_pass=False)
+    groove = passes(("rapid", 0.9, -0.3), ("feed", 0.4, -0.3), ("rapid", 0.9, -0.3))
+    cuts = [roughing_pass(0.5), roughing_pass(0.45), c2_cut(side="right"), roughing_pass(0.4), roughing_pass(0.35, tool=11),
+            roughing_pass(0.3, tool=11), c4_thread(tool=11), roughing_pass(0.25, tool=11),
+            dataclasses.replace(groove, tool=11), roughing_pass(0.2, tool=11)]
+    words = [word for line in blocks_of(program("T", cuts, machine))[1:] for word in line.split() if word in ("G40", "G41", "G42")]
+    assert words == ["G41", "G40", "G42", "G40", "G41", "G40", "G41", "G40", "G41", "G40", "G41", "G40"]
+    alone = program("T", [roughing_pass(0.5)], machine)
+    assert alone == program("T", [roughing_pass(0.5)], Machine(repeat_axis_values=False))  # nothing to leave out
+
+
+def test_without_g40_the_control_makes_the_same_cuts():
+    cuts = [roughing_pass(0.5), roughing_pass(0.45), roughing_pass(0.4), c2_cut(side="left"), c4_thread(tool=10)]
+
+    def made(**settings):
+        found = events(program("T", cuts, Machine(block_numbers=False, **settings)))
+        # A POSITION has no tool offset at the control; the model gives it the one in force.
+        return [dataclasses.replace(event, offset="") if event.kind == "POSITION" else event for event in found]
+
+    for short in (True, False):
+        for commands in (True, False):
+            form = {"repeat_axis_values": not short, "repeat_commands": commands}
+            assert made(g40_every_pass=False, **form) == made(**form)
+
+
+def test_g40_every_pass_does_nothing_where_freecad_applies_the_radius():
+    cuts = [roughing_pass(0.5, nose=0.4), roughing_pass(0.45, nose=0.4)]
+    texts = [program("T", cuts, Machine(nose_radius_by="FreeCAD", g40_every_pass=every)) for every in (True, False)]
+    assert texts[0] == texts[1]
+
+
 def test_the_feed_is_said_again_when_it_or_its_unit_or_the_tool_changes():
     machine = Machine(repeat_axis_values=False)
     cuts = [roughing_pass(0.5), roughing_pass(0.45, feed=Feed(True, 0.003)), roughing_pass(0.4, feed=Feed(False, 5.0)),

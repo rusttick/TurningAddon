@@ -21,7 +21,7 @@ class Section(NamedTuple):
 
 
 SECTIONS = (
-    Section(translate("Nose radius"), ("nose_radius_by", "g40_follows", "radius_check")),
+    Section(translate("Nose radius"), ("nose_radius_by", "g40_follows", "g40_every_pass", "radius_check")),
     Section(translate("Moves"), ("feed_in_inch", "minimum_segment_inch")),
     Section(translate("Threads"), ("thread_cycle", "thread_infeed_overruns", "thread_end", "thread_pull_out_inch", "internal_pull_out_inch",
                                   "internal_pull_out")),
@@ -41,9 +41,14 @@ CHOOSE = {
         "with no part in the chuck, air run one G40 cut twice: first with the tool's radius at 0 in the tool table, "
         "then at 0.25. If the readout ends 0.5 lower in X and 0.25 lower in Z the second time, choose Nose centre. "
         "If it ends the same, choose Tool tip."),
+    "g40_every_pass": translate(
+        "Leave it on for a Fanuc or a Haas: their manuals ask for it. To try it off, air run a file of two passes "
+        "with no part. Both cuts must show the same tool offset, LEFT or RIGHT, in the control's event list, and the "
+        "readout must be the same each time the tool is back at one point. If not, turn it on again. To change it "
+        "for one file only, use the Options tab of the Post Process dialog."),
     "radius_check": translate(
-        "Turn it off if the control does not stop at M00, or if the extra stop is in your way. A wrong radius then "
-        "shows only on the part."),
+        "Leave it off: setting the radius is the operator's job, and an unexpected stop is in the way. Before turning "
+        "it on, air run one such file with a radius you know is right, and see that the readout agrees at the stop."),
     "feed_in_inch": translate(
         "Raise it for rough or sawn stock, or when you are not sure of its size. Lower it to spend less time cutting "
         "air. Recompute Turn Rough, Turn Face and Turn Groove afterwards."),
@@ -112,11 +117,11 @@ OPTIONS = {
         "Decimals of a feed per revolution: 4 for inches, 3 for millimetres. A feed per minute always has one."),
     ("duplicates", "commands"): translate(
         "On: every move says G00 or G01. Off: only where it changes, for a shorter file. "
-        "The manual allows off, but it has not been tried at the lathe."),
+        "The events at the control are the same. Off has cut parts."),
     ("duplicates", "parameters"): translate(
         "On: every move gives both X and Z, and every cut its feed and compensation. Off: what stays the same is left "
-        "out, which is easier to read. The events at the control are the same. Off has run at the lathe, but not yet "
-        "with X or Z left out beside G41 or G42: turn it on if such a file does not open."),
+        "out, which is easier to read. The events at the control are the same. Off has "
+        "cut parts."),
 }
 
 MACHINE_FIELDS = {

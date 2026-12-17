@@ -66,11 +66,12 @@ class BoreFinishTest(unittest.TestCase):
         self.assertFalse([c for c in operation.Path.Commands if c.Name in ("G0", "G1")])
         return str(refusal.exception)
 
-    def post(self, operation):
+    def post(self, operation, **settings):
         self.job.Machine = MACHINE
         operation.ToolController.HorizFeed = "127 mm/min"  # 5 in/min
         processor = PostProcessorFactory.get_post_processor(self.job, "prototrak")
         processor._machine = shipped_machine()
+        processor._machine.postprocessor_properties.update(settings)
         ((_name, text),) = processor.export2()
         return text
 
@@ -170,11 +171,13 @@ class BoreFinishTest(unittest.TestCase):
         text = self.post(operation)
         self.assertEqual(text, golden("bushing_bore.CAM", text))
         self.assertIn("(T15 NOSE R0.0157 G42 ID)\r\n(T15 BAR FOR BORES FROM 0.5000)\r\n", text)
-        check, *cuts = [event for event in events(text) if event.kind in ("TURN", "ARC")]
-        # A bar's tip is one nose radius farther out than the centre, so the centre stops that much nearer the axis.
-        self.assertEqual((check.offset, check.end), ("CENTER", (3.9685, 1.5157)))
+        cuts = [event for event in events(text) if event.kind in ("TURN", "ARC")]
         self.assertEqual({event.offset for event in cuts}, {"RIGHT"})
         self.assertEqual(cuts[-1].end, (0.75, -1.25))
+        # With the radius check on: a bar's tip is one nose radius farther out than the centre, so the centre stops
+        # that much nearer the axis.
+        check = next(event for event in events(self.post(operation, radius_check=True)) if event.kind == "TURN")
+        self.assertEqual((check.offset, check.end), ("CENTER", (3.9685, 1.5157)))
 
     def test_an_unchecked_bar_is_named_in_the_header(self):
         operation = self.finish(smallest_bore=0)

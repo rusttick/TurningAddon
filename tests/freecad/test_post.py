@@ -171,11 +171,10 @@ class PostTest(unittest.TestCase):
 
         found = events(text)
         kinds = [event.kind for event in found]
-        # The radius check, then 11 events as the lathe showed for machine test D5.
-        self.assertEqual(kinds.pop(0), "TURN")
+        # In, the finishing pass, out, and the thread.
         self.assertEqual(kinds, ["POSITION", "POSITION", "TURN", "TURN", "TURN", "TURN", "POSITION", "POSITION",
                                  "POSITION", "THREAD"])
-        cuts = [event for event in found if event.kind == "TURN"][1:]
+        cuts = [event for event in found if event.kind == "TURN"]
         self.assertTrue(all(event.offset == "LEFT" and event.tool == 10 for event in cuts))
         self.assertTrue(cuts[0].surface_speed and cuts[0].feed_per_rev)
         self.assertEqual(cuts[0].speed, 394)  # 120 m/min in ft/min
@@ -216,7 +215,7 @@ class PostTest(unittest.TestCase):
         controller.TurnFeedPerRev = 0.004 * IN
         _, ((_, text),) = self.post(job)
         self.assertIn("G99 G40\r\n", text)
-        self.assertIn("G40 G01 Z1.5157 F0.0040\r\n", text)
+        self.assertIn("G41 G01 X0.0000 F0.0040\r\n", text)
         self.assertEqual(text.count(" F"), 1)  # once: it does not change
 
     def test_missing_speed_or_feed_names_the_tool_controller(self):

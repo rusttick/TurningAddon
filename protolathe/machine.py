@@ -19,14 +19,15 @@ CONTROL, FREECAD = "The control", "FreeCAD"
 TOWARD_AXIS, AWAY_FROM_AXIS = "Toward the axis", "Away from the axis"
 
 
-def _setting(default, source: str, label: str = "", help: str = "", known: str = "", **limits):
+def _setting(default, source: str, label: str = "", help: str = "", known: str = "", per_post: bool = False, **limits):
     """A setting and its source. With a label the machine editor shows it; `limits` are the editor's.
 
     `help` says what the setting does and `known` how far its value is proven, both for a reader who
-    has forgotten everything. How to find the value out is in PathTurnMachineHelp.py.
+    has forgotten everything. How to find the value out is in PathTurnMachineHelp.py. One that is
+    `per_post` is in the Post Process dialog too, where it can be changed for one file.
     """
     return field(default=default, metadata={
-        "source": source, "label": label, "help": help, "known": known, "limits": limits})
+        "source": source, "label": label, "help": help, "known": known, "per_post": per_post, "limits": limits})
 
 
 @dataclass(frozen=True)
@@ -59,40 +60,50 @@ class Machine:
         True, "G02 is clockwise and G41 left of the travel as the operator sees the part from above (rounds 1 and "
               "2). Fanuc and Haas have both the other way round")
     nose_radius_by: str = _setting(
-        CONTROL, "program choice; G41 and G42 put the nose beside the programmed size (round 2 C1 and round 3 D1 point "
-                 "to it); D3 is to prove it in metal",
+        CONTROL, "program choice; G41 and G42 cut the programmed size: a diameter, a face, 45 and 30 degree tapers "
+                 "(round 4, metal)",
         "Nose radius applied by", "The control: the file holds the part's own sizes with G41 or G42, and the control "
         "keeps the nose beside them. FreeCAD: the file holds the tool's path for the insert's radius, with G40. "
         "Straight cuts still read as the sizes cut if G40 follows the tool tip; tapers and arcs do not, and another "
         "insert radius needs the file posted again.",
-        "G41 and G42 have run in the air. Not yet proven by a cut.", choices=(CONTROL, FREECAD))
+        "G41 and G42 have cut a diameter, a face and two tapers to size. Not yet an arc or a bore.", choices=(CONTROL, FREECAD))
     g40_follows: str = _setting(
-        NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports; D3 is to prove it in metal",
+        NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports. G41 cuts to size (round 4) and "
+                     "G40 runs a nose radius deeper (round 2 C1), which says the same",
         "G40 follows", "Which point of the tool goes where the file says when compensation is off. Where "
         "FreeCAD applies the nose radius, the file holds that point's path. The radius check rests on it too: only "
         "where G40 follows the nose centre does the readout show a wrong radius. With Tool tip the check is left out "
         "of the file.",
-        "Read off the display in an air run. Not yet proven by a cut.", choices=(NOSE_CENTRE, TOOL_TIP))
+        "Read off the display in an air run. Cuts made with G41 agree with it.", choices=(NOSE_CENTRE, TOOL_TIP))
+    g40_every_pass: bool = _setting(
+        True, "common practice: Haas and Fanuc (the pages are in PathTurnRough.py). The ProtoTRAK's manual does not ask "
+              "for it, and a POSITION event has no tool offset (8.1); round 5 D12 is to show whether it can go",
+        "G40 after every pass", "On: the rapid that ends each pass cancels the nose radius with G40. Off: one G40 "
+        "after the last pass on that side, so before another tool, the other side, a groove, a thread or the end of "
+        "the program. The cuts are the same. Where FreeCAD applies the nose radius it does nothing.",
+        "Parts have been cut with it on. Off has not been tried: air run such a file first.", per_post=True)
     block_numbers: bool = _setting(
         True, "program choice; an event's comment field shows its block's N number (round 2)")
     block_number_start: int = _setting(10, "program choice")
     block_number_step: int = _setting(10, "program choice")
     repeat_commands: bool = _setting(
-        True, "program choice; the control takes G00 and G01 as modal (manual 12.12.1 and 12.12.2 note 5), "
-              "not yet tried at the lathe")
+        True, "program choice; the control takes G00 and G01 as modal (manual 12.12.1 and 12.12.2 note 5; "
+              "round 4 cut that way)")
     repeat_axis_values: bool = _setting(
         True, "program choice; a G00 or G01 may leave out an X or Z that stays the same (manual 12.12.1; "
-              "AIR.CAM ran that way in round 1). The machine definition leaves them out")
+              "round 4 cut that way, also beside G41 and G42). The machine definition leaves them out")
     feed_per_minute_inch: tuple[float, float] = _setting((0.1, 99.9), "manual 12.12.1")
     feed_per_rev_inch: tuple[float, float] = _setting((0.001, 0.099), "manual 12.12.1")
     feed_per_minute_mm: tuple[float, float] = _setting((2.5, 2500.0), "manual 12.12.1")
     feed_per_rev_mm: tuple[float, float] = _setting((0.025, 2.5), "manual 12.12.1")
     radius_check: bool = _setting(
-        True, "program choice; M00 is the manual's program stop (12.12.2), not yet tried at the lathe",
+        False, "program choice: the radius in the tool table is the operator's to set, and nobody expects the stop. M00 "
+               "stops until GO, but the readout did not show the expected numbers there (round 4)",
         "Radius check at tool changes", "After each tool change the tool goes to a point clear of the part and the "
-        "program stops. The readout must show the numbers in the file's header. If it does not, the radius in the "
-        "lathe's tool table is wrong: correct it and start again. If it does, press GO.",
-        "The manual lists M00 as a stop. Not yet tried.")
+        "program stops until GO. The readout should show the numbers in the file's header. If it does not, check the "
+        "radius in the lathe's tool table.",
+        "The control stops, but its readout did not show the expected numbers when this was tried, with a radius that "
+        "cut to size. Do not change a radius on its word alone.")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
                 "sets the thread's depth. G138 opens, with the minor diameter it gives (round 3 D5)",
@@ -207,7 +218,7 @@ class Machine:
         """The settings a machine definition may hold, as FreeCAD's machine editor takes them."""
         kinds = {bool: "bool", float: "float", str: "choice"}
         return [{"name": f.name, "known": f.metadata["known"], "type": kinds[type(f.default)], "label": f.metadata["label"], "default": f.default,
-                 "help": f.metadata["help"],
+                 "help": f.metadata["help"], "per_post": f.metadata["per_post"],
                  **{name: list(value) if name == "choices" else value for name, value in f.metadata["limits"].items()}}
                 for f in fields(cls) if f.metadata["label"]]
 
