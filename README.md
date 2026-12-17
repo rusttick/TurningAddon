@@ -1,90 +1,182 @@
 # SLX Turning Addon
 
-A FreeCAD CAM workbench addon for creating CNC lathe toolpaths for ProtoTrak SLX controllers.
+A FreeCAD CAM addon that programs CNC lathes with a ProtoTRAK SLX control. It turns a model of the part into `.CAM`
+files, which the control opens and converts into its own events. It is made for one lathe, the TRAK TRL 1630SX.
 
-> **Experimental:** This addon is under development. Review and verify every toolpath before machining.
+It is a fork of the [Turning Addon](https://github.com/dubstar-04/TurningAddon) 6.1 and replaces it: only one of the
+two can be installed.
 
-## Features
+> **Experimental:** This addon is under development. Check every program, and run it in the air before it cuts.
 
-- [ ] Roughing: clears material with axial or radial cuts, including facing and grooving
-- [ ] Profiling: follows the part shape with offset passes
-- [ ] Drilling: drills holes on the spindle centreline
-- [ ] Threading: cuts external and internal threads (does not currently produce valid G-code; see [#65](https://github.com/dubstar-04/TurningAddon/issues/65))
-- [ ] Parting: cuts through the workpiece to separate a finished part
-- [ ] Constant surface speed: uses CSS on supported turning operations with a new-style postprocessor
-- [ ] Tool Library: Create and edit turning tools.
-- [ ] Simulation: Preview and navigate toolpaths.
-- [ ] Containment: Set machining limits for each operation.
-- [ ] Remaining Stock: View stock before or after an operation.
+- [INSTALL.md](INSTALL.md): installing it, and every step to a first program.
+- [SLX.md](SLX.md): how it is designed, and what is known about the control.
+
+## Status
+
+**Checked** means that it has done its job for real, at the lathe or in FreeCAD, and that nothing about how it behaves
+is in question. **Not checked** means that it is built, but has not been proven that way; the line says what is missing.
+Treat the first use of anything not checked as a test on scrap.
+
+### Cutting
+
+Checked: the addon's programs have cut metal.
+
+- [x] **Turn Rough, outside:** straight passes toward the chuck
+- [x] **Turn Finish, outside:** diameters and tapers, cut to size
+- [ ] **Turn Finish, arcs:** rounded corners and fillets. Not cut
+- [ ] **Turn Finish, the front face and single faces you pick.** Not cut
+- [ ] **Turn Rough, into recesses.** No cut on record
+- [ ] **Turn Face.** A facing cut written by hand came out right; the operation's own has not been cut, and whether it
+  leaves a pip in the centre is not known
+- [ ] **Turn Groove**, outside or in a bore. Not cut
+- [ ] **Boring:** Turn Rough and Turn Finish in Internal mode. Not cut
+- [ ] **Turn Thread, outside.** The control opens it; not cut. The tool may drag through a deep thread on its way
+  back, and its move away afterwards is not checked against the part
+- [ ] **Turn Thread, ending in material** with no relief. Whether the control lets the thread fade out or cuts a ring
+  there is not known
+- [ ] **Turn Thread, in a bore.** Run in the air; not cut
+- [ ] **Turn Drill.** Not run at the lathe, and its posted file has no automatic test
+- [ ] **Turn Part**, parting off. Not run at the lathe, and its posted file has no automatic test
+
+### Programs for the control
+
+- [x] **`.CAM` files** that the control opens and runs, in inches
+- [x] **Nose radius applied by the control,** with G41 and G42, on outside diameters and tapers
+- [x] **Fixed RPM and feed per revolution**
+- [x] **Short programs:** repeated G00, G01, X and Z are left out
+- [ ] **Constant surface speed.** The control reads it; not cut
+- [ ] **Millimetre programs.** The control converts them; not cut
+- [ ] **One G40 after a run of passes,** not one after each. Not tried
+- [ ] **Nose radius applied by FreeCAD.** Not tried
+- [ ] **Radius check at tool changes.** Off: the readout did not show the expected numbers
+
+### In FreeCAD
+
+Checked: used by hand with no open question.
+
+- [x] **Turning Tool Library:** make a tool and add it to a job
+- [ ] **Tool Controller editor,** for speed and feed. Tested only by script
+- [ ] **Containment:** limits for an operation. FreeCAD crashed once while the box was in use; the cause is not known
+- [ ] **Remaining Stock:** the stock before or after an operation. Tested only by script
+- [ ] **Simulation.** Slow on some computers; a faster engine is now the default and has not been tried there
+- [ ] **Machine settings** in FreeCAD's machine editor. Tested only by script
+
+### Not possible yet
+
+- Left-hand threads, tapered threads and tapping
+- Left-hand tools, which cut away from the chuck, and tools in a rear post
+- Grooves in a face
+- Curves other than lines and arcs. The addon refuses them and names the edge
+
+### What nobody checks but you
+
+- **Collisions of the toolholder, the chuck, the tailstock and a live centre.** The addon checks the insert against the
+  part and, in a bore, the bar's smallest bore. Nothing else.
+- **Where Turn Rough ends.** It cuts the whole length of the stock unless you set its final depth.
+- **The lathe's tool table.** The nose radius there must be the one in the file's header.
+- **The spindle.** You start it and choose its direction at the control. The highest RPM is set there too.
 
 ## Requirements
 
-- [x] FreeCAD 26.3 or later
-- [x] [LibLathe](https://pypi.org/project/liblathe/)
-- [ ] The addon is available from **CAM > CAM Addons > Turning Addon**.
+- FreeCAD 26.3 (Python 3.13).
+- [LibLathe](https://pypi.org/project/liblathe/) 0.6.1.
+- On the control, the Advanced Features Option: threads, constant surface speed and feed per revolution need it.
+
+INSTALL.md gives the macOS paths; the Windows ones are still to be added.
+
+The commands are on the **Turning Addon** toolbar of the CAM workbench, and under **CAM > CAM Addons > Turning Addon**.
 
 ## Turning operations
 
 <table>
   <tr>
-    <td align="center"><strong>Roughing</strong><br><img src="Screenshots/screenshot_op_rough_clear.png" alt="Roughing"></td>
-    <td align="center"><strong>Facing</strong><br><img src="Screenshots/screenshot_op_rough_face.png" alt="Facing"></td>
+    <td align="center"><strong>Turn Face</strong><br><img src="Gui/Resources/Diagrams/face.svg" alt="Facing passes toward the centre"></td>
+    <td align="center"><strong>Turn Rough</strong><br><img src="Gui/Resources/Diagrams/rough_axial.svg" alt="Roughing passes toward the chuck, with stock left"></td>
   </tr>
   <tr>
-    <td align="center"><strong>Grooving</strong><br><img src="Screenshots/screenshot_op_grooving.png" alt="Grooving "></td>
-    <td align="center"><strong>Profiling</strong><br><img src="Screenshots/screenshot_op_profile.png" alt="Profiling"></td>
+    <td align="center"><strong>Turn Finish</strong><br><img src="Gui/Resources/Diagrams/finish.svg" alt="One finishing cut along the outside of the part"></td>
+    <td align="center"><strong>Turn Finish, in a bore</strong><br><img src="Gui/Resources/Diagrams/finish_bore.svg" alt="A finishing cut in a bore, and the room the bar needs"></td>
   </tr>
   <tr>
-    <td align="center"><strong>Boring</strong><br><img src="Screenshots/screenshot_op_bore.png" alt="Boring"></td>
-    <td align="center"><strong>Threading</strong><br><img src="Screenshots/screenshot_op_threading.png" alt="Threading"></td>
+    <td align="center"><strong>Turn Groove</strong><br><img src="Gui/Resources/Diagrams/groove.svg" alt="Plunges to a groove's floor, then its walls"></td>
+    <td align="center"><strong>Turn Thread</strong><br><img src="Gui/Resources/Diagrams/thread_od.svg" alt="A thread ending in a relief"></td>
   </tr>
-    <tr>
-    <td align="center"><strong>Chamfer</strong><br><img src="Screenshots/screenshot_op_chamfer.png" alt="Chamfer"></td>
-    <td align="center"><strong>Partoff</strong><br><img src="Screenshots/screenshot_op_partoff.png" alt="Partoff"></td>
+  <tr>
+    <td align="center"><strong>Turn Thread, in a bore</strong><br><img src="Gui/Resources/Diagrams/thread_id.svg" alt="A thread through a bore"></td>
+    <td align="center"><strong>Turn Drill</strong><br><img src="Gui/Resources/Diagrams/drill.svg" alt="Drilling in pecks on the centreline"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Turn Part</strong><br><img src="Gui/Resources/Diagrams/partoff.svg" alt="Parting off behind the part"></td>
+    <td></td>
   </tr>
 </table>
 
-### Tool Management
+- **Turn Face** brings the end of the bar to the part's face.
+- **Turn Rough** clears the stock and leaves **Stock To Leave** for Turn Finish. Its panel says where the insert cannot
+  reach.
+- **Turn Finish** cuts the whole outside or bore in one pass, or only the faces you select.
+- **Turn Groove** cuts one groove from its floor, a face you select on the model.
+- **Turn Thread** cuts a thread on a plain cylinder or bore you select. It knows the Unified and ISO metric sizes and
+  classes and works out the depth from the class and the insert's tip radius.
+- **Turn Drill** drills on the spindle's centreline, in one feed or in pecks.
+- **Turn Part** parts the finished part off.
 
-- Use the **Turning Tool Library** to create and edit tools.
+Each panel explains its settings, with a diagram, at the bottom of every tab.
+
+## Posting
+
+FreeCAD's Post Process command writes the files. Where an insert cuts, the numbers in the file are the sizes of the
+part. The header lists what the program assumes, such as each tool's nose radius; print it, because the control does not
+show it. A thread is one event at the control.
+
+The machine definition **TRAK TRL 1630SX** holds what is particular to the control. Each setting says in the machine
+editor what it does and how sure its value is.
+
+## Tools
+
+The **Turning Tool Library** makes and edits tools, and adds them to a job.
 
 <img src="Screenshots/screenshot_toollibrary.png" alt="Turning Tool Library" width="640">
 
-<img src="Screenshots/screenshot_toollibrary_shape.png" alt="ToolBit shape selection" width="640">
+It offers ISO C, D, M, S and T inserts, grooving, threading and drilling tools, three custom shapes, and three tools
+ready for use: VNMG and WNMG in outside holders, and CCMT in a boring bar.
 
-### Containment
+## Containment
 
 - Containment sets the area an operation can machine.
 - While editing, a section view shows the limits on the model.
-- Drag the handles to change a limit.
-- Handles snap to model edges.
+- Drag the handles to change a limit. They snap to model edges.
+- Or take a limit from a point, edge or face of the model. It is copied, and does not follow the model.
 
 <img src="Screenshots/screenshot_containment.png" alt="Containment bounds" width="640">
 
-### Remaining Stock
+## Remaining Stock
 
-- View stock before or after an operation.
+- View the stock after an operation, or before it while the operation has no path yet.
 
 <img src="Screenshots/screenshot_remainingstock.png" alt="Remaining-stock guide" width="640">
 
-### Simulation
+## Simulation
 
-- Choose which operations to simulate.
-- Click an operation to jump to it.
-- Scrub the timeline.
-- Step forward or back 1 mm.
-- Skip to the previous or next operation.
-- Choose a simulation engine. More than one engine is available to help with development and testing.
+- Choose which operations to simulate. Each has its own colour on the stock.
+- Click an operation to jump to it, or skip to the previous or next one.
+- Scrub the timeline, or step forward or back 1 mm.
+- Show or hide the stock and the tool path.
+- A thread is shown as rings, not as a helix.
+- The default engine, `turning_profile_engine`, cuts the part's 2D profile. `dexel_engine` cuts a 3D grid: it is far
+  slower and leaves threads out.
 
 <img src="Screenshots/screenshot_simulation.png" alt="Turning simulation" width="640">
 
-### Speed and feed
+The pictures in these last sections come from the original addon. The cuts they show are its own, not this fork's.
+
+## Speed and feed
 
 - A turning tool's Tool Controller holds the spindle speed and the feed.
 - Choose Fixed RPM or Constant Surface Speed, and feed Per minute or Per revolution.
 - Operations using the same Tool Controller share them. **Copy for This Operation**, on an operation's
   Tool tab, gives it its own.
-- The maximum RPM defaults to the configured machine limit when the machine has one rotary toolhead.
+- The maximum RPM starts at the limit in the machine definition. Set it at the control as well: the file cannot.
 - Drilling and threading always use fixed RPM.
 
 ## License
