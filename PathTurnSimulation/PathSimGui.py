@@ -23,6 +23,7 @@ dir = os.path.dirname(__file__)
 ui_name = "PathSimGui.ui"
 path_to_ui = dir + os.sep + ui_name
 path_to_engines = dir + os.sep + "engines"
+DEFAULT_ENGINE = "turning_profile_engine"  # cuts the 2D profile; the grid is far slower
 
 # Operation ids start at 1; id 0 is untouched stock. Red is reserved for errors.
 STOCK_COLOUR = (0.70, 0.72, 0.74)
@@ -36,6 +37,12 @@ OPERATION_COLOURS = [
 	(0.25, 0.30, 0.65),
 	(0.65, 0.80, 0.25),
 ]
+
+
+def engineNames():
+	''' the engines found, the default first: the order of listdir differs between computers '''
+	names = [filename[:-3] for filename in os.listdir(path_to_engines) if filename.endswith("_engine.py")]
+	return sorted(names, key=lambda name: (name != DEFAULT_ENGINE, name))
 
 
 def formatCycleTime(cycleTime):
@@ -120,12 +127,8 @@ class PathSimPanel:
 			self.form.comboJobs.addItem(j.ViewObject.Icon, j.Label)
 
 		self.form.comboEngines.clear()
-		engines = os.listdir(path_to_engines)
-		for filename in engines:
-			engine_str = "_engine.py"
-			if filename.endswith(engine_str):
-				engineName = filename.replace(".py", "")
-				self.form.comboEngines.addItem(engineName)
+		for engineName in engineNames():
+			self.form.comboEngines.addItem(engineName)
 
 		savedEngine = self.preferences.GetString("LastEngine", "")
 		if savedEngine:

@@ -435,6 +435,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   what is left where a thread ends in material are not shown. The passes are equal steps; the
   control plans its own. The turning profile engine and the panels' stock guide cut them, the grid
   engine does not.
+- The simulator starts with the turning profile engine, which cuts the 2D profile and turns it into a
+  solid for display. The grid engine is far slower. A choice in the engine box is remembered.
 - A test checks that every feed position of the path is one nose radius from the stored part
   geometry, so what is previewed is what is posted.
 - Roughing, facing and finishing passes are shown one nose radius from the surfaces that are posted. A test takes

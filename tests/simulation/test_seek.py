@@ -85,6 +85,43 @@ def load_panel():
 panel_module = load_panel()
 
 
+class EngineChoiceTests(unittest.TestCase):
+    """The engine box: the 2D engine unless another was chosen, in whatever order the files are listed."""
+
+    files = ["__init__.py", "dexel_engine.py", "__pycache__", "turning_profile_engine.py"]
+
+    def chosen(self, files, saved=""):
+        names = []
+        combo = SimpleNamespace(
+            current=0, clear=names.clear, addItem=names.append, currentText=lambda: names[combo.current],
+            findText=lambda name: names.index(name) if name in names else -1,
+            setCurrentIndex=lambda index: setattr(combo, "current", index))
+        panel = panel_module.PathSimPanel.__new__(panel_module.PathSimPanel)
+        panel.document = SimpleNamespace(findObjects=lambda *args: [])
+        panel.form = SimpleNamespace(comboJobs=Mock(), comboEngines=combo)
+        panel.preferences = SimpleNamespace(GetString=lambda name, default: saved)
+        console = SimpleNamespace(PrintWarning=Mock())
+        with patch.object(panel_module.os, "listdir", return_value=files), \
+             patch.object(panel_module.FreeCAD, "Console", console, create=True):
+            panel.setupUi()
+        return combo.currentText(), names
+
+    def test_the_2d_engine_is_the_default_in_any_order(self):
+        for files in (self.files, self.files[::-1]):
+            with self.subTest(files=files):
+                self.assertEqual(self.chosen(files), (
+                    "turning_profile_engine", ["turning_profile_engine", "dexel_engine"]))
+
+    def test_a_saved_choice_is_kept(self):
+        self.assertEqual(self.chosen(self.files, "dexel_engine")[0], "dexel_engine")
+
+    def test_a_saved_engine_that_is_gone_gives_the_default(self):
+        self.assertEqual(self.chosen(self.files, "old_engine")[0], "turning_profile_engine")
+
+    def test_the_default_engine_exists(self):
+        self.assertEqual(panel_module.engineNames()[0], "turning_profile_engine")
+
+
 class EngineLoadingTests(unittest.TestCase):
     def test_selected_engine_loads_matching_module(self):
         sim = worker.PathSim()
