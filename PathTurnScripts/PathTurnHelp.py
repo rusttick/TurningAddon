@@ -276,10 +276,10 @@ def fields(operation):
 # Tabs. An operation's own tab may have a variant, named after the setting that asks for it.
 
 _CANCEL = translate(
-    "<p>In the file <b>G40</b> turns the nose radius off before the tool goes back for the next pass. Left and right "
-    "go by the direction of travel, so on the way back the same code would move the insert toward the part. Haas and "
-    "Fanuc ask for it in their manuals; the ProtoTRAK's does not say. To leave it out, turn off <b>G40 after every "
-    "pass</b> on the Options tab when you post, or in the machine's settings.</p>")
+    "<p>In the file <b>G40</b> turns the nose radius off once, after the last pass. The ProtoTRAK does not apply the "
+    "radius to rapid moves, so the passes between need none. Haas and Fanuc ask for one before the tool goes back from "
+    "each pass: for such a control turn on <b>G40 after every pass</b> on the Options tab when you post, or in the "
+    "machine's settings.</p>")
 
 OPERATIONS = {
     "TurnRough": TabHelp(translate(

@@ -46,6 +46,7 @@ class CutsOp(PathTurnBase.ObjectOp):
 
     tool_needed = translate("a turning insert, such as VNMG, WNMG or CCMT")
     supports_direction_control = False
+    limited_by_stock = True
     uses_stock_to_leave = True
     posts_surfaces = True
 

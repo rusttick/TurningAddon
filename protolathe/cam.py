@@ -296,10 +296,8 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     per_rev = short and next((one.feed.per_rev for one in operations if not isinstance(one, Thread)), False)
     blocks = ["G99 G40" if per_rev else "G98 G40", machine.units_word]
     merged = 0
-    left_on = False
     for operation, following in zip_longest(operations, operations[1:]):
         stays_on = _stays_on(operation, following, machine)
-        left_on = left_on or stays_on
         loaded = operation.tool != tool
         if loaded or not short:
             motion_block.forget()
@@ -376,8 +374,6 @@ def program(title: str, operations: Sequence[Operation], machine: Machine = SLX,
     blocks.append("M30")
 
     comments = [_comment(title)] + [_comment(note) for note in notes]
-    if left_on:
-        comments.append(_comment("NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST"))
     if merged:
         comments.append(_comment(
             f"{merged} SEGMENTS SHORTER THAN "

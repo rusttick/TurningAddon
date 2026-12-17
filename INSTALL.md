@@ -68,8 +68,11 @@ older template keeps its old settings. Delete it on the Assets page and add it a
 
 1. Create the job on the turned solid. FreeCAD asks for a tool; pick any from its own list,
    such as the default end mill. Turning tools are added afterwards.
-2. In the job's editor choose the machine, **TRAK TRL 1630SX**.
-3. On the job's Output tab leave exactly one work coordinate system selected (G54). The lathe
+2. In the job's editor choose the machine, **TRAK TRL 1630SX**. The stock becomes a cylinder exactly round the part.
+3. Set the stock to your bar, on the same editor: **Radius** is half the bar's diameter, and a longer **Height** adds
+   to the front, for Turn Face. What you type stays. What you leave follows the part when the model changes, and the
+   refresh button beside the stock's type makes all of it follow again.
+4. On the job's Output tab leave exactly one work coordinate system selected (G54). The lathe
    has none and the posted file carries none, but FreeCAD lists the operations once per system.
 
 ## 7. Add turning tools to the job
@@ -167,8 +170,8 @@ applied by** is FreeCAD, the numbers are the tool's path instead, for one insert
 
 **Nose radius:** the header lists each tool's. Set the same one in the lathe's tool table before the first run.
 
-**G40 after every pass** is on the Post Process dialog's Options tab and in the machine's settings. Off, the file
-has one G40 after the last pass on a side. Air run such a file first.
+**G40 after every pass** is on the Post Process dialog's Options tab and in the machine's settings. It is off: the file
+has one G40 after the last pass on a side. Turn it on for a control that applies the nose radius to rapids too.
 
 FreeCAD writes the computer's own line ends. The control takes the files either way.
 

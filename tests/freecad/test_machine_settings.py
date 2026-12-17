@@ -58,9 +58,9 @@ class MachineSettingsTest(unittest.TestCase):
     def test_what_a_thread_in_material_ends_in(self):
         job, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
         summary = operation.Proxy.face_summary
-        self.assertIn("is not known", summary(operation))
-        with patch(*machine_with(thread_end="Fades out")):
-            self.assertIn("lets it fade out", summary(operation))
+        self.assertIn("lets it fade out", summary(operation))  # what this control does
+        with patch(*machine_with(thread_end="Not known")):
+            self.assertIn("is not known", summary(operation))
         with patch(*machine_with(thread_end="Leaves a ring")):
             self.assertIn("leaves a ring of full depth", summary(operation))
         self.assertNotIn("RING", self.post(job))
@@ -149,17 +149,16 @@ class MachineSettingsTest(unittest.TestCase):
             operation = module.Create(module.__name__.split(".")[-1], parentJob=job)
             operation.ToolController = controller
             operation.Proxy.execute(operation)
-        usual, off = self.post(job), self.post(job, g40_every_pass=False)
-        self.assertGreater(usual.count("G40 G00"), 10)
-        self.assertEqual((off.count("G40 G00"), off.count("G41 G01")), (1, 1))  # roughing and finishing are one run
-        self.assertIn("(NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST)", off)
-        self.assertNotIn("NO G40", usual)
+        usual, every = self.post(job), self.post(job, g40_every_pass=True)
+        self.assertGreater(every.count("G40 G00"), 10)
+        self.assertEqual((usual.count("G40 G00"), usual.count("G41 G01")), (1, 1))  # roughing and finishing are one run
+        self.assertNotIn("AIR RUN", usual)
 
         def cuts(text):
             return [(event.kind, event.begin, event.end, event.offset) for event in events(text)
                     if event.kind != "POSITION"]
 
-        self.assertEqual(cuts(off), cuts(usual))
+        self.assertEqual(cuts(every), cuts(usual))
 
     def test_the_post_process_dialog_changes_it_for_one_file(self):
         self.document = open_fixture("c2_profile")
@@ -171,9 +170,9 @@ class MachineSettingsTest(unittest.TestCase):
         operation.Proxy.execute(operation)
         processor = PostProcessorFactory.get_post_processor(job, "prototrak")
         processor._machine = shipped_machine()
-        processor.apply_configuration_bundle(overrides={"g40_every_pass": False})  # as the dialog does
+        processor.apply_configuration_bundle(overrides={"g40_every_pass": True})  # as the dialog does
         processor._bundle_applied = True
-        self.assertEqual(processor.export2()[0][1].count("G40 G00"), 1)
+        self.assertGreater(processor.export2()[0][1].count("G40 G00"), 10)
 
     def test_a_setting_the_fork_does_not_know_is_refused(self):
         job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)

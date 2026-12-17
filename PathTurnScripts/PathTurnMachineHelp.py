@@ -42,8 +42,8 @@ CHOOSE = {
         "then at 0.25. If the readout ends 0.5 lower in X and 0.25 lower in Z the second time, choose Nose centre. "
         "If it ends the same, choose Tool tip."),
     "g40_every_pass": translate(
-        "Leave it on for a Fanuc or a Haas: their manuals ask for it. To try it off, air run a file of two passes "
-        "with no part. Both cuts must show the same tool offset, LEFT or RIGHT, in the control's event list, and the "
+        "Turn it on for a Fanuc or a Haas: their manuals ask for it. To try another control with it off, air run a file "
+        "of two passes with no part. Both cuts must show the same tool offset, LEFT or RIGHT, in the control's event list, and the "
         "readout must be the same each time the tool is back at one point. If not, turn it on again. To change it "
         "for one file only, use the Options tab of the Post Process dialog."),
     "radius_check": translate(

@@ -105,6 +105,12 @@ def stockAxisOffset(stock):
     return FreeCAD.Vector((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2, 0)
 
 
+def stockDiameter(stock):
+    """The stock's true width across the spindle axis; BoundBox comes from the display mesh."""
+    box = stock.Shape.optimalBoundingBox(False, False)
+    return box.XMax - box.XMin
+
+
 def stockOffsetIsBoundingBoxNoise(job, offset):
     """True when a small stock offset comes only from the model's approximate bounding box.
 

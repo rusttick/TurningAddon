@@ -391,7 +391,8 @@ def roughing_pass(x, **changes):
 
 
 def test_passes_say_only_what_changes():
-    short = program("T", [roughing_pass(0.5), roughing_pass(0.4)], Machine(repeat_axis_values=False))
+    short = program("T", [roughing_pass(0.5), roughing_pass(0.4)],
+                    Machine(repeat_axis_values=False, g40_every_pass=True))
     assert blocks_of(short) == [
         "G99 G40", "G20", "T10 M06", "G96 S400 M03",
         "G00 X1.4000 Z0.0500", "G00 X1.0000", "G41 G01 Z-0.6000 F0.0050", "G01 X1.1400", "G40 G00 X1.4000 Z-0.5800",
@@ -407,7 +408,7 @@ def test_g40_once_after_the_last_pass_on_a_side():
         "G00 X1.4000 Z0.0500", "G00 X1.0000", "G41 G01 Z-0.6000 F0.0050", "G01 X1.1400", "G00 X1.4000 Z-0.5800",
         "G00 Z0.0500", "G00 X0.8000", "G01 Z-0.6000", "G01 X0.9400", "G40 G00 X1.4000 Z-0.5800",
         "M30"]
-    assert "(NO G40 BETWEEN PASSES: AIR RUN THIS FILE FIRST)" in short
+    assert short == program("T", [roughing_pass(0.5), roughing_pass(0.4)], Machine(repeat_axis_values=False))  # the default
 
 
 def test_g40_comes_before_another_side_tool_or_kind_of_cut():
@@ -419,7 +420,8 @@ def test_g40_comes_before_another_side_tool_or_kind_of_cut():
     words = [word for line in blocks_of(program("T", cuts, machine))[1:] for word in line.split() if word in ("G40", "G41", "G42")]
     assert words == ["G41", "G40", "G42", "G40", "G41", "G40", "G41", "G40", "G41", "G40", "G41", "G40"]
     alone = program("T", [roughing_pass(0.5)], machine)
-    assert alone == program("T", [roughing_pass(0.5)], Machine(repeat_axis_values=False))  # nothing to leave out
+    every = Machine(repeat_axis_values=False, g40_every_pass=True)
+    assert alone == program("T", [roughing_pass(0.5)], every)  # nothing to leave out
 
 
 def test_without_g40_the_control_makes_the_same_cuts():
@@ -433,7 +435,7 @@ def test_without_g40_the_control_makes_the_same_cuts():
     for short in (True, False):
         for commands in (True, False):
             form = {"repeat_axis_values": not short, "repeat_commands": commands}
-            assert made(g40_every_pass=False, **form) == made(**form)
+            assert made(g40_every_pass=False, **form) == made(g40_every_pass=True, **form)
 
 
 def test_g40_every_pass_does_nothing_where_freecad_applies_the_radius():

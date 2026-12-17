@@ -394,6 +394,7 @@ def add_to_job(entry, document_name, job_name):
     import Part
     import Path.Tool.Controller as controllers
     from PathTurnScripts import PathTurnAddonHelpers as helpers
+    from PathTurnScripts import PathTurnStock
     from PathTurnScripts import PathTurnToolBit as bridge
 
     problem = job_add_problem(document_name, job_name, entry.number)
@@ -436,6 +437,7 @@ def add_to_job(entry, document_name, job_name):
                 controller = controllers.Create(
                     name="TC: " + tool.Label, tool=tool, toolNumber=entry.number)
                 job.Proxy.addToolController(controller)
+                PathTurnStock.give_round_stock(job)
                 document.recompute()
                 document.commitTransaction()
                 committed = True

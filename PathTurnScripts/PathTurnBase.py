@@ -181,6 +181,7 @@ class ObjectOp(PathOp.ObjectOp):
     supports_internal_mode = False
     supports_direction_control = True
     direction_tooltip = translate("TurnPath", "Cutting direction")
+    limited_by_stock = False  # MaxDiameter is a limit that starts as the stock's diameter, not a size of its own
 
     def opFeatures(self, obj):
         '''opFeatures(obj) ... returns the OR'ed list of features used and supported by the operation.'''
@@ -265,10 +266,24 @@ class ObjectOp(PathOp.ObjectOp):
             if hasattr(obj, name):
                 obj.setEditorMode(name, 2)
 
+    @staticmethod
+    def followStockDiameter(obj, job):
+        """Keep the outer limit at the stock's diameter until it is given another.
+
+        FreeCAD takes it once, from the display mesh, where a cylinder is a little too small: on a stock exactly
+        round the body it would cut the part's largest diameter off the contour.
+        """
+        if not hasattr(obj, "StockDiameter") or job is None or not job.Stock:
+            return
+        if abs(obj.MaxDiameter.Value - obj.StockDiameter) < 1e-6:
+            obj.StockDiameter = PathTurnHelpers.stockDiameter(job.Stock)
+            obj.MaxDiameter = obj.StockDiameter
+
     def opExecute(self, obj):
         '''opExecute(obj) ... processes all Base features
         '''
         PathLog.track()
+        self.followStockDiameter(obj, PathUtils.findParentJob(obj))
         controller = getattr(obj, "ToolController", None)
         if self.supports_css:
             ensure_turning_spindle_properties(controller, obj)
@@ -316,6 +331,11 @@ class ObjectOp(PathOp.ObjectOp):
     def opSetDefaultValues(self, obj, job):
         obj.OpStartDepth = job.Stock.Shape.BoundBox.ZMax
         obj.OpFinalDepth = job.Stock.Shape.BoundBox.ZMin
+        if self.limited_by_stock and not hasattr(obj, "StockDiameter"):
+            obj.addProperty("App::PropertyFloat", "StockDiameter", "Turn Path", translate(
+                "PathTurn", "The stock's diameter when Max Diameter was last taken from it"), 4)  # hidden
+            obj.StockDiameter = obj.MaxDiameter.Value
+            self.followStockDiameter(obj, job)
         if not self.isToolSupported(obj, getattr(obj.ToolController, "Tool", None)):
             obj.ToolController = next(
                 (controller for controller in job.Tools.Group

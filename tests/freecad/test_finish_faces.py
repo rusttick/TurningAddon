@@ -17,6 +17,7 @@ from test_roughing import ROUNDING, nose_paths
 from PathTurnScripts import PathTurnFinish, PathTurnRough
 from PathTurnScripts.PathTurnBore import ensure_smallest_bore
 from protolathe.contour import Contour, Point, distance
+from protolathe.converter import events
 from protolathe.offset import offset
 
 NOSE = 0.8  # mm, the bundled VNMG
@@ -137,7 +138,8 @@ class FacesTest(unittest.TestCase):
                                 if name in chosen and (n == 0 or names[n - 1] not in chosen))
                     self.assertEqual(len(cuts), apart)
                     text = self.post(operation)
-                    self.assertEqual(text.count("G41 G01"), apart)
+                    self.assertEqual((text.count("G41 G01"), text.count("G40 G00")), (1, 1))
+                    self.assertEqual({e.offset for e in events(text) if e.kind in ("TURN", "ARC")}, {"LEFT"})
                     for (start, end) in self.rapids(operation):  # never through the part, nor skimming it
                         line = samples(Contour([type(cuts[0][0])(start, end)])) if start != end else [start]
                         self.assertGreater(min(gap(point, part) for point in line), NOSE - 1e-4)
@@ -262,7 +264,8 @@ class FacesTest(unittest.TestCase):
             with self.subTest(faces=chosen):
                 cuts = self.run_(operation, *chosen)
                 text = self.post(operation)
-                self.assertEqual(text.count("G42 G01"), len(cuts))
+                self.assertEqual((text.count("G42 G01"), text.count("G40 G00")), (1, 1))
+                self.assertEqual({e.offset for e in events(text) if e.kind in ("TURN", "ARC")}, {"RIGHT"})
                 for cut in cuts:
                     path = offset(cut, nose, left=False)
                     self.assertGreater(min(gap(point, part) for point in samples(path, 30)), nose - 1e-4)

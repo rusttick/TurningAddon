@@ -61,6 +61,7 @@ class ObjectTurnPart(PathTurnBase.ObjectOp):
     '''Proxy class for turning Part operations.'''
 
     uses_pass_offset = False
+    limited_by_stock = True
 
     def initOperation(self, obj):
         super().initOperation(obj)

@@ -69,6 +69,7 @@ Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set
 PathTurnScripts/PathTurnCuts.py   what Turn Rough and Turn Face share: checks, stored passes (new)
 PathTurnScripts/PathTurnRough.py  roughing, planned by protolathe/rough.py (rewritten)
 PathTurnScripts/PathTurnFace*.py  facing, and its panel (new)
+PathTurnScripts/PathTurnStock.py  the cylinder a lathe job has for stock, round the body (new)
 PathTurnScripts/PathTurnSnap.py  the limit a point, edge or face of the model gives (new)
 PathTurnScripts/PathTurnMachine*.py  explains a lathe in FreeCAD's machine editor (new)
 PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
@@ -148,6 +149,13 @@ pyproject.toml             pytest and ruff settings for the desk tests
   a limit, to a shoulder. A pass to the centre ends at X0, as the control's manual does it.
 - **Checks.** LibLathe sweeps the insert along every pass against the part. The holder is not checked; the
   panels say so.
+- **Stock.** `PathTurnStock.py` puts a cylinder exactly round the body in the place of FreeCAD's default box, once, when
+  the job gets a machine with X and Z and no Y, or else with its first turning tool or operation. A job that has operations, another
+  stock, other allowances or a default stock in FreeCAD's preferences keeps what it has. The radius follows the body
+  until it is changed, and the length and position, as one, until either is. On a lathe job FreeCAD's own Create Cylinder
+  makes the same stock: its own is 1.41 times too large on a round part.
+- **The outer limit** of Face, Rough, Finish and Part-off is the stock's diameter, and follows it, until it is
+  changed. FreeCAD would take it once, from the display mesh, where a cylinder is a little too small.
 - **Fed approach.** A rapid stops one nose radius plus 1 mm short of the stock and the rest is fed.
 - **Grooves and thread reliefs.** Turn Groove takes the groove's floor, one cylinder face, outside or in a bore;
   `protolathe/groove.py` finds its walls. Plunges from the middle out, then a pass down each wall and along the
@@ -329,7 +337,7 @@ For a part too weak for a relief: the thread stops in solid material, short of a
 
 - **At the lathe** each pass feeds to Z END and rapids 0.050 in straight out (manual 8.7). The
   thread ends in a run-out no deeper than its root. Whether that run-out fades within part of
-  a turn or is a ring all the way round is the control's doing: round 3 D4.
+  a turn or is a ring all the way round is the control's doing: this one lets it fade (round 5).
 - **The check.** The insert may cut its own way out: past the end of the stroke by its flank's
   reach at the surface, plus what the control may add to the stroke (§9). Along that stretch
   nothing may stand above the thread's surface, and the whole insert must clear the shoulder
@@ -406,13 +414,12 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
   header comment prints, for example, `T10 NOSE R0.0313 G41 OD` or `T15 NOSE R0.0157 G42 ID`;
   the operator checks it against the tool table.
 - **Roughing and facing:** as finishing. Toward the chuck G41 outside and G42 in a bore; toward the centre G42.
-- **G40 before every rapid out of a pass.** Left and right go by the direction of travel, so on the way back the
-  same code would put the nose R closer to the part. Haas asks for a departure move after each compensated path;
-  Fanuc and Haas want it cancelled before a program ends. The sources are in `PathTurnRough.py`. On the ProtoTRAK a
-  rapid becomes a POSITION event, which has no tool offset, so it may not be needed there: not tried without it.
-  The machine setting G40 after every pass (on) can be turned off, also for one file on the Post Process dialog's
-  Options tab. Then one G40 follows the last of a run of cuts by one tool on one side, whichever operations they
-  belong to, and the header says to air run the file. Only `cam.py` reads it, so nothing has to be recomputed.
+- **One G40 after the last of a run of cuts** by one tool on one side, whichever operations they belong to. On the
+  ProtoTRAK a rapid becomes a POSITION event, which has no tool offset, so nothing needs cancelling between passes:
+  parts cut that way came out to size (round 5). A control that applies the offset to rapids too would put the nose R
+  closer to the part on the way back, since left and right go by the direction of travel. For one, the machine
+  setting G40 after every pass (off) writes a G40 before every rapid out of a pass; it is on the Post Process dialog's
+  Options tab too, for one file. Only `cam.py` reads it, so nothing has to be recomputed. Sources: `PathTurnRough.py`.
 - **Grooving:** G40 and R 0: the file gives the insert's corner.
 - On a straight cut R then cancels out, but not at the start of a pass, nor on a wall that faces the chuck, a
   taper or an arc. R in the lathe's table is the operator's to set; the header lists it for each tool.
@@ -466,8 +473,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - G40 follows the nose centre (round 3 D1, read off the DRO; other owners of this control report the same).
   Cuts made with G41 agree with it (round 4). A setting, shown in the machine editor. On a control where it follows the tip the radius
   check is left out, and where FreeCAD applies the nose radius the file holds the tip's path.
-- Nose radius applied by: the control, with G41 and G42: a diameter, a face and two tapers came out to size (round
-  4). FreeCAD is the other choice (§7).
+- Nose radius applied by: the control, with G41 and G42: a diameter, a face and two tapers (round 4) and arcs both
+  ways (round 5) came out to size. FreeCAD is the other choice (§7).
 - The spindle: the control does not start it or choose its direction from a program (manual 4.12). The operator
   does, with FWD or REV.
 - Minimum segment: 0.0005 in. 0.0003 ran under G41 (round 3), 0.0002 failed (round 2).
@@ -477,15 +484,16 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - Speed and feed: G96 S (surface speed), G97 S (RPM), G99 F (per rev), G98 F (per min)
   (round 2). Feed limits 0.1–99.9 in/min, 0.001–0.099 in/rev (manual).
 - Threads: G138 with XM (manual); G137 loaded and showed SI1 as outside (round 2); SI0 is
-  inside, and G138 opens with the minor diameter it gives (round 3). G92 has not been loaded.
+  inside. A 3/4-20 UNEF-2A cut with G138 came out within its class (round 5). G92 has not been loaded.
   Right-hand only until tested.
 - Thread end: a pass cut at a plunge angle is taken to run past Z END by the thread depth times
-  the tangent of the angle. Not known; round 3 D4.
-- What a thread with no relief ends in, a fade or a ring: not known; round 3 D4.
+  the tangent of the angle. Not known: the end of the thread cut in round 5 was not measured.
+- A thread with no relief fades out: it keeps its shape and gets shallower until it is gone (round 5: 20 threads per
+  inch, 0.035 deep, 1000 RPM).
 - Inside threads pull out toward the axis (round 3).
 - How far a thread pulls out: the manual says 0.050 in. Whether that is from the pass or from the surface is not
   known; from the pass, a deeper thread is not cleared. Two settings, outside and inside, 0.050 in both: the header
-  and the Turn Thread panel say to air run a thread that is deeper. D4's air run measures the outside one.
+  and the Turn Thread panel say to air run a thread that is deeper. Not measured outside: the thread cut in round 5 was 0.035 deep.
 - Arc following error (service code 129): 0.005014 in. For accuracy work, not the emitter.
 
 **In FreeCAD's machine editor.** The settings with a label are on the Postprocessor tab, through the post's
@@ -537,11 +545,9 @@ tests need no FreeCAD: `pytest` from the repository root.
 - After a thread the control ends at the major diameter at Z BEGIN. The G00 that follows makes no
   event when it goes back to where the one before the thread went (round 3 D5), so the next move
   starts from there.
-- No thread has been cut yet, only air-run. What the control
-  leaves where a thread stops in material is round 3 D4; a ring all the way round would rule
-  out threads without a relief.
-- Opened but not yet cut: an arc whose I and K do not land on the last decimal, and a negative X,
-  where a face's lead-in starts past centre (round 3 D5).
+- No inside thread has been cut, only air-run, and no outside one deeper than 0.035 in.
+- A cut that starts with the front face left a small mark in the centre of the part (round 5). Its rapid ends past the
+  axis at the face's own Z.
 
 ## 13. Later
 

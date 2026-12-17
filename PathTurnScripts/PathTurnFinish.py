@@ -140,6 +140,7 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
     uses_pass_offset = False
     supports_internal_mode = True
     supports_direction_control = False  # always toward the chuck
+    limited_by_stock = True
 
     def initOperation(self, obj):
         super().initOperation(obj)

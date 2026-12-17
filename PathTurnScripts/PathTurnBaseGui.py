@@ -27,7 +27,7 @@ from PathTurnScripts import PathTurnHelp, PathTurnHelpGui
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
-from PathTurnScripts import PathTurnControllerGui, PathTurnMachineGui
+from PathTurnScripts import PathTurnControllerGui, PathTurnMachineGui, PathTurnStock
 from PathTurnScripts.PathTurnControllerGui import TaskPanelToolPage
 from PathTurnScripts.PathTurnToolBit import post_from_parameters
 
@@ -48,6 +48,7 @@ for _iconFile in os.listdir(_iconDir):
 
 PathTurnControllerGui.install()
 PathTurnMachineGui.install()
+PathTurnStock.install()
 
 LOGLEVEL = False
 
@@ -189,7 +190,7 @@ def checkStockAxis(job):
     position = FreeCAD.Qt.translate(
         "PathTurn", "Current Position:\nX {x:.4f} mm\nY {y:.4f} mm").format(x=offset.x, y=offset.y)
     window = FreeCADGui.getMainWindow()
-    if isinstance(getattr(stock, "Proxy", None), PathStock.StockFromBase):
+    if isinstance(getattr(stock, "Proxy", None), (PathStock.StockFromBase, PathTurnStock.StockRoundBody)):
         base = getattr(stock, "Base", None)
         base_box = PathStock.shapeBoundBox(base.Group) if base and hasattr(base, "Group") else None
         stock_box = stock.Shape.optimalBoundingBox(False, False)
@@ -248,8 +249,9 @@ def refuseWithoutTool(needed):
 
 
 def stockCheckedFactory(create):
-    """Wrap an operation factory so adding the operation checks its tool and the stock position."""
+    """Wrap an operation factory so adding the operation checks its tool and the stock, which is round by default."""
     def factory(name, obj=None, parentJob=None):
+        PathTurnStock.give_round_stock(parentJob)
         try:
             operation = create(name, obj, parentJob)
         except PathUtils.PathNoTCExistsException:  # the job's first operation; a later one is offered the last one's tool

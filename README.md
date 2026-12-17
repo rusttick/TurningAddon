@@ -23,17 +23,17 @@ Checked: the addon's programs have cut metal.
 
 - [x] **Turn Rough, outside:** straight passes toward the chuck
 - [x] **Turn Finish, outside:** diameters and tapers, cut to size
-- [ ] **Turn Finish, arcs:** rounded corners and fillets. Not cut
-- [ ] **Turn Finish, the front face and single faces you pick.** Not cut
+- [x] **Turn Finish, arcs:** rounded corners and fillets, cut to size
+- [ ] **Turn Finish, the front face and single faces you pick.** Single faces not cut. Starting at the front face left a
+  small mark in the centre
 - [ ] **Turn Rough, into recesses.** No cut on record
 - [ ] **Turn Face.** A facing cut written by hand came out right; the operation's own has not been cut, and whether it
   leaves a pip in the centre is not known
 - [ ] **Turn Groove**, outside or in a bore. Not cut
 - [ ] **Boring:** Turn Rough and Turn Finish in Internal mode. Not cut
-- [ ] **Turn Thread, outside.** The control opens it; not cut. The tool may drag through a deep thread on its way
-  back, and its move away afterwards is not checked against the part
-- [ ] **Turn Thread, ending in material** with no relief. Whether the control lets the thread fade out or cuts a ring
-  there is not known
+- [ ] **Turn Thread, outside.** A 3/4-20 UNEF-2A came out within its class. The tool may drag through a thread deeper
+  than 0.050 in on its way back, and its move away afterwards is not checked against the part
+- [x] **Turn Thread, ending in material** with no relief: the thread fades out
 - [ ] **Turn Thread, in a bore.** Run in the air; not cut
 - [ ] **Turn Drill.** Not run at the lathe, and its posted file has no automatic test
 - [ ] **Turn Part**, parting off. Not run at the lathe, and its posted file has no automatic test
@@ -41,12 +41,12 @@ Checked: the addon's programs have cut metal.
 ### Programs for the control
 
 - [x] **`.CAM` files** that the control opens and runs, in inches
-- [x] **Nose radius applied by the control,** with G41 and G42, on outside diameters and tapers
+- [x] **Nose radius applied by the control,** with G41 and G42, on outside diameters, tapers and arcs
 - [x] **Fixed RPM and feed per revolution**
 - [x] **Short programs:** repeated G00, G01, X and Z are left out
 - [ ] **Constant surface speed.** The control reads it; not cut
 - [ ] **Millimetre programs.** The control converts them; not cut
-- [ ] **One G40 after a run of passes,** not one after each. Not tried
+- [x] **One G40 after a run of passes,** not one after each
 - [ ] **Nose radius applied by FreeCAD.** Not tried
 - [ ] **Radius check at tool changes.** Off: the readout did not show the expected numbers
 
@@ -55,6 +55,7 @@ Checked: the addon's programs have cut metal.
 Checked: used by hand with no open question.
 
 - [x] **Turning Tool Library:** make a tool and add it to a job
+- [ ] **Round stock:** a lathe job starts with a cylinder exactly round the part. Tested only by script
 - [ ] **Tool Controller editor,** for speed and feed. Tested only by script
 - [ ] **Containment:** limits for an operation. FreeCAD crashed once while the box was in use; the cause is not known
 - [ ] **Remaining Stock:** the stock before or after an operation. Tested only by script

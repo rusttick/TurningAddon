@@ -61,12 +61,12 @@ class Machine:
               "2). Fanuc and Haas have both the other way round")
     nose_radius_by: str = _setting(
         CONTROL, "program choice; G41 and G42 cut the programmed size: a diameter, a face, 45 and 30 degree tapers "
-                 "(round 4, metal)",
+                 "(round 4, metal), arcs both ways (round 5, metal)",
         "Nose radius applied by", "The control: the file holds the part's own sizes with G41 or G42, and the control "
         "keeps the nose beside them. FreeCAD: the file holds the tool's path for the insert's radius, with G40. "
         "Straight cuts still read as the sizes cut if G40 follows the tool tip; tapers and arcs do not, and another "
         "insert radius needs the file posted again.",
-        "G41 and G42 have cut a diameter, a face and two tapers to size. Not yet an arc or a bore.", choices=(CONTROL, FREECAD))
+        "G41 and G42 have cut a diameter, a face, two tapers and arcs to size. Not yet a bore.", choices=(CONTROL, FREECAD))
     g40_follows: str = _setting(
         NOSE_CENTRE, "round 3 D1, read off the DRO in the air, and other owners' reports. G41 cuts to size (round 4) and "
                      "G40 runs a nose radius deeper (round 2 C1), which says the same",
@@ -76,12 +76,14 @@ class Machine:
         "of the file.",
         "Read off the display in an air run. Cuts made with G41 agree with it.", choices=(NOSE_CENTRE, TOOL_TIP))
     g40_every_pass: bool = _setting(
-        True, "common practice: Haas and Fanuc (the pages are in PathTurnRough.py). The ProtoTRAK's manual does not ask "
-              "for it, and a POSITION event has no tool offset (8.1); round 5 D12 is to show whether it can go",
+        False, "not needed: G41 stays on in every cut's event, and a shoulder, two arcs and a thread's diameter were cut to "
+               "size without it (round 5). A POSITION event has no tool offset (manual 8.1). Haas and Fanuc ask for it "
+               "(the pages are in PathTurnRough.py)",
         "G40 after every pass", "On: the rapid that ends each pass cancels the nose radius with G40. Off: one G40 "
         "after the last pass on that side, so before another tool, the other side, a groove, a thread or the end of "
         "the program. The cuts are the same. Where FreeCAD applies the nose radius it does nothing.",
-        "Parts have been cut with it on. Off has not been tried: air run such a file first.", per_post=True)
+        "Outside, parts have been cut to size both ways. Off has not been tried in a bore or with Turn Face.",
+        per_post=True)
     block_numbers: bool = _setting(
         True, "program choice; an event's comment field shows its block's N number (round 2)")
     block_number_start: int = _setting(10, "program choice")
@@ -106,24 +108,25 @@ class Machine:
         "cut to size. Do not change a radius on its word alone.")
     thread_cycle: str = _setting(
         "G138", "manual 12.12: G138 states the major and minor diameter, G92 one X a pass, and either "
-                "sets the thread's depth. G138 opens, with the minor diameter it gives (round 3 D5)",
+                "sets the thread's depth. G138 cut a 3/4-20 UNEF-2A to size (round 5)",
         "Thread cycle", "How a thread is written. G138 gives the control the whole thread and it plans the passes. "
         "G92 lists the diameter of every pass, and cannot cut a thread in a bore.",
-        "G138 opens at the lathe. Not yet cut. G92 has not been tried.", choices=("G138", "G92"))
+        "G138 has cut an outside thread to size. Not yet one in a bore. G92 has not been tried.", choices=("G138", "G92"))
     thread_infeed_overruns: bool = _setting(
         True, "not known: whether thread passes cut at a plunge angle end beyond Z END. Assumed so, by "
-              "the thread depth times the tangent of the angle, until round 3 D4 says",
+              "the thread depth times the tangent of the angle, until a cut thread's end is measured",
         "Thread passes run past Z END", "Passes that move in at an angle start nearer the chuck the deeper they go. "
         "On: they are taken to end nearer the chuck too, and a thread is kept that much farther from a shoulder. Off: "
         "they all end at the same Z.",
         "Not known. On is the safe choice.")
     thread_end: str = _setting(
-        NOT_KNOWN, "not known: round 3 D4", "Thread ending in material",
+        FADES, "a 3/4-20 ending in plain bar: the groove keeps its shape and gets shallower until it is gone (round 5)",
+        "Thread ending in material",
         "What the control leaves where a thread stops with no relief to end in. It changes only what the Turn "
         "Thread panel and the file's header tell you.",
-        "Not known.", choices=(NOT_KNOWN, FADES, RING))
+        "Seen on a 3/4-20 thread, 0.035 deep, at 1000 RPM. Not on a coarser one.", choices=(NOT_KNOWN, FADES, RING))
     thread_pull_out_inch: float = _setting(
-        0.05, "manual 8.7: 0.050 from the thread. Round 3 D4's air run is to measure it from the last pass",
+        0.05, "manual 8.7: 0.050 from the thread. Not measured: the thread cut in round 5 was only 0.035 deep",
         "Outside threads: pull-out (in)", "How far from a pass the tool is, on the radius, while it goes back for the "
         "next one. A deeper thread may be dragged through on the way: the file's header and the Turn Thread panel then "
         "say to air run it first. It changes nothing that is cut.",
