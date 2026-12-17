@@ -2,6 +2,7 @@
 """The Finish operation in Internal mode: bores, with a boring bar."""
 
 import json
+import math
 import unittest
 
 import FreeCAD
@@ -79,12 +80,15 @@ class BoreFinishTest(unittest.TestCase):
         program = self.run_operation(self.finish())
         path, inside = Contour.from_data(program["path"]), bushing_inside()
         self.assertEqual((program["side"], len(path)), ("right", len(inside) + 1))
-        self.assertIsInstance(path[0], Line)  # the lead-in carries the mouth's chamfer on, in front of the part
-        self.assertGreater(path.start.z, 0)
-        self.assertGreater(path.start.x, 0.52 * IN)
-        for got, want in zip(path.segments[1:], inside, strict=True):
+        self.assertIsInstance(path[0], Line)  # in along Z, then the mouth's chamfer carried on in front of the part
+        self.assertAlmostEqual(path[0].start.x, path[0].end.x, places=6)
+        self.assertGreater(path[0].end.z, 0)
+        self.assertGreater(path[0].end.x, 0.52 * IN)
+        self.assertLess(math.dist(path[1].heading(), inside[0].heading()), 1e-6)
+        for number, (got, want) in enumerate(zip(path.segments[1:], inside, strict=True)):
             self.assertIs(type(got), type(want))
-            self.assertLess(distance(got.start, want.start), 1e-6)
+            if number:
+                self.assertLess(distance(got.start, want.start), 1e-6)
             self.assertLess(distance(got.end, want.end), 1e-6)
 
     def test_the_display_path_is_the_nose_centre_inside_the_bore(self):

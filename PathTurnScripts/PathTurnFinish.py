@@ -39,13 +39,13 @@ from PathTurnScripts.PathTurnSection import SectionError, is_turned, lies_on, tu
 from protolathe.bore import mirrored, way_out
 from protolathe.clip import clip, stretches, without_undercut_end
 from protolathe.contour import JOIN, Arc, Contour, ContourError, Line, Point, distance
-from protolathe.faces import fitted, led_in, runs
+from protolathe.faces import fitted, led_in, led_in_from_the_front, runs
 from protolathe.insert import FREE_ANGLE, steepest_descent, way_down
 from protolathe.offset import offset
 
 CHORD = 0.005  # mm: how far a chord of the displayed path may lie from its arc
 CLEARANCE = 0.01  # mm: the reach check holds the insert this far off the part; contact reads as a collision
-LEAST_LEAD = 0.5  # mm: a way in beside the part starts at least this far in front of the cut, whatever Lead-in is
+LEAST_LEAD = 0.5  # mm: a way in meets the line of the cut at least this far before it, whatever Lead-in is
 ON_CENTRE = 1e-3  # mm: the nose arc's centre must be this close to the tool's reference point
 
 
@@ -75,7 +75,7 @@ class Cut(NamedTuple):
     surface: Contour
     path: Contour
     selected: bool  # cut for its faces, so its neighbours are left alone
-    plunged: bool  # fed in along X first; otherwise it starts in front of the part
+    plunged: bool  # fed in along X first; otherwise along Z, from in front of the part
 
 
 def lathe_segments(contour):
@@ -272,35 +272,39 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
     def _cuts(self, obj, nose, faces):
         """What a nose of that radius cuts, in order: the whole contour, or `faces` from _selected_runs."""
-        outside, lead_in, lead_out = not self._internal(obj), obj.LeadIn.Value, obj.LeadOut.Value
-        if faces is None:
-            surface = without_undercut_end(
-                self._limited(obj, self.contour, clip), obj.FinalDepth.Value, outside=outside)
-            return [Cut(surface, surface.extended(lead_in, lead_out), selected=False, plunged=False)]
-
         from PathTurnScripts.PathTurnRough import left_by_roughing
 
-        part, wanted = faces
+        outside, lead_in, lead_out = not self._internal(obj), obj.LeadIn.Value, obj.LeadOut.Value
+        part, wanted = faces or (self.contour, None)
         left = left_by_roughing(obj, str(obj.Mode))
         # How far the nose stays off the line of the cut until it is fed.
-        room = left + (PathTurnBase.control_profile(obj).feed_in if outside else BACK_OFF)
+        fed = PathTurnBase.control_profile(obj).feed_in
+        room = left + (fed if outside else BACK_OFF)
         span = 2 * max(max(item.start.x, item.end.x) for item in part) + 1.0
+        front = PathUtils.findParentJob(obj).Stock.Shape.BoundBox.ZMax + nose + fed
 
         def seen(contour):  # a bore is worked out as the outside of a part
             return contour if outside else mirrored(contour, span)
+
+        def led(surface):  # with its way in and out, and whether the way in is along X
+            cut = surface.extended(0.0, lead_out)
+            if distance(surface.start, seen(part).start) <= JOIN:
+                return led_in_from_the_front(cut, nose, max(lead_in, LEAST_LEAD), front), False
+            return led_in(cut, nose, max(lead_in, LEAST_LEAD, left), room, math.inf if outside else span), True
+
+        if wanted is None:
+            surface = without_undercut_end(
+                self._limited(obj, self.contour, clip), obj.FinalDepth.Value, outside=outside)
+            path, plunged = led(seen(surface))
+            return [Cut(surface, seen(path), selected=False, plunged=plunged)]
 
         cuts = []
         for run in wanted:
             for stretch in self._limited(obj, run, stretches):
                 surface = without_undercut_end(stretch, obj.FinalDepth.Value, outside=outside)
-                at_the_front = distance(surface.start, part.start) <= JOIN
                 surface = fitted(seen(surface), seen(part), nose)
-                if at_the_front:
-                    path = surface.extended(lead_in, lead_out)
-                else:
-                    path = led_in(surface.extended(0.0, lead_out), nose, max(lead_in, LEAST_LEAD, left), room,
-                                  math.inf if outside else span)
-                cuts.append(Cut(seen(surface), seen(path), selected=True, plunged=not at_the_front))
+                path, plunged = led(surface)
+                cuts.append(Cut(seen(surface), seen(path), selected=True, plunged=plunged))
         if not cuts:
             raise ContourError("the limits leave nothing of the selected faces to cut")
         return cuts
@@ -381,13 +385,8 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
     @classmethod
     def _outside_rapids(cls, cut, path, nose, x_clear, z_safe):
-        if cut.plunged:
-            approach = [(x_clear, path.start.z)]
-        else:
-            # Come down onto the start from the side the tool is on: along Z onto a face, along X onto a diameter.
-            heading = cut.path[0].heading()
-            onto_a_face = abs(heading[0]) > abs(heading[1])
-            approach = [(path.start.x, z_safe) if onto_a_face else (x_clear, path.start.z)]
+        # To the start from the side it is fed from: along X to a plunge, along Z to a cut from the front.
+        approach = [(x_clear, path.start.z) if cut.plunged else (path.start.x, z_safe)]
         if cut.selected:
             return approach, [tuple(point) for point in cls._back_off(path, nose, x_clear)]
         return approach, [(x_clear, path.end.z)]

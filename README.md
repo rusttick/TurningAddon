@@ -24,8 +24,8 @@ Checked: the addon's programs have cut metal.
 - [x] **Turn Rough, outside:** straight passes toward the chuck
 - [x] **Turn Finish, outside:** diameters and tapers, cut to size
 - [x] **Turn Finish, arcs:** rounded corners and fillets, cut to size
-- [ ] **Turn Finish, the front face and single faces you pick.** Single faces not cut. Starting at the front face left a
-  small mark in the centre
+- [ ] **Turn Finish, the front face and single faces you pick.** Single faces not cut. A cut from the front face left a
+  small mark in the centre; its way in has been changed since, and not cut
 - [ ] **Turn Rough, into recesses.** No cut on record
 - [ ] **Turn Face.** A facing cut written by hand came out right; the operation's own has not been cut, and whether it
   leaves a pip in the centre is not known

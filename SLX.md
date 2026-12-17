@@ -125,10 +125,13 @@ pyproject.toml             pytest and ruff settings for the desk tests
   the tool going along the stock between them and in a bore by way of its mouth. The profile is taken with one segment for
   each face, so two faces on one diameter are told apart. The faces follow the model. A face on the side Mode
   does not name, or on the back of the part, is refused by name.
-  - **Way in.** A cut that starts with the front face starts past the axis, as the whole contour does. Any other
-    is fed straight in along X, two nose radii plus the lead-in (0.5 mm at least) in front of the cut, then
+  - **Way in.** A cut from the front of the part, the whole contour included, is fed in along Z from one nose radius and the
+    Fed approach in front of the stock, then turns onto the line the cut starts on, Lead-in before it: past the axis on a
+    front face, outside the mouth of a bore. Any other, also one that a limit starts part way, is fed straight in along X, two nose radii plus the lead-in (0.5 mm at least) in front of the cut, then
     follows Z to it. The rapid stops one nose radius, the machine's Fed approach and what Turn Rough leaves
     short of that line; in a bore 0.5 mm takes the place of the Fed approach.
+  - **No rapid ends on a surface.** Where the control puts the nose when a rapid ends on the start of a G41 cut is
+    not known: its centre there, or the nose already beside the cut. `test_way_in.py` reads the posted file both ways.
   - **Beside a wall that is not selected** the cut stops, or starts, where the nose touches the wall. A shoulder
     selected alone is reached along the diameter in front of it, at that diameter's own size.
   - **Way out.** One nose radius off the surface and back from what is behind the cut, then out.
@@ -546,8 +549,6 @@ tests need no FreeCAD: `pytest` from the repository root.
   event when it goes back to where the one before the thread went (round 3 D5), so the next move
   starts from there.
 - No inside thread has been cut, only air-run, and no outside one deeper than 0.035 in.
-- A cut that starts with the front face left a small mark in the centre of the part (round 5). Its rapid ends past the
-  axis at the face's own Z.
 
 ## 13. Later
 

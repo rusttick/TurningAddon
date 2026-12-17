@@ -51,7 +51,9 @@ class FinishTest(unittest.TestCase):
         operation = self.finish("c2_profile")
         program = self.run_operation(operation)
         path = Contour.from_data(program["path"])
-        expected = [Line(Point(-1.0, 0.0), P(0, 0)), *c2_part()]  # a 1 mm lead-in, from past centre
+        # In along Z from in front of the stock, so far past centre that the nose meets the face 1 mm before it.
+        past, face = -1.0 - NOSE, c2_part()[0]
+        expected = [Line(Point(past, 1.0 + NOSE + 1.0), Point(past, 0)), Line(Point(past, 0), face.end), *c2_part().segments[1:]]
         self.assertEqual(len(path), len(expected))
         for got, want in zip(path, expected, strict=True):
             self.assertIs(type(got), type(want))
@@ -71,9 +73,9 @@ class FinishTest(unittest.TestCase):
         for point in feeds:  # every feed position is one nose radius from the contour
             self.assertAlmostEqual(gap(point, cut), NOSE, delta=1e-6)
         rapids = [Point(c.Parameters["X"], c.Parameters["Z"]) for c in commands if c.Name == "G0"]
-        self.assertLess(distance(rapids[2], Point(-1.0, NOSE)), 1e-6)  # onto the lead-in, above the face
+        self.assertLess(distance(rapids[2], Point(-1.0, 1.0 + NOSE + 1.0)), 1e-6)  # in front of the stock, past centre
         self.assertEqual((rapids[0].x, rapids[0].z), tuple(program["approach"][0]))
-        self.assertEqual(rapids[1].z, rapids[0].z)  # across at the safe Z, then down onto the face
+        self.assertEqual(rapids[1].z, rapids[0].z)  # across at the safe Z
         self.assertEqual(rapids[-2].z, feeds[-1].z)  # straight out in X at the end
         self.assertGreater(rapids[-2].x, 0.7 * IN + NOSE)
         self.assertLess(len(commands), 60)
@@ -104,7 +106,7 @@ class FinishTest(unittest.TestCase):
         operation.LeadIn = 2.0
         operation.LeadOut = 0.5
         path = Contour.from_data(self.run_operation(operation)["path"])
-        self.assertLess(distance(path.start, Point(-2.0, 0.0)), 1e-6)
+        self.assertLess(distance(path[0].end, Point(-2.0 - NOSE, 0.0)), 1e-6)
         self.assertLess(distance(path.end, Point(0.7 * IN, -1.0 * IN - 0.5)), 1e-6)
 
     def test_a_tool_pointing_the_wrong_way_is_refused(self):
@@ -142,9 +144,9 @@ class FinishTest(unittest.TestCase):
         self.assertIn("cannot reach", self.refused(operation))  # the chamfer at the back faces the chuck
         set_limit(operation, "FinalDepth", -1.22 * IN)
         path = Contour.from_data(self.run_operation(operation)["path"])
-        self.assertLess(distance(path[1].start, P(0.52, 0)), 1e-6)  # the face starts at the bore's mouth
+        self.assertLess(distance(path[1].start, Point(0.52 * IN - 1.0 - NOSE, 0)), 1e-6)  # in front of the bore's mouth
         self.assertLess(distance(path.end, P(0.75, -1.22)), 1e-6)
-        self.assertEqual(len(path), 4)  # lead-in, face, front chamfer, OD
+        self.assertEqual(len(path), 4)  # the way in, face, front chamfer, OD
 
     def test_a_milled_part_is_refused_by_feature(self):
         self.assertIn("Pocket", self.refused(self.finish("cross_hole")))

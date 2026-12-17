@@ -89,8 +89,9 @@ FIELDS = {
         "leadIn": translate(
             "A straight run at cutting feed before the contour, in the direction the contour starts.\n"
             "It gives the control room to take up nose radius compensation before the tool is on the part. "
-            "On the front face it starts past the centre, at a negative X. Beside the part the tool comes in along X "
-            "first, at feed, this far in front of the cut or a little more."),
+            "On the front face it starts past the centre, at a negative X, and the tool is fed to it along Z from in "
+            "front of the stock. Beside the part the tool comes in along X first, at feed, this far in front of the cut "
+            "or a little more. It is never shorter than 0.5 mm (0.02 in)."),
         "leadOut": translate(
             "A straight run at cutting feed after the contour, in the direction the contour ends.\n"
             "Use it to run off the end of the part. 0 ends the cut where the contour ends. A lead-out that "

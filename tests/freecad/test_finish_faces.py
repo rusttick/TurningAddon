@@ -123,7 +123,8 @@ class FacesTest(unittest.TestCase):
     def test_with_nothing_selected_the_whole_outside_is_cut(self):
         operation = self.finish("c2_profile")
         (path,) = self.run_(operation)
-        self.assertEqual((len(path), path.start), (6, Point(-1.0, 0.0)))
+        self.assertEqual(len(path), 6)
+        self.assertLess(distance(path[0].end, Point(-1.0 - NOSE, 0.0)), 1e-9)  # past the centre
         self.assertIn("front face included", operation.Proxy.face_summary(operation))
 
     def test_every_choice_of_faces_posts_a_file_that_leaves_the_part_whole(self):

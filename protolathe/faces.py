@@ -114,6 +114,20 @@ def fitted(cut: Contour, part: Contour, nose: float) -> Contour:
     return flip(_start_fitted(flip(cut), flip(part), nose))
 
 
+def led_in_from_the_front(cut: Contour, nose: float, lead: float, clear: float) -> Contour:
+    """A cut that starts at the front of the part, with a way in that starts at Z `clear`, in front of everything.
+
+    The tool is fed straight in along the spindle, past the end of the part, and turns onto the line or tangent the
+    cut starts on, so that the nose touches that line `lead` before the cut. A rapid straight onto the line would put
+    the nose in the part on a control that brings the nose's centre to the point a rapid names.
+    """
+    (hx, hz), start = cut[0].heading(), cut.start
+    back = nose * math.tan(math.atan2(max(hx, 0.0), -hz) / 2) + lead
+    corner = Point(start.x - back * hx, start.z - back * hz)
+    top = Point(corner.x, max(clear, corner.z + nose))
+    return Contour(join_same([Line(top, corner), Line(corner, start), *cut]))
+
+
 def led_in(cut: Contour, nose: float, lead: float, room: float, furthest: float = math.inf) -> Contour:
     """The cut with a way in that starts clear of the part, neighbours joined where they are one line.
 

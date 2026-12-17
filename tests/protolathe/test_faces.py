@@ -6,7 +6,7 @@ from shapes import IN, P, bushing_inside, c2_part, gap, lines, quarter, samples
 
 from protolathe.bore import mirrored
 from protolathe.contour import Arc, Contour, ContourError, Line, Point, distance
-from protolathe.faces import fitted, led_in, runs
+from protolathe.faces import fitted, led_in, led_in_from_the_front, runs
 from protolathe.offset import offset
 
 LEAD = ROOM = 1.0  # mm
@@ -111,6 +111,20 @@ def test_one_diameter_in_two_faces_is_one_line():
     part = Contour(lines(P(0, 0), P(0.2, 0), P(0.2, -0.01), P(0.2, -0.6), P(0.35, -0.6)))
     (run,) = runs(part, [False, True, True, False])
     assert len(led_in(fitted(run, part, 0.8), 0.8, LEAD, ROOM)) == 2
+
+
+@pytest.mark.parametrize("start", [
+    lines(P(0, 0), P(0.4, 0)), lines(P(0, 0), P(0.4, -0.1)), lines(P(0, 0), P(0.1, -0.6)), [quarter(P(0, 0), P(0.4, -0.4), P(0, -0.4))]])
+def test_the_way_in_from_the_front_is_clear_and_meets_the_cut_early(start):
+    nose, cut = 0.8, Contour(start)
+    way = led_in_from_the_front(cut, nose, LEAD, clear=nose + ROOM)
+    assert way[0].heading() == pytest.approx((0, -1)) and way.start.z >= nose + ROOM and way.start.x < 0
+    assert way.end == cut.end
+    path = offset(way, nose, left=True)
+    hx, hz = cut[0].heading()
+    # The nose leaves its first line for the cut's own, LEAD before the cut.
+    touch = Point(path[0].end.x + hz * nose, path[0].end.z - hx * nose)
+    assert distance(touch, Point(-LEAD * hx, -LEAD * hz)) < 1e-9
 
 
 def test_the_way_in_stays_on_its_side_of_the_axis():
