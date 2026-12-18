@@ -119,18 +119,48 @@ The commands are on the **Turning Addon** toolbar of the CAM workbench, and unde
   reach.
 - **Turn Finish** cuts the whole outside or bore in one pass, or only the faces you select.
 - **Turn Groove** cuts one groove from its floor, a face you select on the model.
-- **Turn Thread** cuts a thread on a plain cylinder or bore you select. It knows the Unified and ISO metric sizes and
-  classes and works out the depth from the class and the insert's tip radius.
+- **Turn Thread** cuts a thread on a plain cylinder or bore you select. See [Threading](#threading).
 - **Turn Drill** drills on the spindle's centreline, in one feed or in pecks.
 - **Turn Part** parts the finished part off.
 
 Each panel explains its settings, with a diagram, at the bottom of every tab.
 
+## Threading
+
+- **The face.** Turn Thread takes one plain cylinder or bore. The model gives the start and the end of the thread.
+- **The thread.** The panel offers the Unified or ISO metric size nearest the face, its pitches and its classes: 2A or
+  6g outside and 2B or 6H in a bore, unless you choose another. A typed size or pitch makes a special thread. Custom
+  takes a pitch and a minor diameter.
+- **The depth** comes from the middle of the class's pitch diameter and the insert's **TipRadius**. If the TipRadius
+  is wrong, the thread comes out loose or tight.
+- **The end.** A thread ends in the middle of the relief behind its face. With no relief, turn on **Ends In
+  Material**: the thread fades out.
+- **The passes.** The file gives the control the whole thread as one event, and the control divides the depth between
+  the **Passes** (1 to 99) so that each removes the same volume. The first pass is the deepest: about a third of the
+  depth with 8 passes, a quarter with 16. **Spring Passes** follow at full depth.
+- **The speed** is a fixed RPM.
+
+### The pitch in the file
+
+The file carries the pitch to as many decimals as the control reads: four in an inch program, three in a millimetre
+one. An inch program therefore rounds a metric pitch:
+
+| Thread | Inch program | Millimetre program |
+|---|---|---|
+| 1.25 mm | `PI0.0492`, 0.026% short | `PI1.250`, exact |
+| 12 per inch | `PI0.0833`, 0.04% short | `PI2.117`, 0.016% long |
+| 20 per inch | `PI0.0500`, exact | `PI1.270`, exact |
+
+Over the length of a nut that is nothing. Over a long thread it adds up: an M8 x 1.25 from an inch program is 0.02 mm
+short in 75 mm. For a long metric thread post a millimetre program: in the machine editor, on the **Options** tab, set
+the units to Metric and both precisions to 3, then recompute the job. A thread from a millimetre program has not been
+run at the lathe.
+
 ## Posting
 
 FreeCAD's Post Process command writes the files. Where an insert cuts, the numbers in the file are the sizes of the
 part. The header lists what the program assumes, such as each tool's nose radius; print it, because the control does not
-show it. A thread is one event at the control.
+show it.
 
 The machine definition **TRAK TRL 1630SX** holds what is particular to the control. Each setting says in the machine
 editor what it does and how sure its value is.
