@@ -216,3 +216,25 @@ def test_stock_a_skim_over_a_pass_is_left():
     found = rough(c2_part(), stock=left, back=-1.2 * IN, **{**COMMON, "leave": 0.25, "down": 50.0})
     assert round(2 * (0.7 + 0.25 / IN), 4) not in diameters(found)  # no pass at X1.4, where 0.015 mm stands
     assert round(2 * (0.5 + 0.25 / IN), 4) in diameters(found)
+
+
+def test_a_cut_that_starts_where_another_ended_comes_down_in_what_that_one_cut():
+    # The front of the bar is turned down to the part's small diameter as far as Z-0.6, as a first roughing left it.
+    turned, ended = 0.5 * IN + 0.25, -0.6
+    left = bar_cells((-1.3, ended, 0.8), (ended, 1.0 / IN, turned / IN))
+    settings = {**COMMON, "leave": 0.25, "down": 3.0, "ramp": 3.0}  # an insert that cannot go down behind material
+    for start in (ended + 0.1, ended + 0.02, ended):  # overlapping it by a little, by less than the nose needs, not at all
+        found = rough(c2_part(), stock=left, back=-1.2 * IN, front=start * IN, **settings)
+        assert found.left == ()
+        assert len(found.passes) >= 4
+        for one in found.passes:
+            down, along = one.surface[0], one.surface[1]
+            assert down.start.z == down.end.z == pytest.approx(ended * IN + 2 * NOSE + COMMON["clear"])  # in the air
+            assert left.outer(down.start.z - 2 * NOSE, down.start.z) <= along.start.x + 0.02
+            assert along.end.z < ended * IN  # and on into the bar
+    # The same start in a bar nothing has cut: this insert has no way down, and says where it leaves the bar.
+    solid = rough(c2_part(), stock=0.8 * IN, back=-1.2 * IN, front=(ended + 0.1) * IN, **settings)
+    assert solid.left and not solid.passes
+    # Behind what was cut, with bar still standing in front of the start, it is as in a bar.
+    behind = rough(c2_part(), stock=left, back=-1.2 * IN, front=(ended - 0.2) * IN, **settings)
+    assert behind.left and not behind.passes

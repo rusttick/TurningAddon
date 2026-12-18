@@ -27,7 +27,7 @@ from PathTurnScripts import PathTurnHelp, PathTurnHelpGui
 from PathTurnScripts.PathTurnBase import NO_RETRACT, RETRACTION_MODES
 from PathTurnScripts.PathTurnContainment import ContainmentPreview
 from PathTurnScripts.PathTurnContainmentGui import TaskPanelContainment
-from PathTurnScripts import PathTurnControllerGui, PathTurnMachineGui, PathTurnStock
+from PathTurnScripts import PathTurnControllerGui, PathTurnJobGui, PathTurnMachineGui, PathTurnStock
 from PathTurnScripts.PathTurnControllerGui import TaskPanelToolPage
 from PathTurnScripts.PathTurnToolBit import post_from_parameters
 
@@ -49,6 +49,7 @@ for _iconFile in os.listdir(_iconDir):
 PathTurnControllerGui.install()
 PathTurnMachineGui.install()
 PathTurnStock.install()
+PathTurnJobGui.install()
 
 LOGLEVEL = False
 

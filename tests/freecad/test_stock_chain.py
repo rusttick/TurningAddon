@@ -422,3 +422,43 @@ class PostChainTest(ChainJob):
         ((_, text),) = self.post([self.face, self.rough, again, self.finish])
         self.assertEqual(text.count("M30"), 1)
         self.assertNotIn("M06\r\n" * 2, text)
+
+
+class OverlapTest(ChainJob):
+    """Roughing one stretch of the part, then another that starts in it, or where it ended."""
+
+    def setUp(self):
+        super().setUp()
+        self.document.removeObject(self.face.Name)
+        self.document.removeObject(self.finish.Name)
+        set_limit(self.rough, "FinalDepth", -15.0)
+        self.document.recompute()
+
+    def second(self, start, final=-28.0):
+        operation = self.add(PathTurnRough, "TurnRough")
+        set_limit(operation, "StartDepth", start)
+        set_limit(operation, "FinalDepth", final)
+        self.document.recompute()
+        return operation
+
+    def test_the_second_takes_up_where_the_first_left_off(self):
+        part = Height(turned_profile(self.job.Model.Group[0].Shape).outside)
+        for start in (-12.0, -14.5, -15.0):
+            with self.subTest(start=start):
+                again = self.second(start)
+                self.assertTrue(json.loads(again.CutProgram)["cuts"], again.State)
+                self.assertEqual(again.NotReached, "")
+                after = StockBefore(self.add(PathTurnRough, "TurnRough")).material
+                # All along both, and where they meet, the part has what roughing leaves on it and a step at most.
+                for z in (-3.0, -10.0, -13.0, -14.6, -15.0, -15.4, -18.0, -26.0):
+                    over = after.outer(z) - part.at(z)
+                    self.assertGreaterEqual(over, again.StockToLeave - 0.01, z)
+                    self.assertLess(over, again.PassOffset.Value + again.StockToLeave + 0.01, z)
+                for operation in self.job.Operations.Group[1:]:
+                    self.document.removeObject(operation.Name)
+
+    def test_started_in_bar_that_nothing_has_cut_it_says_so(self):
+        again = self.second(-18.0)
+        self.assertEqual(again.CutProgram, "")
+        with self.assertRaisesRegex(RuntimeError, "material stands in front of Axial Max.*Move Axial Max forward"):
+            again.Proxy.execute(again)

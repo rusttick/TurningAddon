@@ -58,6 +58,7 @@ __doc__ = "Class implementation for turning roughing operations."
 
 STOCK_TO_LEAVE = 0.25  # mm
 JUST_INSIDE = 0.01  # mm: in front of a blind bore's floor, where the hole has to be
+SAME = 1e-6  # mm
 
 
 class ObjectTurnRough(CutsOp):
@@ -107,6 +108,11 @@ class ObjectTurnRough(CutsOp):
             front=obj.StartDepth.Value, top=obj.MaxDiameter.Value / 2, bottom=obj.MinDiameter.Value / 2,
             depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear,
             down=down if obj.AllowGrooving else 0.0, up=up, ramp=down, grooves=grooves)
+        if not plan.passes and plan.left and obj.StartDepth.Value < material.front - SAME:
+            raise RuntimeError(translate(
+                "The insert cannot get down to what is to be cut: material stands in front of Axial Max, and this "
+                "insert cannot go down behind it. Move Axial Max forward, to where an operation before this one "
+                "has cut or to the front of the stock."))
         self.check_outside(tool, plan.passes, nose, left=True)
         aside = stock + nose + clear + clearance
         cuts = []

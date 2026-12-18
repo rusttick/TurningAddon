@@ -68,7 +68,10 @@ older template keeps its old settings. Delete it on the Assets page and add it a
 
 1. Create the job on the turned solid. FreeCAD asks for a tool; pick any from its own list,
    such as the default end mill. Turning tools are added afterwards.
-2. In the job's editor choose the machine, **TRAK TRL 1630SX**. The stock becomes a cylinder exactly round the part.
+2. The job's editor opens on its first tab, **Output**, which has the machine. Where **TRAK TRL 1630SX** is the only
+   machine saved on the computer it is chosen already; otherwise choose it. The stock, on the **Setup** tab, is a
+   cylinder exactly round the part: from the start where every saved machine is a lathe, and otherwise once the
+   lathe is chosen.
 3. Set the stock to your bar, on the same editor: **Radius** is half the bar's diameter, and a longer **Height** adds
    to the front, for Turn Face. What you type stays. What you leave follows the part when the model changes, and the
    refresh button beside the stock's type makes all of it follow again.

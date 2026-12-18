@@ -180,6 +180,79 @@ class RoundStockTest(unittest.TestCase):
         with patch("Path.Preferences.defaultStockTemplate", lambda: '{"version": 1, "create": "FromBase"}'):
             self.assertFalse(PathTurnStock.give_round_stock(job))
 
+    def made(self, machine="", lathes=False, **bar):
+        """A job made as FreeCAD's GUI makes one, with that one machine saved, or several of which all are lathes or not."""
+        with patch.object(PathJob.ObjectJob, "setupStock", PathTurnStock.before_stock(PathJob.ObjectJob.setupStock)), \
+                patch.object(PathTurnStock, "only_machine", lambda: machine), \
+                patch.object(PathTurnStock, "only_lathes", lambda: lathes):
+            return self.bar(**bar)[1]
+
+    def test_a_new_job_gets_the_only_machine_and_its_round_stock(self):
+        job = self.made("TRAK TRL 1630SX", lathes=True)  # setUp makes any named machine the shipped lathe
+        self.assertEqual(job.Machine, "TRAK TRL 1630SX")
+        self.assertIsInstance(job.Stock.Proxy, PathTurnStock.StockRoundBody)
+        self.assertEqual(job.Stock.Label, "Stock")
+        self.assertEqual(len([obj for obj in job.Document.Objects if obj.Name.startswith("Stock")]), 1)  # no box first
+        job.Document.recompute()
+        self.check(job.Stock, 10.0, -30.0, 0.0)
+        self.assertFalse(PathTurnStock.give_round_stock(job))  # it has had it: a box chosen later stays
+        self.assertTrue(job.TurnStockGiven)
+
+    def test_several_lathes_give_the_stock_and_leave_the_machine_to_be_chosen(self):
+        with patch.object(PathJob.ObjectJob, "getMachine", lambda _: None):
+            job = self.made(lathes=True)
+        self.assertEqual(job.Machine, "")
+        self.assertIsInstance(job.Stock.Proxy, PathTurnStock.StockRoundBody)
+
+    def test_a_mill_among_them_leaves_the_job_as_freecad_makes_it(self):
+        with patch.object(PathJob.ObjectJob, "getMachine", lambda _: None):
+            job = self.made()
+        self.assertEqual(job.Machine, "")
+        self.assertIsInstance(job.Stock.Proxy, PathStock.StockFromBase)
+
+    def test_the_only_machine_is_chosen_though_it_is_a_mill(self):
+        from types import SimpleNamespace
+
+        mill = SimpleNamespace(linear_axes={"X": 1, "Y": 1, "Z": 1})
+        with patch.object(PathJob.ObjectJob, "getMachine", lambda _: mill):
+            job = self.made("Some mill")
+        self.assertEqual(job.Machine, "Some mill")
+        self.assertIsInstance(job.Stock.Proxy, PathStock.StockFromBase)
+
+    def test_a_default_stock_in_the_preferences_is_freecads_to_make(self):
+        with patch("Path.Preferences.defaultStockTemplate", lambda: '{"version": 1, "create": "FromBase"}'):
+            job = self.made("TRAK TRL 1630SX", lathes=True)
+        self.assertEqual(job.Machine, "TRAK TRL 1630SX")
+        self.assertIsInstance(job.Stock.Proxy, PathStock.StockFromBase)
+
+    def test_trouble_with_the_machines_does_not_stop_a_job_being_made(self):
+        def broken():
+            raise RuntimeError("no machines to be had")
+
+        with patch.object(PathJob.ObjectJob, "setupStock", PathTurnStock.before_stock(PathJob.ObjectJob.setupStock)), \
+                patch.object(PathTurnStock, "only_machine", broken):
+            _, job = self.bar()
+        self.assertIsInstance(job.Stock.Proxy, PathStock.StockFromBase)
+
+    def test_only_lathes_goes_by_the_machines_that_are_saved(self):
+        from types import SimpleNamespace
+
+        from Machine.models.machine import MachineFactory
+
+        machines = {"lathe.fcm": shipped_machine(), "mill.fcm": SimpleNamespace(linear_axes={"X": 1, "Y": 1, "Z": 1})}
+
+        def saved(*names):
+            return patch.object(MachineFactory, "list_configuration_files", lambda: [(name, name) for name in names])
+
+        with patch.object(MachineFactory, "load_configuration", lambda name: machines[name]):
+            for names, wanted in (((), False), (("lathe.fcm",), True), (("lathe.fcm", "mill.fcm"), False),
+                                  (("lathe.fcm", "gone.fcm"), False)):  # one that cannot be read: nothing is known
+                with self.subTest(names), saved(*names):
+                    self.assertEqual(PathTurnStock.only_lathes(), wanted)
+            for names, wanted in (((), ""), (("mill.fcm",), "mill.fcm"), (("lathe.fcm", "mill.fcm"), "")):
+                with self.subTest(names), saved(*names):
+                    self.assertEqual(PathTurnStock.only_machine(), wanted)  # the name the job editor lists it by
+
     def test_a_mill_keeps_its_box_and_a_turning_tool_makes_a_lathe_job(self):
         with patch.object(PathJob.ObjectJob, "getMachine", lambda _: None):
             _, job = self.bar()

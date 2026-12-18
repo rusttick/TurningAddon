@@ -102,6 +102,20 @@ def _standing(stock, front: float, back: float, level: float, gap: float) -> lis
     return [(a, b) for a, b in merged if a - b >= SHORTEST]
 
 
+def _ahead(stock, front: float, clear: float, room: float) -> float:
+    """How far out the stock stands where the nose would come down in front of a Z: from `clear` to `room` before it.
+
+    Nearer than `clear` the nose does not come. A cut that ended at that Z left its wall there, leaning forward by
+    the insert's end clearance, and that is the next cut's to take.
+    """
+    return stock.outer(front + max(clear, 10 * ON), front + room)
+
+
+def _air(stock, front: float, clear: float, room: float, level: float) -> bool:
+    """True when nothing stands over a level where the nose would come straight down in front of a Z."""
+    return not isinstance(stock, Bar) and _ahead(stock, front, clear, room) <= level + SKIM
+
+
 class Height:
     """The part's surface with `leave` on it, as a height over Z."""
 
@@ -285,7 +299,10 @@ def rough(contour: Contour, *, stock, stock_front: float, back: float, depth: fl
     end = height.front + nose if open_front else min(front, height.front + nose)
     highest = stock.outer(min(back, end), max(end, stock_front))
     top = highest if top is None else min(top, highest)
-    reach = Reachable(height, down, up, ramp, None if open_front else (front, top))
+    room = 2 * nose + clear + SHORTEST  # of air down to a level, for the nose to come down in front of a cut
+    # What stands in front of where the tip may start, for the insert to come down through: the bar, or what an
+    # operation before this one left of it there.
+    reach = Reachable(height, down, up, ramp, None if open_front else (front, min(top, _ahead(stock, front, clear, room))))
     zs = _grid(height, back, end)
     heights = [reach.at(z) for z in zs]
     face = contour.start.z + leave
@@ -297,7 +314,6 @@ def rough(contour: Contour, *, stock, stock_front: float, back: float, depth: fl
     passes, blocked = [], []
     before = top
     away = highest + nose + clear  # the surface the nose is beside when it is clear of the stock
-    room = 2 * nose + clear + SHORTEST  # of air down to a level, for the nose to come down in front of a cut
     for level in levels(wanted, top, bottom, depth):
         for whole_front, whole_back in _runs(reach, zs, heights, level):
             standing = _standing(stock, whole_front, whole_back, level, room)
@@ -308,9 +324,10 @@ def rough(contour: Contour, *, stock, stock_front: float, back: float, depth: fl
                 wall = min(before, stock.outer(run_back, min(run_front, run_back + 2 * nose)))
                 leg = Point(level + max(nose, wall - level) + clear, run_back)
                 at_the_front = open_front and whole_front >= end - ON and run_front >= min(whole_front, stock_front) - GRID
-                if run_front < whole_front - JOIN and not at_the_front:
-                    # Air in front of it, down to this level. The nose is fed down there from outside the stock,
-                    # `clear` in front of the material, and out again at the end: no rapid ends near a surface.
+                if not at_the_front and _air(stock, run_front, clear, room, level):
+                    # Air in front of it, down to this level: cut by an operation before this one, inside this
+                    # one's limits or in front of them. The nose is fed down there from outside the stock, `clear`
+                    # in front of the material, and out again at the end: no rapid ends near a surface.
                     down = run_front + 2 * nose + clear
                     corners = [Point(away, down), Point(level, down), Point(level, run_back), leg]
                     passes.append(Pass(Contour([Line(a, b) for a, b in itertools.pairwise(corners)]), recess=True))

@@ -10,6 +10,11 @@ import os
 import sys
 import unittest
 
+import FreeCAD
+
+# The tests read lengths in messages in millimetres, whatever units the user works in. For this run only: not saved.
+FreeCAD.Units.setSchema(0)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "protolathe")]
 

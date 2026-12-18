@@ -70,7 +70,8 @@ Tools/Bit/vnmg_mvjnr.fctb  tool preset: VNMG in a right-hand 93° OD holder, set
 PathTurnScripts/PathTurnCuts.py   what Turn Rough and Turn Face share: checks, stored passes (new)
 PathTurnScripts/PathTurnRough.py  roughing, planned by protolathe/rough.py (rewritten)
 PathTurnScripts/PathTurnFace*.py  facing, and its panel (new)
-PathTurnScripts/PathTurnStock.py  the cylinder a lathe job has for stock, round the body (new)
+PathTurnScripts/PathTurnStock.py  the cylinder a lathe job has for stock, round the body; a new job's machine (new)
+PathTurnScripts/PathTurnJobGui.py  FreeCAD's job editor with the machine's tab first (new)
 PathTurnScripts/PathTurnChain.py  which stock an operation was computed from, and who is told when a cut changes (new)
 PathTurnScripts/PathTurnStockPreview.py  the stock before and after any operation; any body as stock (edited)
 PathTurnScripts/PathTurnSnap.py  the limit a point, edge or face of the model gives (new)
@@ -167,7 +168,9 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **Roughing.** `protolathe/rough.py` plans straight passes toward the chuck, each as the surface it leaves. A pass
   runs only where stock stands over it by more than 0.02 mm. Where there is air in front of that, down to the pass,
   the nose is fed straight down there from outside the stock, as into a recess; in a bore the pass cuts the air
-  from the mouth instead.
+  from the mouth instead. So a roughing that starts part-way along, at its Axial Max, takes up where one before it
+  left off: it comes down in what that one cut, in front of its own limit if need be. Where bar still stands in
+  front of its start it goes down a ramp, as far as the insert can, and is refused if the insert cannot.
   Every plain diameter gets a pass at its size plus Stock To Leave; between two of them the steps are equal and
   no deeper than Depth of Cut. The part is taken as a height over Z with the allowance on it, filled in where
   the insert's trailing edge, less 2 degrees (Sandvik's free cutting angle), cannot follow. With Enter Recesses
@@ -180,8 +183,12 @@ pyproject.toml             pytest and ruff settings for the desk tests
   it; in a tube it ends in the hole.
 - **Checks.** LibLathe sweeps the insert along every pass against the part. The holder is not checked; the
   panels say so.
-- **Stock.** `PathTurnStock.py` puts a cylinder exactly round the body in the place of FreeCAD's default box, once, when
-  the job gets a machine with X and Z and no Y, or else with its first turning tool or operation. A job that has operations, another
+- **A new job.** A job made in FreeCAD's GUI is given its machine where only one is saved, before its stock is made
+  (`new_job` in `PathTurnStock.py`). Its editor has the tab with the machine first and opens on it
+  (`PathTurnJobGui.py`); FreeCAD has it third, and opens on the stock.
+- **Stock.** `PathTurnStock.py` gives a lathe job a cylinder exactly round the body, once: when the job is made, if its
+  machine is a lathe or every saved machine is one; otherwise in the place of FreeCAD's default box, when the job
+  gets a machine with X and Z and no Y, or else with its first turning tool or operation. A job that has operations, another
   stock, other allowances or a default stock in FreeCAD's preferences keeps what it has. The radius follows the body
   until it is changed, and the length and position, as one, until either is. On a lathe job FreeCAD's own Create Cylinder
   makes the same stock: its own is 1.41 times too large on a round part.
