@@ -126,6 +126,7 @@ class Prototrak(PostProcessor):
                 continue
             operations, notes = [], [
                 ("INCH" if imperial else "MM") + ". ABS 0: X ON CENTRE, Z AT THE MODEL'S Z0"]
+            self._refuse_out_of_date(sources)
             check, reads = self._radius_check(machine)
             checked = False
             for source in sources:
@@ -140,6 +141,7 @@ class Prototrak(PostProcessor):
                 for line in (note,) if isinstance(note, str) else note:
                     if line not in notes:
                         notes.append(line)
+            notes.insert(1, self._stock_note(sources[0], machine))  # once every operation is known to have a path
             if machine.radius_check and machine.g40_follows != NOSE_CENTRE:
                 notes.insert(1, "NO STOP CHECKS R: G40 FOLLOWS THE TIP ON THIS CONTROL. CHECK " + (
                     "THE INSERT'S OWN R" if machine.nose_radius_by == FREECAD else "THE TOOL TABLE"))
@@ -150,6 +152,38 @@ class Prototrak(PostProcessor):
         if not output:
             raise ValueError(translate("CAM", "There is no operation to post."))
         return output
+
+    def _refuse_out_of_date(self, sources):
+        """Refuse an operation computed for a stock that the job no longer gives it: see PathTurnChain.py."""
+        from PathTurnScripts import PathTurnChain
+        from PathTurnScripts.PathTurnBase import ObjectOp
+
+        for source in sources:
+            # One with no path is refused further on, for what is wrong with it.
+            if isinstance(getattr(source, "Proxy", None), ObjectOp) and source.Path.Commands:
+                reason = PathTurnChain.out_of_date(source, self._job)
+                if reason:
+                    raise ValueError(translate(
+                        "CAM", "{reason} Its path is for a stock that is no longer what it starts from. Recompute "
+                               "the job, then post it again.").format(reason=reason[0].upper() + reason[1:]))
+
+    def _stock_note(self, first, machine):
+        """What the header says of the stock the program starts from: the first operation's, as it finds it."""
+        from PathTurnScripts.PathTurnStockPreview import StockBefore
+
+        try:
+            material = StockBefore(first, self._job).material
+        except ValueError as error:
+            raise ValueError(f"{first.Label}: {error}") from error
+
+        def number(length):  # the stock is known to about 0.005 mm: a decimal fewer than a size that is cut
+            return f"{length * machine.per_mm:.{max(machine.decimals - 1, 0)}f}"
+
+        note = f"STOCK AT THE START: X{number(2 * material.radius)} ACROSS, ITS END AT Z{number(material.front)}"
+        hole = material.inner(material.front - 0.01)
+        if 0 < hole < math.inf:
+            note += f", A HOLE X{number(2 * hole)} IN IT"
+        return note
 
     def _radius_check(self, machine):
         """Where every tool's tip stops to be checked, (radius, Z) in mm, and how the readout shows it."""

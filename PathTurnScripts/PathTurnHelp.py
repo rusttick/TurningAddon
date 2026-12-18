@@ -291,8 +291,9 @@ OPERATIONS = {
         "rough_axial"),
     "TurnRough/Internal": TabHelp(translate(
         "<p>Opens out a bore in straight passes toward the chuck, from the middle outward, and leaves <b>Stock to "
-        "leave</b> for Turn Finish. The hole must already be there for the bar to enter: on the Containment tab, "
-        "set Radial Min to its radius.</p>"
+        "leave</b> for Turn Finish. The hole must already be there for the bar to enter: drilled by an operation "
+        "before this one, or the stock's own. For a hole made by hand, set Radial Min on the Containment tab to its "
+        "radius.</p>"
         "<p>The file gives each pass as the diameter it cuts. The bar is checked against the <b>Smallest bore</b> "
         "of its Tool Controller. Recesses are passed over.</p>") + _CANCEL),
     "TurnFace": TabHelp(translate(
@@ -460,7 +461,7 @@ def face_tab(operation="TurnThread"):
             "<p>Neighbouring faces are cut in one go. The others are each a cut of their own, with the tool going "
             "out and round between them.</p>"
             "<p>Beside a shoulder that is not selected the cut stops where the nose touches it. Roughing should have "
-            "been there first: between faces the tool only clears what Turn Rough leaves.</p>"), "finish")
+            "been there first: a rapid through material that is still there is refused.</p>"), "finish")
     if operation == "TurnGroove":
         return TabHelp(translate(
             "<p>Select the floor of the groove in the 3D view, the diameter at its bottom, and press <b>Use "

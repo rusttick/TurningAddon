@@ -7,7 +7,8 @@ and x is the radius.
 
 The part is taken as a height over Z: how far out its surface stands, with the stock to leave on it.
 Where the insert's trailing edge cannot follow the surface down, the height is filled in to what it
-can follow. A pass runs wherever that height is under its own.
+can follow. A pass runs wherever that height is under its own and the stock stands over it: the stock is
+a bar's radius, or whatever earlier operations left of it (see stock.py).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ ON = 1e-5  # mm: a height this far over a pass still counts as under it
 GRID = 0.05  # mm: how finely Z is searched; the ends found are then refined
 SHORTEST = 0.05  # mm: no pass has a shorter piece
 WORTH_TELLING = 0.05  # mm: material left under this depth is not reported
+SKIM = 0.02  # mm: stock that stands less than this over a pass is not worth the pass
 NOTHING = -math.inf
 
 
@@ -48,6 +50,56 @@ class Pass:
 class Plan:
     passes: tuple[Pass, ...]
     left: tuple[Left, ...] = ()
+
+
+class Bar:
+    """Stock that is a plain bar: the same radius at every Z. Any other stock is a stock.Stock."""
+
+    def __init__(self, radius: float):
+        self.radius = radius
+
+    def outer(self, back: float, front: float | None = None) -> float:
+        return self.radius
+
+    def breaks(self) -> list[float]:
+        return []
+
+
+def _standing(stock, front: float, back: float, level: float, gap: float) -> list[tuple[float, float]]:
+    """The stretches of Z between two depths, front first, where the stock stands over a level: (front, back).
+
+    Stretches with less than `gap` of air between them are one: the tool has no room to come down there.
+    """
+    if isinstance(stock, Bar):
+        return [(front, back)] if stock.radius > level + SKIM else []
+    count = max(1, math.ceil((front - back) / GRID))
+    zs = {back + (front - back) * step / count for step in range(count + 1)}
+    for z in stock.breaks():
+        zs.update(near for near in (z - 2 * ON, z + 2 * ON) if back < near < front)
+    zs = sorted(zs)
+    stands = [stock.outer(z) > level + SKIM for z in zs]
+
+    def edge(inside: float, outside: float) -> float:
+        for _ in range(24):
+            middle = (inside + outside) / 2
+            inside, outside = (middle, outside) if stock.outer(middle) > level + SKIM else (inside, middle)
+        return inside
+
+    found, start = [], None
+    for index, over in enumerate(stands):
+        if over and start is None:
+            start = zs[index] if index == 0 else edge(zs[index], zs[index - 1])
+        elif not over and start is not None:
+            found.append((edge(zs[index - 1], zs[index]), start))
+            start = None
+    if start is not None:
+        found.append((zs[-1], start))
+    merged: list[tuple[float, float]] = []
+    for stretch_front, stretch_back in reversed(found):
+        if merged and merged[-1][1] - stretch_front < gap:
+            stretch_front = merged.pop()[0]
+        merged.append((stretch_front, stretch_back))
+    return [(a, b) for a, b in merged if a - b >= SHORTEST]
 
 
 class Height:
@@ -206,12 +258,16 @@ def levels(wanted: Sequence[float], top: float, bottom: float, depth: float) -> 
     return out
 
 
-def rough(contour: Contour, *, stock: float, stock_front: float, back: float, depth: float, leave: float,
+def rough(contour: Contour, *, stock, stock_front: float, back: float, depth: float, leave: float,
           nose: float, clear: float, down: float, up: float = 90.0, ramp: float = 0.0, bottom: float = 0.0,
-          top: float | None = None, front: float | None = None, grooves: Sequence[tuple[float, float, float]] = ()) -> Plan:
-    """Passes toward the chuck, outermost first, that bring bar stock down to `leave` over the contour.
+          top: float | None = None, front: float | None = None, grooves: Sequence[tuple[float, float, float]] = (),
+          come_down: bool = True) -> Plan:
+    """Passes toward the chuck, outermost first, that bring the stock down to `leave` over the contour.
 
-    `stock` is the bar's radius and `stock_front` its face. The tip keeps to `back`, `bottom`, `top` and
+    `stock` is a bar's radius, or the stock as earlier operations left it, and `stock_front` its face. A pass
+    runs only where stock stands over it. Where there is air in front of that, down to the pass, the tool is fed
+    straight down there from outside the stock; with `come_down` off, as in a bore, it cuts the air from the
+    front instead. The tip keeps to `back`, `bottom`, `top` and
     `front`. Every plain diameter gets a pass of its own at its size and `leave`; between them the
     steps are even and no deeper than `depth`. `clear` is how far from the stock a pass starts. `down`
     and `up` are what the insert follows, in degrees, clearance included; down 0 stays out of recesses.
@@ -219,15 +275,17 @@ def rough(contour: Contour, *, stock: float, stock_front: float, back: float, de
     `grooves` are stretches another operation cuts: (back, front, radius of the edge). A pass in a recess is fed
     in from outside the stock and right out again.
     """
-    top = stock if top is None else min(top, stock)
+    stock = Bar(float(stock)) if isinstance(stock, (int, float)) else stock
     # The bar goes on behind the part, at the part's last size: no pass goes down there.
     behind = (min(back, contour.end.z) - 1.0, contour.end.z, contour.end.x + leave)
     # A groove another operation cuts is passed over as if filled up to its edge, the allowance on it too.
     closed = [(low, high, edge + leave) for low, high, edge in grooves]
     height = Height(contour, leave, [*closed, behind])
     open_front = front is None or front >= stock_front - JOIN
-    reach = Reachable(height, down, up, ramp, None if open_front else (front, top))
     end = height.front + nose if open_front else min(front, height.front + nose)
+    highest = stock.outer(min(back, end), max(end, stock_front))
+    top = highest if top is None else min(top, highest)
+    reach = Reachable(height, down, up, ramp, None if open_front else (front, top))
     zs = _grid(height, back, end)
     heights = [reach.at(z) for z in zs]
     face = contour.start.z + leave
@@ -238,22 +296,37 @@ def rough(contour: Contour, *, stock: float, stock_front: float, back: float, de
     wanted.append(lowest + ON if lowest > bottom else bottom + 2 * ON)
     passes, blocked = [], []
     before = top
-    away = stock + nose + clear  # the surface the nose is beside when it is clear of the stock
+    away = highest + nose + clear  # the surface the nose is beside when it is clear of the stock
+    room = 2 * nose + clear + SHORTEST  # of air down to a level, for the nose to come down in front of a cut
     for level in levels(wanted, top, bottom, depth):
-        for run_front, run_back in _runs(reach, zs, heights, level):
-            if run_front >= end - ON and open_front:
-                if run_back >= contour.start.z - ON:
-                    continue  # only the stock in front of the part's face: facing's work
-                begin = Point(level, stock_front + nose + clear)
-                leg = Point(level + max(nose, before - level) + clear, run_back)
-                surface = Contour([Line(begin, Point(level, run_back)), Line(Point(level, run_back), leg)])
-                passes.append(Pass(surface))
-                continue
-            surface = _recess_pass(level, run_front, run_back, before, nose, away, reach.ramp)
-            if surface is None:
-                blocked.append(Left(run_front, run_back, 0.0))
-            else:
-                passes.append(Pass(surface, recess=True))
+        for whole_front, whole_back in _runs(reach, zs, heights, level):
+            standing = _standing(stock, whole_front, whole_back, level, room)
+            if standing and not come_down:
+                standing = [(whole_front, standing[-1][1])]
+            for run_front, run_back in standing:
+                # The wall at its end stands as high as the pass before it cut, or as the stock does there.
+                wall = min(before, stock.outer(run_back, min(run_front, run_back + 2 * nose)))
+                leg = Point(level + max(nose, wall - level) + clear, run_back)
+                at_the_front = open_front and whole_front >= end - ON and run_front >= min(whole_front, stock_front) - GRID
+                if run_front < whole_front - JOIN and not at_the_front:
+                    # Air in front of it, down to this level. The nose is fed down there from outside the stock,
+                    # `clear` in front of the material, and out again at the end: no rapid ends near a surface.
+                    down = run_front + 2 * nose + clear
+                    corners = [Point(away, down), Point(level, down), Point(level, run_back), leg]
+                    passes.append(Pass(Contour([Line(a, b) for a, b in itertools.pairwise(corners)]), recess=True))
+                    continue
+                if at_the_front:
+                    if run_back >= contour.start.z - ON:
+                        continue  # only the stock in front of the part's face: facing's work
+                    begin = Point(level, stock_front + nose + clear)
+                    surface = Contour([Line(begin, Point(level, run_back)), Line(Point(level, run_back), leg)])
+                    passes.append(Pass(surface))
+                    continue
+                surface = _recess_pass(level, run_front, run_back, before, nose, away, reach.ramp)
+                if surface is None:
+                    blocked.append(Left(run_front, run_back, 0.0))
+                else:
+                    passes.append(Pass(surface, recess=True))
         before = level
     return Plan(tuple(passes), _left(height, reach, zs, heights, top, face, blocked))
 
@@ -303,6 +376,8 @@ def _left(height: Height, reach: Reachable, zs: Sequence[float], heights: Sequen
 def face(contour: Contour, *, stock: float, stock_front: float, target: float, depth: float, leave: float,
          nose: float, clear: float, bottom: float = 0.0) -> Plan:
     """Passes toward the axis, frontmost first, that bring the stock's face down to the depth `target`.
+
+    `stock` is the largest radius of the stock that is in front of `target`, and `stock_front` its face.
 
     Each is a face at its own Z, in even steps no deeper than `depth`, cut to the axis. Where the part
     stands in front of that face, or at the radius `bottom`, the pass stops short of it and comes out

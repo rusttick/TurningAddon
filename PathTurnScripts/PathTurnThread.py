@@ -21,6 +21,7 @@ from .PathTurnBore import (
     check_far_side,
     check_near_wall,
     ensure_smallest_bore,
+    hole_for,
     mirrored_outline,
     smallest_bore,
     warn_unchecked_bar,
@@ -626,7 +627,11 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         start, end = obj.StartDepth.Value, obj.FinalDepth.Value
         pulled = PathTurnBase.control_profile(obj).pull_out(inside=True)
         lane = min(found.face.radius, narrowest(found.contour, end)) - max(BORE_LANE, pulled)
-        z_safe, aside = max(stock.ZMax + clearance, start), stock.XMax + clearance
+        # In front of the stock by the clearance and by as far as the insert reaches toward the chuck from its tip:
+        # on its way across to the bore it passes the face of the part.
+        outline = helpers.getToolSegments(obj.ToolController.Tool.Shape)
+        reach = max(0.0, -min(point.Z for segment in outline for point in (segment.start, segment.end)))
+        z_safe, aside = max(stock.ZMax + clearance + reach, start), stock.XMax + clearance
         at = Point(lane, start)
         rapids = [Point(aside, z_safe), Point(lane, z_safe)]
         if z_safe - start < SAME:
@@ -650,6 +655,10 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         overrun = end_overrun(depth, obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
         cut = self.bore_cut(obj, found)
         lane = cut.at.x
+        # The bore has to be there, as far in as the thread goes: bored by the operations before this one.
+        across = [point.X for segment in tool.getSegments() for point in (segment.start, segment.end)]
+        hole_for(obj, self.stock_before(obj).material, max(end, found.face.back) + RUNOUT_MARGIN, start,
+                 across=max(across) - min(across))
 
         # What the insert may cut: to the end of the stroke, or with no relief as far as its flank runs out.
         low = end

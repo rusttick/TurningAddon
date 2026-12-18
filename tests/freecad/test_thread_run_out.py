@@ -88,7 +88,9 @@ class ThreadRunOutTest(unittest.TestCase):
 
     def test_a_square_infeed_needs_less_room(self):
         # At a plunge angle the control may carry the deepest passes past the end; square in, it cannot.
-        self.refusal(self.thread(-0.62, EndsInMaterial=True))
+        refused = self.thread(-0.62, EndsInMaterial=True)
+        self.refusal(refused)
+        refused.Active = False  # or the next one has nothing to start from
         operation = self.thread(-0.62, EndsInMaterial=True, PlungeAngle=0)
         operation.Proxy.execute(operation)
         self.assertIn("A0.000 ", self.post(operation))

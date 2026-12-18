@@ -23,13 +23,14 @@ from PathTurnScripts.PathTurnBore import (
     check_far_side,
     check_near_wall,
     ensure_smallest_bore,
+    hole_for,
     smallest_bore,
     warn_unchecked_bar,
 )
 from PathTurnScripts.PathTurnCuts import length, one_profile, planned, translate
 from PathTurnScripts.PathTurnSection import turned_profile
 from PathTurnScripts.PathTurnThread import thread_face
-from protolathe.bore import mirrored, narrowest
+from protolathe.bore import mirrored
 from protolathe.contour import Contour, Point
 from protolathe.groove import Groove, find, plan
 
@@ -205,21 +206,7 @@ class ObjectTurnGroove(PathTurnBase.ObjectOp):
         self.profile = one_profile(self, obj)
         return []
 
-    def _stands_at(self, obj, stock):
-        """How far out material may stand over a groove outside, mm: the stock, or what an earlier roughing left."""
-        from PathTurnScripts.PathTurnRough import earlier_roughing
-
-        groove = self.found.groove
-        edges = max(groove.front_wall[0].start.x, groove.back_wall[-1].end.x)
-        for other in earlier_roughing(obj, "External"):
-            if (other.FinalDepth.Value <= groove.back and other.StartDepth.Value >= groove.front
-                    and other.MinDiameter.Value / 2 <= edges):
-                return min(stock, edges + other.StockToLeave)
-        return stock
-
     def op_generate_gcode(self, obj, turnTool):
-        from PathTurnScripts.PathTurnRough import left_by_roughing
-
         low, high, back, _ = self._box(obj)
         width, place, groove = self._width(obj), self.found, self.found.groove
         job = PathUtils.findParentJob(obj)
@@ -231,15 +218,17 @@ class ObjectTurnGroove(PathTurnBase.ObjectOp):
         if high - low < groove.top - groove.floor:
             raise RuntimeError(translate("The insert is {long} long and the groove {deep} deep: it does not reach.").format(
                 long=length(high - low), deep=length(groove.top - groove.floor)))
+        # What stands over the groove is what the operations before this one left of the stock.
+        material = self.stock_before(obj).material
         if place.inside is None:
-            stands = self._stands_at(obj, stock)
+            stands = max(groove.top, min(stock, material.outer(groove.back, groove.front)))
         else:
-            # The bore is there already, at its size or with what roughing leaves on it.
-            left = left_by_roughing(obj, "Internal")
-            hole = narrowest(place.inside, groove.back + JUST_INSIDE) - left
+            # The bore has to be there, as far in as the groove: the tool goes in through it.
+            hollow = hole_for(obj, material, groove.back + JUST_INSIDE, material.front, across=high - low, span=place.span)
+            hole = hollow.hole(groove.back + JUST_INSIDE, material.front)
             if hole - clear <= 0:
                 raise RuntimeError(translate("The bore in front of the groove is too small for a tool to go in."))
-            stands = place.span - hole
+            stands = max(groove.top, place.span - hole)
         moves = planned(
             plan, contour=place.contour, groove=groove, width=width, step=min(obj.PassOffset.Value, width),
             leave=obj.StockToLeave, stock=stands, clear=clear)

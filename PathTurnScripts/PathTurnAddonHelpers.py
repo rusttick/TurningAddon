@@ -111,6 +111,13 @@ def stockDiameter(stock):
     return box.XMax - box.XMin
 
 
+def stockRadius(stock):
+    """How far from the spindle axis the stock reaches as it turns: its outline's largest radius."""
+    from .PathTurnStockPreview import stock_polygon
+
+    return max(x for x, _ in stock_polygon(stock))
+
+
 def stockOffsetIsBoundingBoxNoise(job, offset):
     """True when a small stock offset comes only from the model's approximate bounding box.
 
@@ -148,9 +155,15 @@ def getStock(operation):
     job = PathUtils.findParentJob(operation)
     if job is None:
         raise ValueError("Turning stock requires a parent CAM job")
+    import Path.Main.Stock as PathStock
+
     shape = job.Stock.Shape
-    profile = getPartOutline((shape,))
-    radius = max(segment.Boundbox().XMax for segment in profile)
+    if isinstance(getattr(job.Stock, "Proxy", None), PathStock.StockFromBase):
+        # FreeCAD's box round the model. Its material is the bar that fits it, but transfers keep clear of its
+        # corners as well, as they always have.
+        radius = max(segment.Boundbox().XMax for segment in getPartOutline((shape,)))
+    else:
+        radius = stockRadius(job.Stock)  # of any valid body: see PathTurnStockPreview.stock_polygon
     post = (None if getattr(operation.Proxy, "centreline_drilling", False) else
             post_from_parameters({"ToolPost": operation.ToolController.Tool.ToolPost}))
     sign = -1 if post == "Rear" else 1

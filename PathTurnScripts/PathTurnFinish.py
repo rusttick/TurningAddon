@@ -26,12 +26,13 @@ from liblathe.op.base import MachiningMode
 from PathScripts import PathUtils
 from PySide import QtCore
 
-from PathTurnScripts import PathTurnBase
+from PathTurnScripts import PathTurnAddonHelpers, PathTurnBase
 from PathTurnScripts.PathTurnBore import (
     BACK_OFF,
     check_far_side,
     check_near_wall,
     ensure_smallest_bore,
+    hole_for,
     smallest_bore,
     warn_unchecked_bar,
 )
@@ -42,6 +43,7 @@ from protolathe.contour import JOIN, Arc, Contour, ContourError, Line, Point, di
 from protolathe.faces import fitted, led_in, led_in_from_the_front, runs
 from protolathe.insert import FREE_ANGLE, steepest_descent, way_down
 from protolathe.offset import offset
+from protolathe.stock import Hollow
 
 CHORD = 0.005  # mm: how far a chord of the displayed path may lie from its arc
 CLEARANCE = 0.01  # mm: the reach check holds the insert this far off the part; contact reads as a collision
@@ -276,21 +278,34 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
 
         outside, lead_in, lead_out = not self._internal(obj), obj.LeadIn.Value, obj.LeadOut.Value
         part, wanted = faces or (self.contour, None)
-        left = left_by_roughing(obj, str(obj.Mode))
+        left = left_by_roughing(obj, str(obj.Mode))  # what an earlier Turn Rough was asked to leave, on walls too
         # How far the nose stays off the line of the cut until it is fed.
         fed = PathTurnBase.control_profile(obj).feed_in
-        room = left + (fed if outside else BACK_OFF)
         span = 2 * max(max(item.start.x, item.end.x) for item in part) + 1.0
-        front = PathUtils.findParentJob(obj).Stock.Shape.BoundBox.ZMax + nose + fed
+        # The stock as the operations before this one leave it; in a bore, its hole as the outside of a part.
+        material = self.material if outside else Hollow(self.material, span)
 
         def seen(contour):  # a bore is worked out as the outside of a part
             return contour if outside else mirrored(contour, span)
 
+        def stock_face(x):  # the front of the stock where the nose passes at that radius
+            x = max(x if outside else span - x, 0.0)  # a cut from the axis starts just past it
+            return self.material.face(max(x - nose, 0.0), x + nose)
+
         def led(surface):  # with its way in and out, and whether the way in is along X
             cut = surface.extended(0.0, lead_out)
             if distance(surface.start, seen(part).start) <= JOIN:
+                # Fed in along Z from in front of whatever stock stands there, not of the bar as it came.
+                top = led_in_from_the_front(cut, nose, max(lead_in, LEAST_LEAD), -math.inf).start
+                # ... or of the part's own end, where the stock has none there: beside a bore's mouth.
+                front = max(stock_face(top.x), top.z - nose) + nose + fed
                 return led_in_from_the_front(cut, nose, max(lead_in, LEAST_LEAD), front), False
-            return led_in(cut, nose, max(lead_in, LEAST_LEAD, left), room, math.inf if outside else span), True
+            # Fed in along X from above whatever stock stands there: a step that roughing left, or all of the bar.
+            lead, furthest = max(lead_in, LEAST_LEAD, left), math.inf if outside else span
+            top = led_in(cut, nose, lead, 0.0, furthest).start
+            stands = material.outer(top.z - nose, top.z + nose) - (top.x - nose)
+            room = max(left, stands) + (fed if outside else BACK_OFF)
+            return led_in(cut, nose, lead, room, furthest), True
 
         if wanted is None:
             surface = without_undercut_end(
@@ -313,6 +328,12 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
         internal = self._internal(obj)
         tool = turnTool.get_segmentgroup()
         nose = round(nose_radius(tool.getSegments()), 6)  # LibLathe keeps single precision
+        self.material = self.stock_before(obj).material
+        if internal:  # the bore is finished from a hole that is there: this far in, and wide enough for the insert
+            reach = [-point.X for segment in tool.getSegments() for point in (segment.start, segment.end)]
+            depths = [point.z for item in self.contour for point in (item.start, item.end) if point.x > CLEARANCE]
+            hole_for(obj, self.material, max(obj.FinalDepth.Value, min(depths)) + CLEARANCE, obj.StartDepth.Value,
+                     across=max(reach) - min(reach))
         try:
             faces = self._selected_runs(obj) if self.selected(obj) else None
             cuts = self._cuts(obj, nose, faces)
@@ -326,7 +347,9 @@ class ObjectTurnFinish(PathTurnBase.ObjectOp):
         job = PathUtils.findParentJob(obj)
         stock = job.Stock.Shape.BoundBox
         clearance = job.SetupSheet.SafeHeightOffset.Value
-        x_clear = max(stock.XMax, *(max(s.start.x, s.end.x) for path in paths for s in path)) + clearance
+        # Outside all of the job's stock, as it came: a square bar reaches farther than its bounding box says.
+        x_clear = max(stock.XMax, PathTurnAddonHelpers.stockRadius(job.Stock),
+                      *(max(s.start.x, s.end.x) for path in paths for s in path)) + clearance
         z_safe = stock.ZMax + clearance
         rapids = self._bore_rapids if internal else self._outside_rapids
         ways = [rapids(cut, path, nose, x_clear, z_safe) for cut, path in zip(cuts, paths, strict=True)]

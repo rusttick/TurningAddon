@@ -137,6 +137,41 @@ def _loop(wire):
     return segments
 
 
+def turned_outline(shape, chord=0.005):
+    """The whole section of a turned solid, holes and steps included, as (radius, z) points round it.
+
+    For a stock, which may be any turned body: its curves are followed in chords, none farther than `chord` from
+    its curve, so nothing has to be a line or an arc. SectionError when the body is not one valid solid turned
+    about the Z axis, or when its section is not one outline: a body with a closed cavity in it.
+    """
+    if shape.isNull() or not shape.isValid() or len(shape.Solids) != 1:
+        raise SectionError("Turning needs one valid solid.")
+    if not all(is_turned(face) for face in shape.Faces):
+        raise SectionError("The body is not turned about the Z axis.")
+    box = shape.BoundBox
+    reach = math.hypot(max(abs(box.XMin), abs(box.XMax)), max(abs(box.YMin), abs(box.YMax))) + 1
+    half_plane = Part.makePlane(
+        box.ZLength + 2, reach, FreeCAD.Vector(0, 0, box.ZMin - 1), FreeCAD.Vector(0, 1, 0))
+    section = shape.common(half_plane)
+    if len(section.Faces) != 1 or len(section.Faces[0].Wires) != 1:
+        raise SectionError("The body's section is not one outline.")
+    edges = [[(max(point.x, 0.0), point.z) for point in edge.discretize(Deflection=chord)]
+             for edge in section.Faces[0].OuterWire.OrderedEdges]
+    if len(edges) > 1:  # the first is turned to end where the second begins, and each after it to follow on
+        first, second = edges[0], edges[1]
+        if min(math.dist(first[0], second[0]), math.dist(first[0], second[-1])) < min(
+                math.dist(first[-1], second[0]), math.dist(first[-1], second[-1])):
+            first.reverse()
+    points = []
+    for found in edges:
+        if points and math.dist(found[-1], points[-1]) < math.dist(found[0], points[-1]):
+            found.reverse()
+        points += [point for point in found if not points or math.dist(point, points[-1]) > JOINED]
+    if len(points) > 2 and math.dist(points[0], points[-1]) <= JOINED:
+        points.pop()
+    return points
+
+
 def turned_profile(shape, document=None, joined=True):
     """The outside and inside contours of a turned solid, as a protolathe Profile.
 

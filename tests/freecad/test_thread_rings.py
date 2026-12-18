@@ -32,6 +32,13 @@ class ThreadRingsTest(unittest.TestCase):
         stock = self.document.addObject("Part::Cylinder", "Bar")
         stock.Radius, stock.Height = box.XMax + 1, box.ZLength + 1
         stock.Placement.Base.z = box.ZMin
+        if mode == "Internal":  # a thread in a bore is cut in a hole that is there: the fixture's own
+            self.document.recompute()
+            bored = self.document.addObject("Part::Feature", "Bored")
+            hole = Part.makeCylinder(diameter * IN / 2, box.ZLength + 1, FreeCAD.Vector(0, 0, box.ZMin))
+            bored.Shape = stock.Shape.cut(hole)
+            self.document.removeObject(stock.Name)
+            stock = bored
         job.Stock = stock
         controller = add_tool(job, bit="threading", number=12, Mode=mode, TipRadius=tip)
         operation = PathTurnThread.Create("TurnThread", parentJob=job)

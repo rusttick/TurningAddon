@@ -78,9 +78,10 @@ class CutsOp(PathTurnBase.ObjectOp):
         return []
 
     def cuts_start(self, obj):
-        """Lengths every plan starts from: the stock's radius and face, the fed approach and the clearance, mm."""
+        """What every plan starts from: the stock as the operations before this one leave it, the radius that is
+        outside all of the job's stock, the fed approach and the clearance, mm."""
         job = PathUtils.findParentJob(obj)
-        return (PathTurnAddonHelpers.getStock(obj).XMax, job.Stock.Shape.BoundBox.ZMax,
+        return (self.stock_before(obj).material, PathTurnAddonHelpers.getStock(obj).XMax,
                 PathTurnBase.control_profile(obj).feed_in, job.SetupSheet.SafeHeightOffset.Value)
 
     def check_outside(self, tool, passes, nose, left):

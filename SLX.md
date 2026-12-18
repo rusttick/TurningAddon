@@ -37,6 +37,7 @@ protolathe/                plain Python, no FreeCAD import (new)
   profile.py               closed outline → outside and inside contours; joins split edges
   insert.py                how steeply an insert goes down and up
   rough.py                 roughing and facing passes as surfaces
+  stock.py                 the stock in the section plane: any outline as pieces for the engine, and what is left
   groove.py                a groove and the moves that cut it
   rounding.py              round vertices once, refit arc centres, I/K
   arcs.py                  long-arc split, minimum segment
@@ -70,6 +71,8 @@ PathTurnScripts/PathTurnCuts.py   what Turn Rough and Turn Face share: checks, s
 PathTurnScripts/PathTurnRough.py  roughing, planned by protolathe/rough.py (rewritten)
 PathTurnScripts/PathTurnFace*.py  facing, and its panel (new)
 PathTurnScripts/PathTurnStock.py  the cylinder a lathe job has for stock, round the body (new)
+PathTurnScripts/PathTurnChain.py  which stock an operation was computed from, and who is told when a cut changes (new)
+PathTurnScripts/PathTurnStockPreview.py  the stock before and after any operation; any body as stock (edited)
 PathTurnScripts/PathTurnSnap.py  the limit a point, edge or face of the model gives (new)
 PathTurnScripts/PathTurnMachine*.py  explains a lathe in FreeCAD's machine editor (new)
 PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
@@ -126,10 +129,10 @@ pyproject.toml             pytest and ruff settings for the desk tests
   each face, so two faces on one diameter are told apart. The faces follow the model. A face on the side Mode
   does not name, or on the back of the part, is refused by name.
   - **Way in.** A cut from the front of the part, the whole contour included, is fed in along Z from one nose radius and the
-    Fed approach in front of the stock, then turns onto the line the cut starts on, Lead-in before it: past the axis on a
+    Fed approach in front of the stock as it is there, faced or not, then turns onto the line the cut starts on, Lead-in before it: past the axis on a
     front face, outside the mouth of a bore. Any other, also one that a limit starts part way, is fed straight in along X, two nose radii plus the lead-in (0.5 mm at least) in front of the cut, then
-    follows Z to it. The rapid stops one nose radius, the machine's Fed approach and what Turn Rough leaves
-    short of that line; in a bore 0.5 mm takes the place of the Fed approach.
+    follows Z to it. The rapid stops one nose radius, the machine's Fed approach and whatever stock stands there
+    short of that line: a step that roughing left, or all of the bar; in a bore 0.5 mm takes the place of the Fed approach.
   - **No rapid ends on a surface.** Where the control puts the nose when a rapid ends on the start of a G41 cut is
     not known: its centre there, or the nose already beside the cut. `test_way_in.py` reads the posted file both ways.
   - **Beside a wall that is not selected** the cut stops, or starts, where the nose touches the wall. A shoulder
@@ -140,7 +143,31 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **In and out of a bore.** The tool enters along Z from in front of the part. After the cut it
   backs 0.5 mm off the surface, moves inward until it clears everything it cut by that much,
   leaves along Z, and only then moves aside.
-- **Roughing.** `protolathe/rough.py` plans straight passes toward the chuck, each as the surface it leaves.
+- **Stock from operation to operation.** The stock an operation starts from is the job's stock less what every
+  active turning operation before it in the job cuts. `StockBefore` in `PathTurnStockPreview.py` works it out with
+  LibLathe's stock engine, from the same paths that are displayed, and `protolathe/stock.py` answers the planners:
+  how far out material stands at a Z, how wide its hole is, where its front is.
+  - **Any valid body is a stock.** A body turned about the spindle gives its own section, steps and holes
+    included, curves in chords of 0.005 mm. Any other gives the envelope it sweeps as it turns, filled in to the
+    axis: a hex bar is the cylinder across its corners. FreeCAD's own box round the model stands for the bar that
+    fits it. The engine starts from one convex outline, so a stock is given to it as its bounding box with the
+    pieces outside the outline cut off.
+  - **Order.** The order in the job is the order at the lathe. An operation whose path changes touches the ones
+    after it, so one recompute takes them all; so does moving, adding or removing one, and another stock
+    (`PathTurnChain.py`). Each keeps the name of its cut (`TurnCut`) and what it started from (`TurnStockFrom`).
+    The post refuses one whose marks no longer fit the job.
+  - **An operation with no path stops the ones after it**, until it is put right or switched off.
+  - **No rapid goes through material.** Every operation's path is run against its stock: the feeds cut, and a
+    rapid that would take the insert through what is still there refuses the operation. The insert is drawn
+    0.3 mm smaller for this, so that going straight out along a wall its own cut left leaning does not count.
+  - **A bore needs its hole.** Rough, Finish, Groove and Thread in a bore are refused where the stock is solid, or
+    where its hole is narrower than the tool's Smallest Bore or than the insert is wide. A hole made by hand is in
+    the stock's body, or is Radial Min of a Turn Rough in Internal mode: that takes it off the stock for that
+    operation and the ones after it.
+- **Roughing.** `protolathe/rough.py` plans straight passes toward the chuck, each as the surface it leaves. A pass
+  runs only where stock stands over it by more than 0.02 mm. Where there is air in front of that, down to the pass,
+  the nose is fed straight down there from outside the stock, as into a recess; in a bore the pass cuts the air
+  from the mouth instead.
   Every plain diameter gets a pass at its size plus Stock To Leave; between two of them the steps are equal and
   no deeper than Depth of Cut. The part is taken as a height over Z with the allowance on it, filled in where
   the insert's trailing edge, less 2 degrees (Sandvik's free cutting angle), cannot follow. With Enter Recesses
@@ -148,8 +175,9 @@ pyproject.toml             pytest and ruff settings for the desk tests
   and in a bore, recesses are passed over. A groove with a Turn Groove operation is always left to it. The
   panel and the file's header say where more than the allowance is left. The bar behind the part is taken as
   solid at the part's last size. A bore is planned on its mirror image; its hole must be there already.
-- **Facing.** Turn Face: passes toward the centre with G42, each at its own Z, down to the part's face or, with
-  a limit, to a shoulder. A pass to the centre ends at X0, as the control's manual does it.
+- **Facing.** Turn Face: passes toward the centre with G42, each at its own Z, from the stock's face as it is down
+  to the part's face or, with a limit, to a shoulder. A pass to the centre ends at X0, as the control's manual does
+  it; in a tube it ends in the hole.
 - **Checks.** LibLathe sweeps the insert along every pass against the part. The holder is not checked; the
   panels say so.
 - **Stock.** `PathTurnStock.py` puts a cylinder exactly round the body in the place of FreeCAD's default box, once, when
@@ -162,10 +190,9 @@ pyproject.toml             pytest and ruff settings for the desk tests
 - **Fed approach.** A rapid stops one nose radius plus 1 mm short of the stock and the rest is fed.
 - **Grooves and thread reliefs.** Turn Groove takes the groove's floor, one cylinder face, outside or in a bore;
   `protolathe/groove.py` finds its walls. Plunges from the middle out, then a pass down each wall and along the
-  floor. Z is the insert's corner nearest the chuck. Outside it plunges from the stock, or from just over the
-  groove's edge when a Turn Rough before it has cut there.
-- **A groove in a bore** is planned on the bore's mirror image. The bore is taken as cut already, to size or to
-  what a Turn Rough before it leaves; the header says to bore first. The tool goes in and out along Z, 1 mm
+  floor. Z is the insert's corner nearest the chuck. It plunges from the stock as the operations before it leave it.
+- **A groove in a bore** is planned on the bore's mirror image, from the bore as the operations before it leave
+  it. The tool goes in and out along Z, 1 mm
   inside the narrowest place on its way. The insert is checked against both sides of the bore and the bar
   against its Smallest Bore. Not checked: the end of the bar against a blind bore's floor.
 - **Radius check,** off unless the machine setting Radius check at tool changes is on. After each tool change, but
@@ -174,7 +201,8 @@ pyproject.toml             pytest and ruff settings for the desk tests
   for every tool whose R in the lathe's table is right. At the lathe it did not show the expected numbers (round 4).
 - **Threads.** The Thread operation holds the spec (§6). The post writes one G138 from its
   properties and ignores its path.
-- **Posting.** The post is `prototrak_post.py`, which the machine definition names. It posts Turn Rough, Turn
+- **Posting.** The post is `prototrak_post.py`, which the machine definition names. The header's second line is
+  the stock the file's first operation starts from: how far across, where its end is, and its hole. It posts Turn Rough, Turn
   Face and Turn Finish from the part geometry they stored, a Turn Thread operation as G138, Turn Groove as its
   corner's moves, and Drill and Part-off as the path they computed. A path is refused for a tool with a nose
   radius. The job's own settings decide the files: every active operation in
@@ -440,6 +468,8 @@ side of CENTER. CENTER puts the centre of the nose on the programmed path: with 
 - The Finish operation's path is the nose-centre path in straight moves, so FreeCAD's path
   display, the addon's simulator (insert shape, stock removal) and its stock guide take it as
   they take any turning operation.
+- The simulator's turning profile engine and the panels' stock guide start from any stock body's outline. The grid
+  engine takes a complete cylinder only.
 - A thread is shown as rings, one per pitch, on one grid for all its passes: what its helix makes of
   one section plane. Depth, flanks, crests and pitch diameter are true. The helix, the starts and
   what is left where a thread ends in material are not shown. The passes are equal steps; the
@@ -541,8 +571,9 @@ tests need no FreeCAD: `pytest` from the repository root.
   and setup sheet are the only guard.
 - Turn Rough cuts the full length of the stock unless its limits stop it, and nothing checks the chuck. Set
   its final depth.
-- Between the cuts of selected faces the tool clears the stock, but on its way in to each only what Turn Rough
-  leaves. Faces that were not roughed first are met at a rapid.
+- The stock is known through the displayed paths and the insert's outline, with arcs as chords: to about 0.005 mm.
+  A body that is not turned counts as solid inside its envelope, so a hole in a square bar is not seen.
+- Nothing planned from the stock an earlier operation left has been cut: the first of each kind is a test cut.
 - A pull-out shorter than the thread is deep would drag the tool back through it (§9). Air run the
   first inside thread, and any the header names, and treat it as a test cut.
 - After a thread the control ends at the major diameter at Z BEGIN, and a G00 back to where the one before the thread

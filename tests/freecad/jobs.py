@@ -83,9 +83,80 @@ def add_tool(job, bit="iso_c", number=10, **parameters):
     return controller
 
 
-def make_job(document, model=None):
-    """A job on the document's Body (or the given object) with the default turning tool."""
+def bore_the_stock(job):
+    """Give the job a bar that has the model's bore in it already, if the model has one. True when it did.
+
+    FreeCAD's box round the model stands for a solid bar. An operation in a bore starts from a hole that is
+    there, so a job that only finishes, grooves or threads a bore needs a stock with the hole in it: here the bar
+    the box stands for, with the bore as modelled.
+    """
+    import Part
+
+    from PathTurnScripts.PathTurnSection import SectionError, turned_profile
+
+    model = job.Model.Group[0].Shape
+    try:
+        inside = turned_profile(model).inside
+    except SectionError:
+        return False
+    if inside is None:
+        return False
+    box, part = job.Stock.Shape.optimalBoundingBox(False, False), model.optimalBoundingBox(False, False)
+    bar = Part.makeCylinder(min(box.XLength, box.YLength) / 2, box.ZLength, FreeCAD.Vector(0, 0, box.ZMin))
+    widest = max(max(item.start.x, item.end.x) for item in inside)
+    air = Part.makeCylinder(widest, part.ZLength, FreeCAD.Vector(0, 0, part.ZMin)).cut(model)
+    if part.ZMax < box.ZMax:  # and through whatever the bar has in front of the part
+        air = air.fuse(Part.makeCylinder(inside.start.x, box.ZMax - part.ZMax, FreeCAD.Vector(0, 0, part.ZMax)))
+    if abs(inside.end.z - part.ZMin) < 1e-6 and part.ZMin > box.ZMin:  # a through bore: out of the back as well
+        air = air.fuse(Part.makeCylinder(inside.end.x, part.ZMin - box.ZMin, FreeCAD.Vector(0, 0, box.ZMin)))
+    blank = job.Document.addObject("Part::Feature", "Blank")
+    blank.Shape = bar.cut(air).removeSplitter()
+    old, job.Stock = job.Stock, blank
+    job.Document.removeObject(old.Name)
+    job.Document.recompute()
+    return True
+
+
+def turned(job):
+    """Give the job the stock of a part that is turned already: the model itself, on the bar it is to be parted from.
+
+    For a test of what is done last, a thread or a groove. The bar behind the part fills the stock's box there.
+    """
+    import Part
+
+    model = job.Model.Group[0].Shape
+    box, part = job.Stock.Shape.optimalBoundingBox(False, False), model.optimalBoundingBox(False, False)
+    shape = model
+    if part.ZMin - box.ZMin > 1e-6:
+        behind = Part.makeCylinder(min(box.XLength, box.YLength) / 2, part.ZMin - box.ZMin, FreeCAD.Vector(0, 0, box.ZMin))
+        shape = model.fuse(behind).removeSplitter()
+    blank = job.Document.addObject("Part::Feature", "Blank")
+    blank.Shape = shape
+    old, job.Stock = job.Stock, blank
+    job.Document.removeObject(old.Name)
+    job.Document.recompute()
+
+
+def solid_bar(job):
+    """Give the job a solid bar that fills its stock's box, whatever stock it has."""
+    import Part
+
+    box = job.Stock.Shape.optimalBoundingBox(False, False)
+    blank = job.Document.addObject("Part::Feature", "Bar")
+    blank.Shape = Part.makeCylinder(min(box.XLength, box.YLength) / 2, box.ZLength, FreeCAD.Vector(0, 0, box.ZMin))
+    old, job.Stock = job.Stock, blank
+    job.Document.removeObject(old.Name)
+    job.Document.recompute()
+
+
+def make_job(document, model=None, bar=False):
+    """A job on the document's Body (or the given object) with the default turning tool.
+
+    A model with a bore gets a stock that has the bore already, unless a solid `bar` is asked for.
+    """
     job = PathJob.Create("Job", [model or document.getObject("Body")], None)
+    if not bar:
+        bore_the_stock(job)
     return job, add_tool(job)
 
 

@@ -8,6 +8,7 @@ from protolathe.bore import mirrored
 from protolathe.contour import Contour
 from protolathe.offset import offset
 from protolathe.rough import Height, face, levels, rough
+from protolathe.stock import Stock
 
 NOSE = 0.8
 COMMON = {"nose": NOSE, "clear": 1.0, "stock_front": 1.0, "depth": 1.5}
@@ -141,3 +142,77 @@ def test_no_stock_in_front_is_nothing_to_face():
 def test_a_groove_left_to_another_operation_is_not_told_as_left(down):
     groove = (-1.375 * IN, -1.0 * IN, 0.9905 / 2 * IN)
     assert plan(thread_od_part(), 0.65, -1.9, grooves=[groove], down=down).left == ()
+
+
+# Stock that earlier operations have cut: a planner asks it how far out it stands at a Z (see stock.py).
+
+def bar_cells(*steps):
+    """A stock as cells: (back, front, radius) stretches in inches, each a rectangle from the axis out."""
+    return Stock([[(0.0, back * IN), (radius * IN, back * IN), (radius * IN, front * IN), (0.0, front * IN)]
+                  for back, front, radius in steps])
+
+
+def test_stock_that_is_a_plain_bar_plans_as_a_radius_does():
+    for part, stock, back in PARTS:
+        as_radius = plan(part, stock, back)
+        as_stock = rough(part, stock=bar_cells((back - 0.1, COMMON["stock_front"] / IN, stock)), back=back * IN,
+                         **{**COMMON, "leave": 0.25, "down": 50.0})
+        assert [one.surface.to_data() for one in as_stock.passes] == [one.surface.to_data() for one in as_radius.passes]
+        assert as_stock.left == as_radius.left
+
+
+def length(found):
+    """How far the passes of a plan cut along Z, mm."""
+    return sum(one.surface[-2].start.z - one.surface[-2].end.z for one in found.passes)
+
+
+def test_what_is_cut_already_is_not_cut_again():
+    first = plan(c2_part(), 0.8, -1.2, leave=0.5)
+    # A stock cut down to 0.5 mm over the part's two plain diameters, in two steps, and not faced.
+    left = bar_cells((-1.3, -0.7, 0.7 + 0.5 / IN), (-0.7, 0.0, 0.5 + 0.5 / IN), (0.0, COMMON["stock_front"] / IN, 0.8))
+    second = rough(c2_part(), stock=left, back=-1.2 * IN, **{**COMMON, "leave": 0.25, "down": 50.0})
+    assert 0 < length(second) < length(first) / 2
+    for one in second.passes:  # every pass has stock over it, and starts where there is none
+        level, begin, end = one.surface[-2].start.x, one.surface[-2].start.z, one.surface[-2].end.z
+        assert left.outer(end, begin) > level
+        assert left.outer(begin) <= level or begin > COMMON["stock_front"]
+    assert {round(2 * (size + 0.25 / IN), 4) for size in (0.7, 0.5)} <= set(diameters(second))  # both sizes still get theirs
+    # Behind the unfaced front the tool comes down in the air that the first roughing left.
+    assert [one for one in second.passes if one.surface.start.z < 0]
+
+
+def test_a_pass_comes_straight_down_where_there_is_air_in_front_of_it():
+    # A bar turned down to the part's small diameter at the front, and untouched from Z-0.7 back.
+    turned = 0.5 * IN + 0.25
+    left = bar_cells((-1.3, -0.7, 0.8), (-0.7, 1.0 / IN, turned / IN))
+    found = rough(c2_part(), stock=left, back=-1.2 * IN, **{**COMMON, "leave": 0.25, "down": 50.0})
+    over = [one for one in found.passes if one.surface[-2].start.x > turned]
+    assert len(over) >= 3
+    for one in over:
+        down, along = one.surface[0], one.surface[1]
+        assert one.recess and len(one.surface) == 3  # fed in from outside the stock, like a pass in a recess
+        assert down.start.x == pytest.approx(0.8 * IN + NOSE + COMMON["clear"])  # where the nose is clear of all of it
+        assert down.start.z == down.end.z == pytest.approx(-0.7 * IN + 2 * NOSE + COMMON["clear"])  # the whole nose in air
+        assert down.end.x == along.start.x == along.end.x  # then along the pass
+        assert left.outer(down.start.z - 2 * NOSE, down.start.z) <= along.start.x  # nothing under the nose on its way down
+    for one in found.passes:  # what is under the turned diameter is the front corner, cut from the front as ever
+        if one.surface[-2].start.x <= turned:
+            assert not one.recess
+            assert one.surface.start.z == pytest.approx(COMMON["stock_front"] + NOSE + COMMON["clear"])
+    # In a bore there is no coming down: the pass cuts the air from the front.
+    from_front = rough(c2_part(), stock=left, back=-1.2 * IN, come_down=False, **{**COMMON, "leave": 0.25, "down": 50.0})
+    assert not any(one.recess for one in from_front.passes)
+    assert all(one.surface.start.z == pytest.approx(COMMON["stock_front"] + NOSE + COMMON["clear"]) for one in from_front.passes)
+
+
+def test_a_gap_too_short_to_come_down_in_is_cut_through():
+    left = bar_cells((-1.3, -0.5, 0.8), (-0.5, -0.45, 0.5), (-0.45, 1.0 / IN, 0.8))
+    found = rough(c2_part(), stock=left, back=-1.2 * IN, **{**COMMON, "leave": 0.25, "down": 50.0})
+    assert [one.surface.to_data() for one in found.passes] == [one.surface.to_data() for one in plan(c2_part(), 0.8, -1.2).passes]
+
+
+def test_stock_a_skim_over_a_pass_is_left():
+    left = bar_cells((-1.3, 1.0 / IN, 0.7 + (0.25 + 0.015) / IN))
+    found = rough(c2_part(), stock=left, back=-1.2 * IN, **{**COMMON, "leave": 0.25, "down": 50.0})
+    assert round(2 * (0.7 + 0.25 / IN), 4) not in diameters(found)  # no pass at X1.4, where 0.015 mm stands
+    assert round(2 * (0.5 + 0.25 / IN), 4) in diameters(found)

@@ -31,10 +31,20 @@ from PathTurnScripts.PathTurnBore import (
     check_far_side,
     check_near_wall,
     ensure_smallest_bore,
+    hole_for,
     smallest_bore,
     warn_unchecked_bar,
 )
-from PathTurnScripts.PathTurnCuts import CutsOp, depth_of_cut, insert_reach, length, nose_of, planned, translate
+from PathTurnScripts.PathTurnCuts import (
+    CutsOp,
+    depth_of_cut,
+    insert_points,
+    insert_reach,
+    length,
+    nose_of,
+    planned,
+    translate,
+)
 from PathTurnScripts.PathTurnFinish import CLEARANCE, straight_moves
 from protolathe.bore import mirrored
 from protolathe.contour import Point
@@ -47,6 +57,7 @@ __url__ = "http://www.freecadweb.org"
 __doc__ = "Class implementation for turning roughing operations."
 
 STOCK_TO_LEAVE = 0.25  # mm
+JUST_INSIDE = 0.01  # mm: in front of a blind bore's floor, where the hole has to be
 
 
 class ObjectTurnRough(CutsOp):
@@ -68,6 +79,17 @@ class ObjectTurnRough(CutsOp):
     def checks_the_bar(self, obj):
         return self._internal(obj)
 
+    def hole_by_hand(self, obj):
+        """The hole a bore is roughed from when no operation made it: (radius, back, front), or None.
+
+        Radial Min says it is there. It is taken off the stock before this operation, for this one and the ones
+        after it, as far in as this operation goes.
+        """
+        radius = obj.MinDiameter.Value / 2
+        if not self._internal(obj) or radius <= 0:
+            return None
+        return radius, obj.FinalDepth.Value, obj.StartDepth.Value
+
     def op_generate_gcode(self, obj, turnTool):
         tool = turnTool.get_segmentgroup()
         if self._internal(obj):
@@ -78,10 +100,10 @@ class ObjectTurnRough(CutsOp):
     def _outside(self, obj, tool):
         nose = nose_of(tool)
         down, up = insert_reach(tool, nose)
-        stock, stock_front, clear, clearance = self.cuts_start(obj)
+        material, stock, clear, clearance = self.cuts_start(obj)
         grooves = self._grooves(obj, inside=False)
         plan = planned(
-            rough, contour=self.profile.outside, stock=stock, stock_front=stock_front, back=obj.FinalDepth.Value,
+            rough, contour=self.profile.outside, stock=material, stock_front=material.front, back=obj.FinalDepth.Value,
             front=obj.StartDepth.Value, top=obj.MaxDiameter.Value / 2, bottom=obj.MinDiameter.Value / 2,
             depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear,
             down=down if obj.AllowGrooving else 0.0, up=up, ramp=down, grooves=grooves)
@@ -96,22 +118,25 @@ class ObjectTurnRough(CutsOp):
 
     def _bore(self, obj, tool):
         """The same passes in a bore: planned on its mirror image, where the wall is the outside of a part."""
-        inside, hole = self.profile.inside, obj.MinDiameter.Value / 2
+        inside = self.profile.inside
         if inside is None:
             raise RuntimeError(translate(
                 "The model has no bore open at the front. Set Mode to External, or model the bore."))
-        if hole <= 0:
-            raise RuntimeError(translate(
-                "Set Radial Min on the Containment tab to the radius of the hole that is already there: the bar "
-                "goes in through it."))
         nose = nose_of(tool)
         _, up = insert_reach(tool, nose, inside=True)
-        stock, stock_front, clear, clearance = self.cuts_start(obj)
+        material, stock, clear, clearance = self.cuts_start(obj)
+        stock_front = material.front
         span = 2 * stock
+        # The hole the bar goes in through: what the operations before this one left of the stock, a drilled hole
+        # or a tube's own. Radial Min is for a hole made by hand, which the stock then has too: see hole_by_hand.
+        bottom = max(obj.FinalDepth.Value, min(point.z for item in inside for point in (item.start, item.end)))
+        across = [x for x, _ in insert_points(tool, inside=True)]
+        hollow = hole_for(obj, material, bottom + JUST_INSIDE, min(obj.StartDepth.Value, stock_front),
+                          across=max(across) - min(across), span=span, at_least=obj.MinDiameter.Value / 2)
         plan = planned(
-            rough, contour=mirrored(inside, span), stock=span - hole, stock_front=stock_front,
+            rough, contour=mirrored(inside, span), stock=hollow, stock_front=stock_front,
             back=obj.FinalDepth.Value, front=obj.StartDepth.Value, bottom=span - obj.MaxDiameter.Value / 2,
-            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear, down=0.0, up=up,
+            depth=depth_of_cut(obj), leave=obj.StockToLeave, nose=nose, clear=clear, down=0.0, up=up, come_down=False,
             grooves=[(back, front, span - radius) for back, front, radius in self._grooves(obj, inside=True)])
         if any(one.recess for one in plan.passes):
             raise RuntimeError(translate("Roughing a bore must start at its mouth. Check Axial Max."))

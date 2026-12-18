@@ -98,6 +98,7 @@ class ObjectTurnDrill(PathTurnBase.ObjectOp):
         self.commandlist.extend(
             Path.Command(command.get_movement(), command.getParams()) for command in commands)
         self._apply_spindle_mode(obj)
+        self.check_rapids(obj)
 
 
 def SetupProperties():

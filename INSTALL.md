@@ -72,6 +72,10 @@ older template keeps its old settings. Delete it on the Assets page and add it a
 3. Set the stock to your bar, on the same editor: **Radius** is half the bar's diameter, and a longer **Height** adds
    to the front, for Turn Face. What you type stays. What you leave follows the part when the model changes, and the
    refresh button beside the stock's type makes all of it follow again.
+
+   Any body can be the stock instead: a tube, a blank with a hole drilled by hand, a part from an earlier set-up.
+   Draw it, and choose **Use Existing Solid** as the stock's type. The stock is what is in the chuck when the
+   program starts: every operation is planned from it.
 4. On the job's Output tab leave exactly one work coordinate system selected (G54). The lathe
    has none and the posted file carries none, but FreeCAD lists the operations once per system.
 
@@ -144,7 +148,19 @@ between them.
 
 The usual order in a job is Turn Face, Turn Rough, Turn Groove, Turn Finish, Turn Thread, Turn Part-off.
 
-- **Turn Face** brings the end of the bar to the part's face. Leave it out if you face by hand.
+**Each operation starts from the stock that the ones before it in the job leave.** The order in the job is the order
+at the lathe.
+
+- A second Turn Rough cuts only what the first left. Turn Face after another Turn Face finds nothing to cut.
+- An operation whose rapid moves would go through material that is still there is refused: rough first.
+- Work in a bore needs the hole to be there: drilled or bored by operations before it, or in the stock itself. For a
+  hole made by hand, give the job a stock that has it, or set **Radial Min** on a Turn Rough in Internal mode.
+- An operation with an error stops the ones after it. Clear the error, or switch the operation off.
+- After changing, moving or switching off an operation, recompute the job. The ones after it are computed again
+  with it, and Post Process refuses any that were not.
+
+- **Turn Face** brings the end of the bar to the part's face. If you face by hand, leave it out and make the stock
+  end at the part's face.
 - **Turn Rough** leaves its **Stock To Leave** for Turn Finish, and cuts the whole length of the stock unless its
   final depth says otherwise. Keep it clear of the chuck. Its panel says where the insert did not reach.
 - **Turn Groove** takes the floor of one groove, selected on the model, outside or in a bore. For a bore the
@@ -165,7 +181,8 @@ Recompute jobs made with an older version of the addon before posting them.
 order. For separate files turn on **Split Output** on the job's Output tab and order by operation.
 
 Every X and Z that a turning insert cuts is the size of the part there. For a groove Z is the insert's
-chuck-side corner. Print the file's header: the control does not show it. If the machine setting **Nose radius
+chuck-side corner. Print the file's header: the control does not show it. Its second line is the stock the
+program starts from, as the operations before it leave it: check the bar in the chuck against it. If the machine setting **Nose radius
 applied by** is FreeCAD, the numbers are the tool's path instead, for one insert radius only; the header says so.
 
 **Nose radius:** the header lists each tool's. Set the same one in the lathe's tool table before the first run.

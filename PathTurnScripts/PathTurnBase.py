@@ -12,6 +12,7 @@ import Path.Log as PathLog
 import Path.Op.Base as PathOp
 import PathScripts.PathUtils as PathUtils
 import PathTurnScripts.PathTurnAddonHelpers as PathTurnHelpers
+from PathTurnScripts import PathTurnChain
 
 from PySide import QtCore
 
@@ -52,6 +53,9 @@ FEED_PER_MINUTE = "Per minute"
 FEED_PER_REV = "Per revolution"
 FEED_PER_REV_PROPERTY = "TurnFeedPerRev"
 MAX_SPINDLE_SPEED_PROPERTY = "TurnMaxSpindleSpeed"
+
+
+PathTurnChain.watch()
 
 
 def millimetres(value):
@@ -279,6 +283,23 @@ class ObjectOp(PathOp.ObjectOp):
             obj.StockDiameter = PathTurnHelpers.stockDiameter(job.Stock)
             obj.MaxDiameter = obj.StockDiameter
 
+    def execute(self, obj):
+        """Compute the operation, then keep track of its cut for the operations after it: see PathTurnChain.py."""
+        begun = PathTurnChain.begin(obj)
+        try:
+            return super().execute(obj)
+        finally:
+            PathTurnChain.end(obj, begun)
+
+    def stock_before(self, obj):
+        """The stock this operation starts from: the job's, less what the operations before it in the job cut."""
+        from .PathTurnStockPreview import StockBefore
+
+        try:
+            return StockBefore(obj)
+        except ValueError as error:
+            raise RuntimeError(f"{obj.Label}: {error}") from error
+
     def opExecute(self, obj):
         '''opExecute(obj) ... processes all Base features
         '''
@@ -323,6 +344,28 @@ class ObjectOp(PathOp.ObjectOp):
         self.part_outline = self.get_part_outline(obj)
         self.generate_gcode(obj)
         self._apply_spindle_mode(obj)
+        self.check_rapids(obj)
+
+    def check_rapids(self, obj):
+        """Refuse a path with a rapid move through material that is still there when the move is made."""
+        hits = self.stock_before(obj).rapids_through(obj, self.commandlist)
+        if not hits:
+            return
+        for name in ("FinishProgram", "CutProgram", "GrooveProgram"):
+            if hasattr(obj, name):
+                setattr(obj, name, "")  # a refused operation must leave nothing to post
+        self.commandlist.clear()
+        (x0, z0), (x1, z1), _ = max(hits, key=lambda hit: hit[2])
+
+        def place(x, z):
+            return translate("PathTurn", "diameter {diameter}, Z {depth}").format(
+                diameter=FreeCAD.Units.Quantity(2 * abs(x), FreeCAD.Units.Length).UserString,
+                depth=FreeCAD.Units.Quantity(z, FreeCAD.Units.Length).UserString)
+
+        raise RuntimeError(translate(
+            "PathTurn", "{label}: a rapid move from {start} to {end} would take the insert through material that is "
+            "still there. Cut it away first, with an operation before this one in the job, or change this one's "
+            "limits.").format(label=obj.Label, start=place(x0, z0), end=place(x1, z1)))
 
     def _apply_spindle_mode(self, obj):
         """Speed and feed stay on the Tool Controller. The post and the simulator read them there

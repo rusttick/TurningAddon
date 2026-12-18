@@ -227,6 +227,7 @@ class RoundStockTest(unittest.TestCase):
             self.assertTrue([command for command in operation.Path.Commands if command.Name == "G1"])
         face = PathTurnFace.Create("Face", parentJob=job)
         face.ToolController = tool
+        job.Operations.Group = [face, *job.Operations.Group[:-1]]  # facing comes first: the others cut the front away
         with self.assertRaisesRegex(RuntimeError, "no stock in front"):  # exactly round the body
             document.recompute()
             face.Proxy.execute(face)

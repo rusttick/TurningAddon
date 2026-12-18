@@ -191,7 +191,8 @@ class BoreThreadTest(unittest.TestCase):
         self.assertEqual(self.depths(operation), (-0.625, -2.125))
         text = self.post(operation)
         ahead = text.split("G138")[0].split("\r\n")[-4:-1]  # in front of the part before it goes in
-        self.assertTrue(ahead[0].endswith("Z0.1575") and "Z" not in ahead[1], ahead)
+        # In front of the part by the clearance and by the insert's own reach toward the chuck: it crosses the face.
+        self.assertTrue(ahead[0].endswith("Z0.3150") and "Z" not in ahead[1], ahead)
         self.assertTrue(ahead[2].endswith("Z-0.6250"), ahead)
 
     def test_the_bar_must_fit(self):
@@ -203,7 +204,7 @@ class BoreThreadTest(unittest.TestCase):
 
     def test_a_bore_too_small_for_the_insert(self):
         operation = self.thread(sleeve((0.13, 0, -0.5), length=0.5), radius=0.13, tpi=18, tip=0.05, smallest_bore=0)
-        self.assertIn("far side", self.refusal(operation))
+        self.assertIn("the tool needs", self.refusal(operation))
 
     def test_a_custom_thread_is_cut_to_the_major_diameter_typed(self):
         operation = self.thread()

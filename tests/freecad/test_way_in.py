@@ -59,7 +59,8 @@ class WayInTest(unittest.TestCase):
             model.Shape = part
         self.job, _ = make_job(self.document, model)
         self.job.Machine = MACHINE
-        self.job.Stock.ExtZpos = longer
+        if hasattr(self.job.Stock, "ExtZpos"):  # FreeCAD's box; a bored blank is as long as it is
+            self.job.Stock.ExtZpos = longer
         tool = add_tool(self.job, bit=bit, number=2)
         tool.HorizFeed = "127 mm/min"
         if mode == "Internal":
@@ -137,7 +138,8 @@ class WayInTest(unittest.TestCase):
             for fixture in ("c2_profile", "thread_od", "ball_knob"):  # with a relief and a ball's back to go down into
                 with self.subTest(operation=module.__name__, part=fixture):
                     self.tearDown()
-                    tool = self.finish(fixture, longer=3.0).ToolController
+                    finish = self.finish(fixture, longer=3.0)
+                    tool, finish.Active = finish.ToolController, False  # the job is made with it; this one cuts the bar
                     operation = module.Create("Operation", parentJob=self.job)
                     operation.ToolController = tool
                     self.assertGreater(self.closest(operation, 0.8), 0.0)

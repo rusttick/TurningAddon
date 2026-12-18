@@ -7,7 +7,7 @@ import unittest
 
 import FreeCAD
 import Part
-from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine, solid_bar
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN, bushing_inside, c2_part, gap, samples, thread_od_part
 
@@ -44,11 +44,12 @@ def nose_paths(text, nose):
 
 
 class Posting(unittest.TestCase):
+    bar = True  # roughing starts from the bar: see jobs.make_job
     fixture = "c2_profile"
 
     def setUp(self):
         self.document = open_fixture(self.fixture)
-        self.job, self.controller = make_job(self.document)
+        self.job, self.controller = make_job(self.document, bar=self.bar)
         self.job.Machine = MACHINE
         self.controller.HorizFeed = "254 mm/min"  # 10 in/min
 
@@ -262,7 +263,7 @@ class ReliefTest(Posting):
         groove = self.groove()
         groove.Proxy.execute(groove)
         plunges = [x for rapid, x, _ in json.loads(groove.GrooveProgram)["moves"][1:-1] if rapid]
-        self.assertAlmostEqual(max(plunges), 0.625 * IN + rough.StockToLeave + 1.0, places=4)
+        self.assertAlmostEqual(max(plunges), 0.625 * IN + rough.StockToLeave + 1.0, places=2)  # from the stock as cut
 
     def test_a_face_that_is_no_groove(self):
         operation = self.groove()
@@ -281,6 +282,7 @@ class ReliefTest(Posting):
 
 class BoreTest(Posting):
     fixture = "bushing_bore"
+    # a solid bar: the hole is drilled by hand, and Radial Min says so
 
     def bar(self):
         controller = add_tool(self.job, bit="ccmt_sclcr_bar", number=16)
@@ -387,7 +389,7 @@ class BoreGrooveTest(unittest.TestCase):
         operation = self.groove(smallest_bore=1.1 * IN)
         with self.assertRaises(RuntimeError) as refused:
             operation.Proxy.execute(operation)
-        self.assertIn("bar does not fit", str(refused.exception))
+        self.assertIn("the tool needs", str(refused.exception))
         self.assertEqual(operation.GrooveProgram, "")
 
     def test_an_outside_tool_is_refused(self):
@@ -396,6 +398,7 @@ class BoreGrooveTest(unittest.TestCase):
         self.assertFalse(operation.Proxy.isToolSupported(operation, outside.Tool))
 
     def test_roughing_the_bore_leaves_the_groove_alone(self):
+        solid_bar(self.job)  # with a hole drilled by hand, which Radial Min says is there
         bar = add_tool(self.job, bit="ccmt_sclcr_bar", number=16)
         rough = PathTurnRough.Create("Rough", parentJob=self.job)
         rough.ToolController = bar
@@ -408,4 +411,4 @@ class BoreGrooveTest(unittest.TestCase):
         self.assertEqual(rough.NotReached, "")
         groove.Proxy.execute(groove)  # and the groove keeps off what roughing left
         moves = json.loads(groove.GrooveProgram)["moves"]
-        self.assertAlmostEqual(moves[1][1], 0.5 * IN - rough.StockToLeave - 1.0, places=4)
+        self.assertAlmostEqual(moves[1][1], 0.5 * IN - rough.StockToLeave - 1.0, places=2)  # from the stock as cut

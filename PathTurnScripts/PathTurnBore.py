@@ -18,6 +18,7 @@ from protolathe.contour import Arc
 
 SMALLEST_BORE_PROPERTY = "TurnSmallestBore"
 BACK_OFF = 0.5  # mm: how far the tool leaves the surface before it comes out of a bore
+SAME = 1e-6  # mm
 
 
 def translate(text):
@@ -106,6 +107,32 @@ def check_far_side(contour, tool, moves, nose, bar):
                 "The bar does not fit: it needs a bore of {bar}, and has {room} near Z {depth}, with what it "
                 "takes to back off the cut left out.").format(
                     bar=_length(bar), depth=_length(place.z), room=_length(room)))
+
+
+def hole_for(obj, material, back, front, across=0.0, span=None, at_least=0.0):
+    """The stock's hole as the outside of a part, once it is known to take the tool between two depths.
+
+    The stock is what the operations before this one leave: a drilled hole, a bore already roughed, a tube's own.
+    Where it is solid there is no way in, and where the hole is narrower than the bar's smallest bore, or than
+    the insert is wide (`across`), the tool does not fit. `at_least` is a hole the operation itself says is there.
+    """
+    from protolathe.stock import Hollow
+
+    hollow = Hollow(material, span if span is not None else 2 * material.radius + 1.0, at_least=at_least)
+    narrow, where_ = hollow.narrowest(back, min(front, material.front))
+    if narrow <= SAME:
+        raise RuntimeError(translate(
+            "{label}: there is no hole for the tool to go in through at Z {depth}: the stock is solid there. Make "
+            "the hole first, with operations before this one in the job. If it is made by hand, give the job a "
+            "stock that has it, or rough the bore first with Radial Min set to the radius of the hole that is "
+            "already there.").format(label=obj.Label, depth=_length(where_)))
+    needed = max(smallest_bore(obj.ToolController), across)
+    if 2 * narrow < needed - SAME:
+        raise RuntimeError(translate(
+            "{label}: the hole the tool goes in through is {hole} across at Z {depth}, and the tool needs {needed}. "
+            "Drill it larger, or deeper: a drill's point leaves a cone.").format(
+                label=obj.Label, hole=_length(2 * narrow), depth=_length(where_), needed=_length(needed)))
+    return hollow
 
 
 def warn_unchecked_bar(obj, controller):

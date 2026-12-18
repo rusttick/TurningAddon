@@ -4,7 +4,7 @@
 import math
 
 import Part
-from jobs import add_tool, golden, machine_with, set_limit, shipped_machine
+from jobs import add_tool, golden, machine_with, set_limit, shipped_machine, solid_bar
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN, bushing_inside, c2_part, gap, samples
 from test_roughing import Posting
@@ -104,6 +104,7 @@ class NoseRadiusByTest(Posting):
 
 class NoseRadiusByBoreTest(NoseRadiusByTest):
     fixture = "bushing_bore"
+    bar = False  # the bore is finished from a hole that is there
 
     # Only the bore here: the rest is the class above.
     test_a_finish = test_selected_faces = test_roughing_and_facing = None
@@ -123,6 +124,8 @@ class NoseRadiusByBoreTest(NoseRadiusByTest):
             if isinstance(path, Line):
                 for point in samples(Contour([path])):
                     self.assertGreater(gap(point, bushing_inside()), 0.4 - ROUNDING)
+        finish.Active = False
+        solid_bar(self.job)  # roughed from a hole drilled by hand, which Radial Min says is there
         rough = self.make(PathTurnRough, bar, Mode="Internal")
         set_limit(rough, "MinDiameter", 0.6 * IN)
         rough.Proxy.execute(rough)

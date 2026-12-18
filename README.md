@@ -56,6 +56,8 @@ Checked: used by hand with no open question.
 
 - [x] **Turning Tool Library:** make a tool and add it to a job
 - [ ] **Round stock:** a lathe job starts with a cylinder exactly round the part. Tested only by script
+- [ ] **Stock from operation to operation:** each operation starts from what the ones before it leave, and any body
+  can be the stock. Tested only by script; nothing planned this way has been cut
 - [ ] **Tool Controller editor,** for speed and feed. Tested only by script
 - [ ] **Containment:** limits for an operation. FreeCAD crashed once while the box was in use; the cause is not known
 - [ ] **Remaining Stock:** the stock before or after an operation. Tested only by script
@@ -154,6 +156,7 @@ ready for use: VNMG and WNMG in outside holders, and CCMT in a boring bar.
 ## Remaining Stock
 
 - View the stock after an operation, or before it while the operation has no path yet.
+- It is the stock the operations are planned from: each starts from what the ones before it in the job leave.
 
 <img src="Screenshots/screenshot_remainingstock.png" alt="Remaining-stock guide" width="640">
 

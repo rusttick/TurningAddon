@@ -142,7 +142,7 @@ class BoreFinishTest(unittest.TestCase):
         self.assertIn("cannot reach the bore", self.refused(self.finish(Rotation=45)))
 
     def test_an_insert_wider_than_the_bore_is_refused(self):
-        self.assertIn("far side", self.refused(
+        self.assertIn("the tool needs", self.refused(
             self.finish(sleeve((0.125, 0, -1.0), length=1.0), smallest_bore=0)))
 
     def test_the_bar_needs_its_smallest_bore_and_room_to_back_off(self):

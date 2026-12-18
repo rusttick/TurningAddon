@@ -76,6 +76,31 @@ class TurningProfileEngineTests(unittest.TestCase):
         self.assertEqual(sorted(set(owners.tolist())), [0, 1, 2, 3])
         self.assertEqual(len(owners), len(triangles))
 
+    def test_any_outline_can_be_the_stock(self):
+        # A tube with a step at the top, a groove and a groove in its top face.
+        outline = [(4, 0), (10, 0), (10, 8), (7, 8), (7, 10), (10, 10), (10, 15), (9, 15), (9, 20), (8, 20),
+                   (8, 18), (6, 18), (6, 20), (4, 20)]
+        self.engine.setOutline(outline)
+        row = lambda z: self.engine.intervals(int(z / self.engine.dz))  # noqa: E731
+        self.assertEqual((self.engine.radius, self.engine.z0, self.engine.slices), (10, 0, 2000))
+        self.assertEqual(row(4), [(4.0, 10.0)])
+        self.assertEqual(row(9), [(4.0, 7.0)])
+        self.assertEqual(row(19), [(4.0, 6.0), (8.0, 9.0)])
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1]))  # twice it
+        self.assertAlmostEqual(sum(high - low for z in range(2000) for low, high in self.engine.intervals(z))
+                               * self.engine.dz, abs(area) / 2, places=6)
+        triangles, owners = self.engine.extractSurface()
+        self.assertEqual(unmatched_edges(triangles), 0)
+        expected = math.pi * ((100 - 16) * 8 + (49 - 16) * 2 + (100 - 16) * 5 + (81 - 16) * 3 + (81 - 64 + 36 - 16) * 2)
+        self.assertAlmostEqual(volume(triangles), expected * self.polygon, delta=0.5)
+        # It is cut like any stock: a pass down the outside to r = 9.5 above z = 12.
+        self.engine.setProfile([(0, 0), (2, 0), (2, 1), (0, 1)])
+        self.assertGreater(self.cut(1, (9.5, 25), (9.5, 12)), 0)
+        self.assertEqual(row(13), [(4.0, 9.5)])
+        self.assertEqual(row(19), [(4.0, 6.0), (8.0, 9.0)])
+        with self.assertRaises(ValueError):
+            self.engine.setOutline([(0, 0), (1, 0)])
+
     def test_unchanged_stock_keeps_mesh_and_new_cut_replaces_it(self):
         mesh = self.engine.getMesh()
         self.assertEqual(mesh.CountFacets, len(self.engine.faceOperationIds))

@@ -9,7 +9,7 @@ import unittest
 
 import FreeCAD
 import Part
-from jobs import MACHINE, add_tool, make_job, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, make_job, set_limit, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -45,6 +45,8 @@ class AfterThreadTest(unittest.TestCase):
         for name in ("ExtXneg", "ExtXpos", "ExtYneg", "ExtYpos"):
             setattr(self.job.Stock, name, stock)
         self.job.Stock.Placement.Base = FreeCAD.Vector(*(-shape.BoundBox.XMax,) * 2, shape.BoundBox.ZMin)
+        self.document.recompute()
+        turned(self.job)  # a thread is cut on a part that is turned already
         tool = add_tool(self.job, bit="threading", number=12, TipRadius=0.1)
         operation = PathTurnThread.Create("Thread", parentJob=self.job)
         operation.ToolController = tool

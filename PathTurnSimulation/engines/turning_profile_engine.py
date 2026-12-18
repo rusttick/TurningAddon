@@ -144,9 +144,9 @@ def _subtract(intervals, other):
 class Engine:
 	''' Full-revolution turning on a 2D stock profile.
 
-	The stock must be a complete cylinder on the Z spindle at X = Y = 0. Each Z
-	slice stores sorted radial material intervals with the operation that
-	created their inner and outer faces.
+	The stock is a complete cylinder on the Z spindle at X = Y = 0, or any
+	outline in the section plane. Each Z slice stores sorted radial material
+	intervals with the operation that created their inner and outer faces.
 	'''
 
 	supportsTurningSweeps = True
@@ -190,7 +190,14 @@ class Engine:
 	def setStock(self, stock):
 		radius = _cylinderRadius(stock)
 		if radius is None:
-			raise ValueError("Turning requires complete cylinder stock with its spindle parallel to Z")
+			# Any other body: its outline in the section plane, as the stock guide takes it.
+			from PathTurnScripts.PathTurnStockPreview import shape_outline
+
+			self.setOutline(shape_outline(stock))
+			FreeCAD.Console.PrintMessage(
+				"[PathSim {}] stock from its outline: radius {:.3f}, {} slices of {:.4f}\n".format(
+					self.engineLabel, self.radius, self.slices, self.dz))
+			return
 		box = stock.BoundBox
 		axis = ((box.XMin + box.XMax) / 2, (box.YMin + box.YMax) / 2)
 		if math.hypot(*axis) > STOCK_AXIS_TOLERANCE:
@@ -219,6 +226,33 @@ class Engine:
 		self._cos, self._sin = np.cos(angles), np.sin(angles)
 		self._cos[-1], self._sin[-1] = 1.0, 0.0
 		self._lastPosition = None
+
+	def setOutline(self, points):
+		''' start from any stock: the closed (radius, z) outline of its section, holes and steps included '''
+		points = np.array([(float(x), float(z)) for x, z in points])
+		if len(points) < 3 or not np.isfinite(points).all() or points[:, 0].min() < -self.tolerance:
+			raise ValueError("A stock outline needs three finite corners on one side of the spindle")
+		self.setCylinder(points[:, 0].max(), points[:, 1].min(), points[:, 1].max())
+		a, b = points, np.roll(points, -1, axis=0)
+		edges = a[:, 1] != b[:, 1]
+		a, b = a[edges], b[edges]
+		z = (self.z0 + (np.arange(self.slices) + 0.5) * self.dz)[:, None]
+		# an edge counts for a slice from its lower end up to, not including, its upper one
+		crossing = (z >= np.minimum(a[:, 1], b[:, 1])) & (z < np.maximum(a[:, 1], b[:, 1]))
+		if (crossing.sum(axis=1) % 2).any():
+			raise ValueError("The stock outline is not closed")
+		x = np.where(crossing, a[:, 0] + (z - a[:, 1]) / (b[:, 1] - a[:, 1]) * (b[:, 0] - a[:, 0]), np.inf)
+		x.sort(axis=1)
+		width = max(1, int(crossing.sum(axis=1).max()) // 2)
+		low, high = np.maximum(x[:, 0:2 * width:2], 0.0), x[:, 1:2 * width:2]
+		with np.errstate(invalid="ignore"):
+			valid = np.isfinite(high) & (high - low > self.tolerance)
+		order = np.argsort(~valid, axis=1, kind="stable")  # material inside outward, then nothing
+		valid = np.take_along_axis(valid, order, axis=1)
+		self.low = np.where(valid, np.take_along_axis(low, order, axis=1), np.nan)
+		self.high = np.where(valid, np.take_along_axis(high, order, axis=1), np.nan)
+		self.lowOwner = np.zeros(self.low.shape, dtype=np.uint16)
+		self.highOwner = np.zeros(self.low.shape, dtype=np.uint16)
 
 	def setTool(self, tool):
 		raise ValueError("The turning_profile engine supports turning operations only")

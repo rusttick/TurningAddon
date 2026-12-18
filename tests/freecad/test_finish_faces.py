@@ -229,10 +229,11 @@ class FacesTest(unittest.TestCase):
         rough = PathTurnRough.Create("TurnRough", parentJob=self.job)
         rough.ToolController = self.tool
         rough.StockToLeave = 0.5
-        rough.Proxy.execute(rough)
         self.job.Operations.Group = [rough, operation]
+        rough.Proxy.execute(rough)  # put first, it roughs the bar, not what the finishing cut left of it
         (after,) = self.run_(operation, shoulder)
-        self.assertAlmostEqual(after.start.x, before.start.x + 0.5, places=6)
+        # Unroughed, the way in starts over the whole bar; roughed, over what roughing left, and no lower.
+        self.assertLess(after.start.x, before.start.x)
         self.assertGreater(after.start.x - NOSE, 0.5 * IN + 0.5 + 0.9)
 
     def test_a_face_of_the_other_side_names_the_mode(self):
