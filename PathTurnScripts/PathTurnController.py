@@ -196,6 +196,12 @@ def advice(controller, operation):
             nose=FreeCAD.Units.Quantity(nose, FreeCAD.Units.Length).UserString)]
 
 
+def asked_before_posting(warnings, critical):
+    """FreeCAD's warnings about a job, without the one that it was never posted: for the dialog that posts it."""
+    never = FreeCAD.Qt.translate("CAM_Sanity", "The Job has not been post-processed")
+    return [one for one in warnings if one.get("Note") != never], [one for one in critical if one.get("Note") != never]
+
+
 def check_before_posting():
     """Have FreeCAD's check before posting judge a turning tool by the settings its operations use.
 

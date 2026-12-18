@@ -162,3 +162,29 @@ def test_the_face_must_be_a_diameter_of_the_outside():
     for radius, front, back in ((0.45, -0.2, -0.6), (0.9905 / 2, -0.07, -1.2)):
         with pytest.raises(ContourError, match="plain diameter"):
             threaded_length(thread_od_part(), radius * IN, front * IN, back * IN, ROOT)
+
+
+def test_a_long_thread_in_sections():
+    from protolathe.threads import Section, sections
+
+    # 75 mm of blank an inch at a time, the insert stopping 4 mm short of the bar that still stands.
+    assert sections(0.0, -75.0, 25.0, 4.0, least=3.0) == [
+        Section(0.0, -25.0, -21.0), Section(-25.0, -50.0, -46.0), Section(-50.0, -75.0, None)]
+    # A rest of a quarter section or more is a section of its own; a shorter one goes to the last.
+    assert [one.back for one in sections(0.0, -82.0, 25.0, 4.0)] == [-25.0, -50.0, -75.0, -82.0]
+    assert [one.back for one in sections(0.0, -80.0, 25.0, 4.0)] == [-25.0, -50.0, -80.0]
+    # It need not start at Z0, and a blank shorter than a section is one section.
+    assert sections(-2.0, -52.0, 25.0, 4.0) == [Section(-2.0, -27.0, -23.0), Section(-27.0, -52.0, None)]
+    assert sections(0.0, -20.0, 25.0, 4.0) == [Section(0.0, -20.0, None)]
+    assert sections(0.0, -30.0, 25.0, 4.0) == [Section(0.0, -30.0, None)]
+
+
+def test_a_section_must_add_some_thread():
+    from protolathe.threads import sections
+
+    with pytest.raises(ValueError, match="adds no thread"):
+        sections(0.0, -75.0, 6.0, 4.0, least=3.0)
+    assert len(sections(0.0, -5.0, 6.0, 4.0, least=3.0)) == 1  # one section has no bar behind its thread
+    for bad in ((0.0, -75.0, 0.0, 4.0), (0.0, -75.0, 25.0, -1.0), (0.0, 0.0, 25.0, 4.0)):
+        with pytest.raises(ValueError):
+            sections(*bad)

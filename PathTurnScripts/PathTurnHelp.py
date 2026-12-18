@@ -171,6 +171,22 @@ FIELDS = {
     },
 }
 
+FIELDS["TurnLongThread"] = {
+    **FIELDS["TurnThread"],
+    "sectionLength": translate(
+        "How much of the bar is turned down and threaded at a time. Shorter sections keep the cut nearer the bar "
+        "that still stands, and take more tool changes."),
+    "sectionClearance": translate(
+        "How far each partial thread stops from the end of its section, where the bar still stands.\n"
+        "0 takes what the insert's outline needs. The holder is not known: where it is wider than the insert on "
+        "the chuck side, type the distance from the insert's tip to that side, and a little more."),
+    "depthOfCut": translate("The depth of each roughing pass, on the radius."),
+    "roughTool": translate("The insert that roughs each section. It is one of the job's turning tools."),
+    "finishTool": translate(
+        "The insert that finishes each section to the thread's major diameter. The same one as for roughing "
+        "saves a tool change a section."),
+}
+
 LIMITS = {
     "radialMax": translate("The farthest from the spindle axis the operation works, as a radius and not a diameter."),
     "radialMin": translate("The nearest to the spindle axis the operation works, as a radius and not a diameter. "
@@ -365,6 +381,16 @@ OPERATIONS = {
         "threading insert, give the depth.</p>"
         "<p>The file tells the control the thread, and the control plans the passes. Check the result with a "
         "gauge or wires.</p>"), "thread_od"),
+    "TurnLongThread": TabHelp(translate(
+        "<p>For a thread on a part too long and thin to turn in one go. The bar is roughed and finished one "
+        "<b>Section length</b> at a time, and after each section the thread is cut from its start as far as that "
+        "section, short of the bar that still stands. So what is cut is never far from bar at its full size.</p>"
+        "<p>The thread is set here as in Turn Thread. The steps are operations of their own in the job, under this "
+        "one in the tree: a Turn Rough and a Turn Finish for each section and a Turn Thread for each but the last. "
+        "This operation is the last thread, to its end. Change the steps here, not in their own panels.</p>"
+        "<p>Every one of the threads starts at the same Z and speed, so that the control cuts in the groove it cut "
+        "before: its manual says so of a thread that is run again. <b>Try it on scrap first</b>, and do not change "
+        "or override the spindle speed between the threads.</p>"), "thread_od"),
     "TurnThread/Internal": TabHelp(translate(
         "<p>Cuts a straight thread in the bore chosen on the Thread Face tab. The bore is the minor diameter, "
         "so bore it to size first. The size, pitch and class here, with the TipRadius of the threading insert, "
@@ -414,6 +440,9 @@ CONTAINMENT = {
         "value to overrule the face.</p>"),
 }
 
+CONTAINMENT["TurnLongThread"] = CONTAINMENT["TurnThread"]
+
+
 def operation_tab(operation, variant=""):
     """The help of an operation's own tab, for the setting it is at if that has its own."""
     return OPERATIONS.get(f"{operation}/{variant}", OPERATIONS[operation])
@@ -422,7 +451,8 @@ def operation_tab(operation, variant=""):
 def containment_tab(operation):
     # The drill's two limits and the parting blade's are on the diagrams of their own tabs.
     diagram = {"TurnDrill": "drill", "TurnPartoff": "partoff", "TurnChamfer": "chamfer",
-               "TurnThread": "", "TurnGroove": "groove", "TurnFace": "face"}.get(operation, "containment")
+               "TurnThread": "", "TurnLongThread": "", "TurnGroove": "groove",
+               "TurnFace": "face"}.get(operation, "containment")
     return TabHelp(CONTAINMENT[operation], diagram)
 
 

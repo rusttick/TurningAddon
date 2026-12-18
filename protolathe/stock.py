@@ -197,6 +197,19 @@ class Stock:
         """The depths where the material's outline can jump or turn."""
         return sorted({z for cell in self.cells for _, z in cell})
 
+    def rises(self, above: float, front: float, back: float) -> tuple[float, float] | None:
+        """Where material first stands above a radius, going from `front` toward the chuck as far as `back`.
+
+        The Z at the front of the stretch between two breaks where it does, and the largest radius it has from
+        there to `back`. None where it stays under.
+        """
+        places = sorted({front, back, *(z for z in self.breaks() if back < z < front)}, reverse=True)
+        for near, far in itertools.pairwise(places):
+            inside = min(1e-6, (near - far) / 4)  # not what only touches the stretch's ends
+            if self.outer(far + inside, near - inside) > above:
+                return near, self.outer(back, near - inside)
+        return None
+
     @property
     def area(self) -> float:
         return sum(abs(area(cell)) for cell in self.cells)

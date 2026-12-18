@@ -44,6 +44,20 @@ def getResourcePath(resName):
     return res
 
 
+def first_position(path):
+    """Where a path's first move ends, with X0 Y0 Z0 for an axis it does not name; None if it has no move.
+
+    A path drawn from there starts at its own first point. FreeCAD's path view otherwise starts every path at
+    X0 Y0 Z0.
+    """
+    for command in path.Commands:
+        if command.Name in ("G0", "G00", "G1", "G01"):
+            given = command.Parameters
+            if any(axis in given for axis in "XYZ"):
+                return FreeCAD.Vector(*(given.get(axis, 0.0) for axis in "XYZ"))
+    return None
+
+
 def getContainment(operation):
     """Convert operation diameter and depth limits to a LibLathe XZ bound box.
 

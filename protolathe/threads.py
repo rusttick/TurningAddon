@@ -256,3 +256,40 @@ def stroke(length: ThreadedLength, run_in: float, room: float = 0.0) -> tuple[fl
     else:
         end = length.back
     return begin, end if length.wall is None else max(end, length.wall + room)
+
+
+@dataclass(frozen=True)
+class Section:
+    """One step of a long thread: the bar is turned down from `front` to `back`, then the thread is cut from its
+    start to `thread_end`. The last section's is None: there the thread is cut to its own end."""
+
+    front: float
+    back: float
+    thread_end: float | None = None
+
+
+def sections(front: float, back: float, length: float, clearance: float, least: float = 0.0) -> list[Section]:
+    """A blank from Z `front` to Z `back` in sections of that length, so that the bar still standing behind each
+    holds the part while it is turned and threaded.
+
+    A rest shorter than a quarter of a section goes to the last one. After every section but the last the thread
+    is cut to `clearance` short of the section's back, where the bar stands. A section must add at least `least`
+    of thread.
+    """
+    if length <= 0:
+        raise ValueError("a section needs a length")
+    if clearance < 0 or least < 0:
+        raise ValueError("a clearance cannot be negative")
+    total = front - back
+    if total <= 0:
+        raise ValueError("the blank has no length")
+    count = int(total / length + 1e-9)
+    if total - count * length >= length / 4 or count == 0:
+        count += 1
+    if count > 1 and length - clearance < least:
+        raise ValueError(
+            f"a section of {length:g} adds no thread: the insert stops {clearance:g} short of the bar that still "
+            f"stands, and a cut is worth {least:g} at least")
+    ends = [front - index * length for index in range(1, count)]
+    return [Section(start, end, None if end == back else end + clearance)
+            for start, end in itertools.pairwise([front, *ends, back])]

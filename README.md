@@ -35,6 +35,8 @@ Checked: the addon's programs have cut metal.
   than 0.050 in on its way back. Its move out beside the stock afterwards has not been seen at the lathe
 - [x] **Turn Thread, ending in material** with no relief: the thread fades out
 - [ ] **Turn Thread, in a bore.** Run in the air; not cut
+- [ ] **Turn Long Thread,** a thread turned and cut a section at a time. Not run at the lathe: that the control cuts
+  each thread in the groove of the one before is from its manual
 - [ ] **Turn Drill.** Not run at the lathe, and its posted file has no automatic test
 - [ ] **Turn Part**, parting off. Not run at the lathe, and its posted file has no automatic test
 
@@ -120,6 +122,8 @@ The commands are on the **Turning Addon** toolbar of the CAM workbench, and unde
 - **Turn Finish** cuts the whole outside or bore in one pass, or only the faces you select.
 - **Turn Groove** cuts one groove from its floor, a face you select on the model.
 - **Turn Thread** cuts a thread on a plain cylinder or bore you select. See [Threading](#threading).
+- **Turn Long Thread** turns and threads a long thin part a section at a time, so that the bar behind each section
+  holds it. See [Threading](#threading).
 - **Turn Drill** drills on the spindle's centreline, in one feed or in pecks.
 - **Turn Part** parts the finished part off.
 
@@ -139,6 +143,11 @@ Each panel explains its settings, with a diagram, at the bottom of every tab.
   the **Passes** (1 to 99) so that each removes the same volume. The first pass is the deepest: about a third of the
   depth with 8 passes, a quarter with 16. **Spring Passes** follow at full depth.
 - **The speed** is a fixed RPM.
+- **A thread too long and thin to turn in one go:** Turn Long Thread, with the same settings and a **Section length**.
+  It roughs and finishes one section of the bar, cuts the thread that far, and goes on to the next: the thread is cut
+  again from its start each time, as far as the bar has been turned. Its steps are ordinary operations, listed under
+  it in the job. Each partial thread stops short of the bar that still stands, by what the insert's outline needs or
+  the **Clearance** you type. A stock still standing in a thread's way is refused, in Turn Thread too.
 
 ### The pitch in the file
 

@@ -4,7 +4,7 @@
 import unittest
 
 import FreeCAD
-from jobs import MACHINE, add_tool, make_job, open_fixture, shipped_machine
+from jobs import MACHINE, add_tool, make_job, open_fixture, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -137,6 +137,33 @@ class ControllerTest(unittest.TestCase):
         self.assertIn(f"{rough.Label}, {self.controller.Label}: No surface speed is set.", found)
         self.assertTrue([note for note in found if threading.Label in note and "No spindle speed is set" in note])
 
+    def test_the_post_dialog_is_not_told_that_the_job_was_never_posted(self):
+        from Path.Main.Sanity.Sanity import CAMSanity
+
+        self.operation(PathTurnRough)
+        found = CAMSanity.validate_job(self.job)
+        never = "The Job has not been post-processed"
+        self.assertIn(never, [warning["Note"] for warning in found[0]])
+        kept, critical = PathTurnController.asked_before_posting(*found)
+        self.assertEqual(len(kept), len(found[0]) - 1)
+        self.assertNotIn(never, [warning["Note"] for warning in kept])
+        self.assertEqual(critical, found[1])
+
+    def test_a_path_is_drawn_from_its_own_first_move(self):
+        import Path
+
+        from PathTurnScripts.PathTurnAddonHelpers import first_position
+
+        rough = self.operation(PathTurnRough)
+        rough.Proxy.execute(rough)
+        first = next(command for command in rough.Path.Commands if command.Name == "G0")
+        start = first_position(rough.Path)
+        self.assertEqual((start.x, start.y, start.z), (first.Parameters["X"], 0.0, first.Parameters["Z"]))
+        self.assertGreater(start.x, 1.0)  # not the spindle axis
+        only_z = Path.Path([Path.Command("G18"), Path.Command("G0", {"Z": 5.0}), Path.Command("G1", {"X": 3.0})])
+        self.assertEqual(tuple(first_position(only_z)), (0.0, 0.0, 5.0))
+        self.assertIsNone(first_position(Path.Path([Path.Command("G18")])))
+
 
 class ThreadPassesTest(unittest.TestCase):
     def test_the_path_shown_has_the_operations_passes(self):
@@ -144,6 +171,7 @@ class ThreadPassesTest(unittest.TestCase):
         document = open_fixture("thread_od")
         try:
             job, _ = make_job(document)
+            turned(job)
             controller = add_tool(job, bit="threading", number=12, TipRadius=0.4)
             operation = PathTurnThread.Create("TurnThread", parentJob=job)
             operation.ToolController = controller

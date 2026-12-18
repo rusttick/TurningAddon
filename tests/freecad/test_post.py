@@ -5,7 +5,7 @@ import unittest
 
 import FreeCAD
 import Path
-from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -24,6 +24,8 @@ class PostTest(unittest.TestCase):
     def job(self, fixture):
         self.document = open_fixture(fixture)
         job, controller = make_job(self.document)
+        if fixture == "thread_od":
+            turned(job)  # a thread is cut on a blank that is turned to size, its relief included
         job.Machine = MACHINE
         controller.HorizFeed = "127 mm/min"  # 5 in/min
         return job, controller

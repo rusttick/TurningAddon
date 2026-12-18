@@ -9,7 +9,7 @@ import FreeCAD
 from jobs import add_tool, make_job, open_fixture, set_limit
 from shapes import IN, P
 
-from PathTurnScripts import PathTurnAddonHelpers, PathTurnFinish
+from PathTurnScripts import PathTurnAddonHelpers, PathTurnFinish, PathTurnThread
 from PathTurnToolLibrary import PathTurnAdapter
 from protolathe.contour import Contour, distance
 
@@ -103,6 +103,27 @@ class CcmtInSclcrBarTest(unittest.TestCase):
             self.assertAlmostEqual(leading, -85.0, places=3)  # back over the floor, toward the axis
             self.assertAlmostEqual(trailing, -5.0, places=3)  # out along the wall
             self.assertAlmostEqual(nose, 0.4, places=4)  # mm, a 1/64 nose
+        finally:
+            FreeCAD.closeDocument(document.Name)
+
+
+class CatalogueInsertsTest(unittest.TestCase):
+    def test_the_tool_library_offers_them_with_their_catalogue_sizes(self):
+        presets = {preset.values["name"]: preset.values for preset in PathTurnAdapter.tool_shape_presets()}
+        cut_off, threading = presets["A2 cut-off 2.2 mm"], presets["NTK3R threading"]
+        self.assertEqual((cut_off["Width"], cut_off["CornerRadius"]), ("2.2 mm", "0.2 mm"))
+        self.assertEqual(threading["TipRadius"], "0.075 mm")
+
+    def test_they_make_tools_of_those_sizes(self):
+        document = open_fixture("thread_od")
+        try:
+            job, _ = make_job(document)
+            blade = add_tool(job, bit="a2_cutoff_022", number=4).Tool
+            insert = add_tool(job, bit="ntk3r", number=3).Tool
+            self.assertAlmostEqual(blade.Width.Value, 2.2)
+            self.assertAlmostEqual(blade.Shape.BoundBox.ZLength, 2.2, places=3)
+            self.assertAlmostEqual(insert.TipRadius.Value, 0.075)
+            self.assertTrue(PathTurnThread.is_threading_tool(insert))
         finally:
             FreeCAD.closeDocument(document.Name)
 

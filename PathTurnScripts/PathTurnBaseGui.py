@@ -179,6 +179,27 @@ if not getattr(PathOpGui.ViewProvider.setEdit, "_turning_tool_check", False):
     PathOpGui.ViewProvider.setEdit = _set_edit_with_turning_tool_check
 
 
+if not getattr(PathOpGui.ViewProvider.updateData, "_turning_start", False):
+    _update_data = PathOpGui.ViewProvider.updateData
+
+    def _update_data_from_the_first_move(self, obj, prop):
+        """Start a turning operation's path where its first move ends.
+
+        FreeCAD draws a path from the view's StartPosition, X0 Y0 Z0 unless it is given another: a rapid from the
+        centre of the part's face that no program holds. This runs before FreeCAD redraws the path.
+        """
+        if prop == "Path" and self.OpPageModule.startswith("PathTurnScripts."):
+            start = PathTurnHelpers.first_position(obj.Path)
+            view = getattr(obj, "ViewObject", None)
+            if start is not None and view is not None and hasattr(view, "StartPosition"):
+                if not view.StartPosition.isEqual(start, 1e-9):
+                    view.StartPosition = start
+        return _update_data(self, obj, prop)
+
+    _update_data_from_the_first_move._turning_start = True
+    PathOpGui.ViewProvider.updateData = _update_data_from_the_first_move
+
+
 def checkStockAxis(job):
     """Offer to move the job's stock onto the spindle axis when it is off it."""
     stock = getattr(job, "Stock", None)

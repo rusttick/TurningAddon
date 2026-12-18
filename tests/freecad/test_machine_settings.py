@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import FreeCAD
 import Part
-from jobs import MACHINE, add_tool, machine_with, make_job, open_fixture, shipped_machine
+from jobs import MACHINE, add_tool, machine_with, make_job, open_fixture, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -25,6 +25,8 @@ class MachineSettingsTest(unittest.TestCase):
     def thread(self, fixture, diameter, tpi, mode="External", tip=0.25, **properties):
         self.document = open_fixture(fixture)
         job, _ = make_job(self.document)
+        if mode == "External":
+            turned(job)  # a thread is cut on a blank that is turned to size
         job.Machine = MACHINE
         controller = add_tool(job, bit="threading", number=12, Mode=mode, TipRadius=tip)
         operation = PathTurnThread.Create("TurnThread", parentJob=job)

@@ -101,6 +101,10 @@ The shapes on offer:
   up for Turn Finish. Check its size and nose radius against your insert.
 - **CCMT in SCLCR bar**: an 80° insert as it sits in a right-hand 95° boring bar, already set
   up for Turn Finish in Internal mode. Check its size and nose radius against your insert.
+- **A2 cut-off 2.2 mm**: a Kennametal A2 cut-off insert (A2022N00), 2.2 mm wide with 0.2 mm corners, for
+  Turn Groove and Part-off. Set **Length** to what your blade reaches.
+- **NTK3R threading**: a Kennametal Top Notch insert for 10 to 44 threads per inch, with its tip radius,
+  0.075 mm. Set **Width** to the width of its tooth.
 - **ISO C, D, M, S, T**: 80°, 55°, 86°, square and triangular inserts. They come pointing at
   the chuck and positioned by their tip tangent; set them up as below.
 - **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
@@ -177,6 +181,26 @@ at the lathe.
 
 The arrows on that tab take a limit from any point, edge or face you click, in Turn Face and Turn Rough too. The
 number is copied: set it again if the model changes there.
+
+- **Turn Thread** is refused where stock still stands more than 0.5 mm above its face, in the thread's way or too
+  near behind its end: turn the blank to size first, its relief included.
+- **Turn Long Thread** is for a thread on a part too thin to turn in one go. It needs a threading tool and a turning
+  insert in the job, and no Turn Rough or Turn Finish of its own.
+  1. Select the thread's face and start it. Set the thread as in Turn Thread.
+  2. Set **Section length**, the **Roughing tool** and the **Finishing tool**. One insert for both saves a tool change
+     a section. The line at the bottom says where each section and each partial thread ends.
+  3. **Clearance from the bar** is how far a partial thread stops from its section's end, where the bar still stands.
+     At 0 it is what the insert's outline needs. The holder is not known: if it is wider than the insert on the chuck
+     side, type the distance from the insert's tip to that side of the holder, and a little more.
+  4. Press OK. The steps appear in the job before the operation, and under it in the tree: for each section a Turn
+     Rough and a Turn Finish, and for each but the last a Turn Thread. The operation itself is the last thread. Change
+     them through this operation's panel; it refuses to run while they differ from what it asks.
+  5. The sections turn the bar as far as the back of the thread face. For a relief behind it, put a Turn Groove
+     between the last step and the operation, on the job's Workplan tab. With no relief, turn on **Ends In Material**.
+  6. At the lathe every thread must start from the same Z at the same speed. Do not change or override the spindle
+     speed between them. The threading tool is taken out and put back for every section, and each thread cuts the
+     whole length again: what the tool is off by along Z when it comes back, it takes off one flank. Try it on scrap
+     first: it has not been run on the lathe.
 
 Recompute jobs made with an older version of the addon before posting them.
 

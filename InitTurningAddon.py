@@ -21,6 +21,7 @@ from PathTurnScripts import PathTurnGrooveGui  # noqa: F401
 from PathTurnScripts import PathTurnRoughGui  # noqa: F401
 from PathTurnScripts import PathTurnToolLibraryGui  # noqa: F401
 from PathTurnScripts import PathTurnThreadGui  # noqa: F401
+from PathTurnScripts import PathTurnLongThreadGui  # noqa: F401
 from PathTurnScripts import PathTurnSimulationGui  # noqa: F401
 import os
 
@@ -28,7 +29,7 @@ __dir__ = os.path.dirname(__file__)
 iconPath = os.path.join(__dir__, 'Gui/Resources/Icons')
 
 commands = [
-    'TurnFace', 'TurnRough', 'TurnFinish', 'TurnGroove', 'TurnThread', 'TurnDrill', 'TurnPartoff',
+    'TurnFace', 'TurnRough', 'TurnFinish', 'TurnGroove', 'TurnThread', 'TurnLongThread', 'TurnDrill', 'TurnPartoff',
     'TurnToolLibrary', 'TurnSimulation',
 ]
 FreeCADGui.addIconPath(iconPath)

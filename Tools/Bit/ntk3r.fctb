@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "name": "NTK3R threading",
+  "shape": "Threading.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "ProfileAngle": "60 deg",
+    "TipRadius": "0.075 mm",
+    "Mode": "External",
+    "ToolPost": "Front"
+  },
+  "attribute": {
+    "description": "Kennametal Top Notch NTK3R: 60-degree external threading, 10 to 44 threads per inch (pitch 0.6 to 2.5 mm), tip radius 0.075 mm. Set Width to your insert's tooth."
+  }
+}

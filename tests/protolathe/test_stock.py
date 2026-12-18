@@ -86,6 +86,19 @@ def test_a_stock_answers_for_its_cells():
     assert set(stock.breaks()) == {z for _, z in BLANK}
 
 
+def test_where_material_first_stands_above_a_radius():
+    stock = Stock(cells(BLANK))
+    # From the front toward the chuck: the step is 12 in radius as far as Z-25, where the bar stands 20.
+    assert stock.rises(12.5, 0, -60) == (-25.0, 20.0)
+    assert stock.rises(12.5, 0, -24.9) is None  # not what only touches the end of the stretch
+    assert stock.rises(12.5, -26, -60) == (-26.0, 20.0)  # asked from where it stands already
+    # Above the groove's floor only what is behind the groove stands, and it is told from there on.
+    assert stock.rises(14.5, -31, -60) == (-40.0, 20.0)
+    assert stock.rises(25, 0, -60) is None
+    cone = Stock(cells(CONE))
+    assert cone.rises(16.0, 0, -60) == (0.0, 20.0)  # it rises between two breaks: taken at the front one
+
+
 def test_a_taper_is_read_along_its_slope():
     stock = Stock(cells(CONE))
     assert stock.outer(-10) == pytest.approx(16.0)

@@ -4,7 +4,7 @@
 import unittest
 
 import FreeCAD
-from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -24,6 +24,7 @@ class ThreadRunOutTest(unittest.TestCase):
     def setUp(self):
         self.document = open_fixture("thread_shoulder")
         self.job, _ = make_job(self.document)
+        turned(self.job)  # a thread is cut on a blank that is turned to size
         self.job.Machine = MACHINE
         self.controller = add_tool(self.job, bit="threading", number=12, TipRadius=0.25)  # mm
         self.controller.SpindleSpeed = 300

@@ -61,6 +61,8 @@ PathTurnScripts/
   PathTurnBore.py          checks of the insert and the bar inside a bore; the tool's smallest bore (new)
   PathTurnThread.py        Thread operation: thread face, passes, starts, plunge angle, with
                            PathTurnThreadGui.py (edited)
+  PathTurnLongThread.py    a thread turned and cut a section at a time: the thread, and the keeper of the
+                           operations that are its steps; with PathTurnLongThreadGui.py (new)
 Gui/Resources/Diagrams/    the diagrams on the tabs; their dark lines take the theme's text colour (new)
 posts/prototrak_post.py    the post processor FreeCAD's Post Process command runs (new)
 Tools/make_shapes.py       builds insert shapes that are variants of a bundled one (new)
@@ -79,6 +81,8 @@ PathTurnScripts/PathTurnMachine*.py  explains a lathe in FreeCAD's machine edito
 PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
 Tools/Bit/wnmg_mwlnr.fctb  tool preset: WNMG in a right-hand 95° OD holder, set up for Finish (new)
 Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
+Tools/Bit/a2_cutoff_022.fctb  tool preset: Kennametal A2 cut-off insert, 2.2 mm wide (new)
+Tools/Bit/ntk3r.fctb       tool preset: Kennametal Top Notch NTK3R threading insert (new)
 machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe, spindle 150–2500 RPM,
                            7.5 HP, manual tool change, inch output (new)
 InitTurningAddon.py        registers the Finish command (edited)
@@ -384,6 +388,46 @@ For a part too weak for a relief: the thread stops in solid material, short of a
   the shoulder's height, plus 0.35 pitch at a 29.5° plunge angle. A plunge angle of 0 needs
   less. A thread face leaves this room plus 0.1 mm, with a relief or without one.
 - The file's header says `RUNS OUT AT Z…, NO RELIEF`. The G138 block is the same either way.
+
+### Stock still standing
+
+The checks above hold the insert off the part's own shoulders. The bar may stand where the part has none:
+over a relief that was not cut, or behind a stretch that was turned down so far and no farther. An outside
+thread is refused when the stock, as the operations before it leave it, stands more than 0.5 mm above the
+thread face
+
+- where the thread is cut, or
+- behind the end of the thread, nearer than the room a shoulder of that height needs.
+
+It looks from the front of the face to 0.5 mm in front of the part's own shoulder, or with none as far behind
+the end as the insert is wide. 0.5 mm is more than roughing leaves. Only the insert's outline is known: its holder
+is not.
+
+### A long thread, in sections
+
+For a thread on a part too long and thin to turn in one go: Turn Long Thread. The bar is turned down one section
+at a time and the thread is cut after each, so what is cut is never far from bar at its full size.
+
+- **One operation, many steps.** FreeCAD gives an operation one tool, and the stock, the simulator and the post
+  follow that. So Turn Long Thread is the thread itself, cut to its end as Turn Thread cuts it, and its steps are
+  operations of their own, which it keeps in the job just before itself: for each section a Turn Rough and a Turn
+  Finish between two depths, and for each but the last a Turn Thread with Ends In Material on. `sync` makes them
+  what the settings ask for, whenever a field of the panel changes; a step that is there is kept and set right. The
+  operation refuses to run while they differ. Another operation put among them stays where it is.
+- **Sections** (`sections` in `protolathe/threads.py`) are Section length long, counted from the front of the thread
+  face to its back. A rest shorter than a quarter of a section goes to the last one.
+- **Where a section's cuts end.** Roughing stops with the insert's tip at the section's end. Finishing stops its
+  nose's centre one nose radius short of that, inside what roughing cleared; the next section's finishing cut starts
+  in front of it and takes the corner. The last finishing cut goes up the part's shoulder, if the face ends at one.
+- **Where a partial thread ends:** short of its section's end by the room the insert needs from a shoulder as high as
+  the stock (above), measured from the corner the turning inserts leave, which is as wide as the larger nose. A typed
+  Clearance replaces it and may not be less. A section must add three pitches of thread.
+- **The same groove.** Every thread has the last one's Z BEGIN, RPM, passes and diameters; only Z END differs. The
+  manual says of a thread event run again that it does not cross-thread the part, if the RPM is the same (11.9).
+  Not tried on the lathe, and not with another event or a tool change between. The threading tool is changed for
+  every section: what it is off by along Z when it comes back, it takes off one flank.
+- **Not turned by the sections:** anything behind the thread face. A relief there is a Turn Groove's, placed
+  between the last step and the operation.
 
 ### ID (internal) thread
 

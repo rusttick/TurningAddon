@@ -5,7 +5,7 @@ import unittest
 
 import FreeCAD
 import Part
-from jobs import add_tool, make_job, open_fixture
+from jobs import add_tool, make_job, open_fixture, turned
 from shapes import IN
 
 from PathTurnScripts import PathTurnThread
@@ -40,6 +40,8 @@ class ThreadRingsTest(unittest.TestCase):
             self.document.removeObject(stock.Name)
             stock = bored
         job.Stock = stock
+        if mode == "External":
+            turned(job)  # the thread's blank, turned to size on that bar
         controller = add_tool(job, bit="threading", number=12, Mode=mode, TipRadius=tip)
         operation = PathTurnThread.Create("TurnThread", parentJob=job)
         operation.ToolController = controller
@@ -126,4 +128,4 @@ class ThreadRingsTest(unittest.TestCase):
         deepest = [z for x0, z0, x1, z1 in stock.edges() for x, z in ((x0, z0), (x1, z1))
                    if abs(x - root) < 0.01 and z > end - PITCH / 2]
         grooves = sorted({round((z - end) / PITCH) for z in deepest})
-        self.assertEqual(grooves[:6], [0, 1, 2, 3, 4, 5])
+        self.assertEqual(grooves[:6], [1, 2, 3, 4, 5, 6])  # the thread ends in the relief, which is deeper

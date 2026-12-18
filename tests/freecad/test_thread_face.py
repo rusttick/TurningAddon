@@ -7,7 +7,7 @@ import unittest
 
 import FreeCAD
 import Part
-from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine
+from jobs import MACHINE, add_tool, golden, make_job, open_fixture, set_limit, shipped_machine, turned
 from Path.Post.Processor import PostProcessorFactory
 from shapes import IN
 
@@ -38,6 +38,7 @@ class ThreadFaceTest(unittest.TestCase):
         tpi, fit = tpi or (12 if shoulder else 8), fit or ("3A" if shoulder else "2A")
         self.document = open_fixture(fixture)
         self.job, _ = make_job(self.document)
+        turned(self.job)  # a thread is cut on a blank that is turned to size
         self.job.Machine = MACHINE
         controller = add_tool(self.job, bit="threading", number=12, TipRadius=tip or (0.25 if shoulder else 0.4))
         controller.SpindleSpeed = 300
@@ -263,6 +264,7 @@ class ThreadFaceTest(unittest.TestCase):
         sketch.moveGeometry(shoulder, 1, FreeCAD.Vector(0.5 * IN, -1.0 * IN, 0))
         sketch.moveGeometry(shoulder, 2, FreeCAD.Vector(0.65 * IN, -1.0 * IN, 0))
         self.document.recompute()
+        turned(self.job)  # the blank is turned to the model as it is now
         self.assertAlmostEqual(self.job.Model.Group[0].Shape.getElement(PLAIN).BoundBox.ZMin, -1.0 * IN, places=6)
         self.assertAlmostEqual(self.depths(operation)[1], before - 0.25, places=6)
 

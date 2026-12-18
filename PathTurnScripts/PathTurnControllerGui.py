@@ -298,12 +298,41 @@ class _TurningToolControllerEdit:
         return not edit(self.controller, QtGui.QApplication.activeWindow())
 
 
+def not_posted_yet_is_no_warning():
+    """Leave "The Job has not been post-processed" out of the Post Process dialog's warnings.
+
+    The dialog is where a job is posted. FreeCAD's Quick Validate and its report still say it.
+    """
+    from Path.Main.Sanity.Sanity import CAMSanity
+    from Path.Post.Gui.DlgPostProcess import PostProcessDialog
+
+    if getattr(PostProcessDialog, "_turning_warnings", False):
+        return
+    PostProcessDialog._turning_warnings = True
+    native = PostProcessDialog._populate_warnings
+
+    def populate_warnings(self, *args, **kwargs):
+        validate = CAMSanity.validate_job
+
+        def without_the_note(job, overrides=None):
+            return PathTurnController.asked_before_posting(*validate(job, overrides=overrides))
+
+        CAMSanity.validate_job = staticmethod(without_the_note)
+        try:
+            return native(self, *args, **kwargs)
+        finally:
+            CAMSanity.validate_job = staticmethod(validate)
+
+    PostProcessDialog._populate_warnings = populate_warnings
+
+
 def install():
     """Open the turning editor for turning tools wherever FreeCAD opens its own, and mend its copy."""
     if getattr(ControllerGui, "_turning_editor", False):
         return
     ControllerGui._turning_editor = True
     PathTurnController.check_before_posting()
+    not_posted_yet_is_no_warning()
 
     native_dialog, native_edit = ControllerGui.DlgToolControllerEdit, ControllerGui.ViewProvider.setEdit
     native_copy = PathToolController.copyTC

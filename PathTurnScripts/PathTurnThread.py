@@ -50,6 +50,8 @@ SHOULDER_ROOM = 0.1  # mm: added to the room a thread with no relief keeps from 
 ON_AXIS = 1e-3  # mm: a cylinder whose axis is this close to the spindle's is on it
 BORE_LANE = 1.27  # mm: the least the insert is kept inside a bore on its way to a thread and back
 SAME = 1e-6  # mm: diameters closer than this are equal
+STANDS = 0.5  # mm: stock this far above a thread face is a wall, not what roughing left on it
+NEAR_ENOUGH = 1e-3  # mm: the stock's corners are kept in single precision
 
 
 def translate(text):
@@ -410,10 +412,51 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
         """How far the end of the stroke must stay from the wall behind the thread, for the insert to clear it."""
         if found.length.wall is None or getattr(obj, "ToolController", None) is None:
             return 0.0
-        root = self._root(obj, found.face)
-        insert = self._insert(obj, found.face.inside)
-        return (end_overrun(abs(found.face.radius - root), obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
-                + flank_reach(_edges(insert), abs(found.length.wall_top - root)) + SHOULDER_ROOM)
+        return self.room_from(obj, found.face, found.length.wall_top)
+
+    def room_from(self, obj, face, top):
+        """How far the end of the stroke must stay from something behind it that stands as far out as `top`.
+
+        What the control may add to the stroke, and the insert's flank where it is as wide as it gets under `top`.
+        Only the insert's outline is known: its holder is not.
+        """
+        root = self._root(obj, face)
+        insert = self._insert(obj, face.inside)
+        return (end_overrun(abs(face.radius - root), obj.PlungeAngle.Value, PathTurnBase.control_profile(obj))
+                + flank_reach(_edges(insert), abs(top - root)) + SHOULDER_ROOM)
+
+    def _check_stock(self, obj):
+        """Refuse an outside thread whose insert would meet stock that still stands above the thread face.
+
+        The model says where the part's own shoulders are, and the checks against it keep the insert off them.
+        The bar may stand where the part has none: over a relief that was not cut, or behind a stretch that was
+        turned down so far and no farther.
+        """
+        found = self.thread_length(obj)
+        face, end = found.face, obj.FinalDepth.Value
+        back = end - self.room_from(obj, face, math.inf)
+        if found.length.wall is not None:
+            # From the part's own shoulder on, the checks against the model hold; and what roughing left on it is
+            # the shoulder's, not a wall in front of it.
+            back = max(back, found.length.wall + STANDS)
+        if back >= face.front:
+            return
+        stands = self.stock_before(obj).material.rises(face.radius + STANDS, face.front, back)
+        if stands is None:
+            return
+        at, top = stands
+        if at > end + NEAR_ENOUGH:
+            raise RuntimeError(translate(
+                "The stock still stands {over} above the thread face at Z {at}, where the thread is cut. Turn it "
+                "down to the face first, with operations before this one in the job.").format(
+                    over=_length(top - face.radius), at=_length(at)))
+        needed = self.room_from(obj, face, top)
+        if end - at < needed - NEAR_ENOUGH:
+            raise RuntimeError(translate(
+                "The stock still stands {over} above the thread face at Z {at}, {have} behind the end of the "
+                "thread. The insert needs {needed}; its holder is not checked. Turn the stock down farther first, "
+                "or end the thread farther forward.").format(
+                    over=_length(top - face.radius), at=_length(at), have=_length(end - at), needed=_length(needed)))
 
     def _insert(self, obj, inside):
         """The insert's outline with its tip pointing down, as `flank_reach` takes it."""
@@ -706,6 +749,7 @@ class ObjectTurnThread(PathTurnBase.ObjectOp):
                 "PathTurn", "Turn Thread requires a LibLathe build containing ThreadOP. "
                 "Install it into FreeCAD's Python environment, then restart FreeCAD.")) from error
 
+        self._check_stock(obj)
         ends_in_material = bool(getattr(obj, "EndsInMaterial", False))
         operation = _run_out_thread(ThreadOP)() if ends_in_material else ThreadOP()
         operation.setParams(self.getProps(obj))
