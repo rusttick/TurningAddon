@@ -7,21 +7,26 @@ The order of work that brings the code to `design2.md`. Section numbers below ar
 - One step is one commit.
 - Every golden file stays as it is, unless the step's row says otherwise.
 - All the checks pass before a step is done: the desk tests, the FreeCAD tests, the upstream tests, the linter.
-- The saved-document test (A5) passes from the step that adds it.
+- No step keeps an old document, tool or saved machine working. After a step that changes what is stored, jobs
+  and tools are made again.
 - A step that changes a posted file is followed by a part cut again before the result is trusted.
+- A step that adds a check can refuse an operation that computed before. Each one it refuses in the tests' jobs
+  is looked at: the check is right, or the check is wrong.
 
 ## Order
 
 ```
-A  guard rails ──► B  tool and frame ──► C  left-hand tools
-                          │
-                          └──► D  one program ──► E  layers
+A guard rails ─► B the tool ─► C the frame ─► D the chuck ─► E left-hand tools ─► F the live centre
+                     │              │
+                     │              └─► G one program ─► H layers
+                     └─► I peck drilling
 ```
 
 - A changes no program and can be done beside the machine tests.
-- C needs B and the lathe test C0. It does not need D or E.
-- D needs A. E needs B and D.
-- C and D can be done in either order. C first gives left-hand tools soonest.
+- B, C and D are what left-hand tools need. E also needs the lathe test E0.
+- F needs B and C. It comes after E so that left-hand tools do not wait for it.
+- G needs A only, and can be done any time after it. H needs C and G.
+- I needs B only, and can be done any time after it.
 
 ## A. Guard rails
 
@@ -33,65 +38,124 @@ Nothing here changes what is posted, except that A1 and A2 refuse what should no
 | A2 | Each operation keeps a mark of the machine settings it read. The post refuses one whose mark no longer fits, and one FreeCAD has marked for recompute, naming what changed | A test that changes Fed approach and posts; INSTALL.md's "recompute after a change in the machine editor" goes |
 | A3 | FreeCAD's own ToolBit parameters (`Units`, `ToolHolder`, `Stickout`) pass through the turning shape | The FreeCAD tests pass with the weekly build's CAM Python first on the path |
 | A4 | The FreeCAD tests run on a clean profile: no saved machine of the user's, no setting for decimals | They pass with FreeCAD's user folder set to an empty one |
-| A5 | A document with every operation in it, saved by this version, as a fixture that must open and post | The test |
+| A5 | A document with every operation in it, made by a script, saved and opened again: it posts the same files | The test |
 | A6 | Golden files for Turn Face, Turn Groove outside and in a bore, roughing a bore, Drill and Part-off | The files, reviewed |
 | A7 | Contract test: every FreeCAD and LibLathe name the addon patches or uses privately, listed all at once when one is gone | The test, on stable |
-| A8 | Layer test (§11), with a list of the imports that break the rule today. The list may only get shorter | The test |
+| A8 | Layer test (§12), with a list of the imports that break the rule today. The list may only get shorter | The test |
 | A9 | A LibLathe other than the pinned one is refused at start-up. The contributor instructions and the package manifest say what the fork does | Read through |
+| A10 | Profile and Chamfer go, with the helpers and the LibLathe planners that only they use | Nothing imports them; every other test as it is |
 
 For the owner, with git: a second checkout at a tag, linked into the FreeCAD that posts programs for the lathe,
 so that an unfinished edit cannot reach a posted file.
 
-## B. Tool and frame
+## B. The tool: insert and holder
+
+No posted number changes. B3, B4 and B5 refuse what a tool cannot do.
+
+| # | Step | Done when |
+|---|---|---|
+| B1 | **Research,** written as `doc/tools.md`: a row for each of the 22 tools the addon ships, in the groups below. Each row has the holder the tool stands for, the sizes of its outline, its maximum depth of cut, and the source of each | Every tool has its row. A size that is taken and not read from a catalogue or off the tool says so, and says what it waits for |
+| B2 | `Tool` (§8) in the core, and the kernel module that makes one from a Tool Controller: kind, reference, nose, outline, maximum depth of cut, cutting zone, hand, inside, reach. Every guess from a ToolBit's properties and every nose radius worked out from a shape goes through it | No `hasattr(tool, "Compensation")` or `"ProfileAngle"` outside the kernel |
+| B3 | A maximum depth of cut on every shape and preset, from B1. The tool library and the Tool Controller's editor show it. A tool without one is refused, naming the tool | A test for each kind of tool |
+| B4 | The cutting zone (§8) in the stock's model and the checks (§11, Depth of cut): the stock is cut with the zone, and the rest of the tool is held against what is left. Turn Rough's Depth of Cut is at most the tool's. The simulator cuts with the zone and shows the whole tool | A Turn Finish in bar that was never roughed is refused, saying how deep the cut is. Golden files as they are |
+| B5 | The holders drawn into the shapes and presets, from B1. One commit a group: the four turning holders; the boring bar; the cut-off blade and the grooving tool; the threading and laydown tools; the ISO inserts; the drill; the free-form shapes | The tool-outline test (§14) holds every shipped tool to B1's sizes. Golden files as they are |
+| B6 | INSTALL.md: how a holder is drawn, and the maximum depth of cut. The panels and the header no longer say that the holder is not checked | Read through; the panels opened off screen |
+
+The groups of B1:
+
+| Group | Tools | The research needs |
+|---|---|---|
+| Holder named already | VNMG and WNMG in right and left holders, CCMT in a bar, the A2 cut-off blade, the four laydown inserts, the NTK3R | The catalogue's sizes. For the owner's own holders and bar, the codes stamped on them |
+| Insert only | ISO C, D, M, S and T, grooving, threading | A usual holder chosen for each, and its sizes |
+| Drill | the one drill model | The sizes of the owner's drill chuck and Morse taper holder |
+| Free-form | the three custom shapes | How a user draws a holder with the insert |
+
+## C. The frame
 
 Refactoring only. Every golden file stays as it is; A6's are the ones that guard it.
 
 | # | Step | Done when |
 |---|---|---|
-| B1 | `Tool` (§8) in the core, and the kernel module that makes one from a Tool Controller. Every guess from a ToolBit's properties and every nose radius worked out from a shape goes through it | No `hasattr(tool, "Compensation")` or `"ProfileAngle"` outside the kernel |
-| B2 | `Frame` (§5) in the core: points, contours, limits and outlines in and back; the side; the three facts about what surrounds a cut | Property tests: in and back changes nothing; the side follows the flips; arcs keep their shape |
-| B3 | The stock seen through a frame. The bore's view of the stock becomes the frame's | The stock tests |
-| B4 | The planners take what surrounds a cut as inputs: air or material in front, air or a wall above, bar or air beyond the end | The roughing tests |
-| B5 | `ways` (§6): one module for the way in and out, taken from Turn Finish and Turn Rough | `test_way_in.py` |
-| B6 | Turn Rough through the frame, outside and in a bore | `PathTurnRough.py` plans in one place, not once for outside and once for a bore |
-| B7 | Turn Finish through the frame | The same for `PathTurnFinish.py` |
-| B8 | Turn Groove and the bore checks through the frame. `mirrored` has no caller outside the frame | The layer test's list is shorter |
+| C1 | `Frame` (§5) in the core: points, contours, limits and outlines in and back; the side; the three facts about what surrounds a cut | Property tests: in and back changes nothing; the side follows the flips; arcs keep their shape |
+| C2 | The stock seen through a frame. The bore's view of the stock becomes the frame's | The stock tests |
+| C3 | The planners take what surrounds a cut as inputs: air or material in front, air or a wall above, bar or air beyond the end | The roughing tests |
+| C4 | `ways` (§6): one module for the way in and out, taken from Turn Finish and Turn Rough | `test_way_in.py` |
+| C5 | Turn Rough through the frame, outside and in a bore | `PathTurnRough.py` plans in one place, not once for outside and once for a bore |
+| C6 | Turn Finish through the frame | The same for `PathTurnFinish.py` |
+| C7 | Turn Groove and the bore checks through the frame. `mirrored` has no caller outside the frame | The layer test's list is shorter |
 
-## C. Left-hand tools
-
-| # | Step | Done when | Posted files |
-|---|---|---|---|
-| C0 | **At the lathe.** A program written by hand: a skim away from the chuck with G42, in the air and then in metal. Read the control's tool types and where the left-hand one puts SET Z | Three answers: the diameter cut, the tool type's number, the side of SET Z | |
-| C1 | A machine setting for how a left-hand tool is entered at the control, and the header's line for setting one (§8) | The answer from C0 is its value and its source | A header line |
-| C2 | The writer takes the side of the tip from the tool, where FreeCAD applies the nose radius and in the radius check | Desk tests for both hands | None for a right-hand tool |
-| C3 | Turn Rough with a left-hand insert, outside: the Z flip, and A1's refusal lifted for it | The mirror test (§13); a golden file on a mirrored fixture | New file only |
-| C4 | Turn Finish likewise | The same | New file only |
-| C5 | Panels, help and diagrams say which way a tool cuts. INSTALL.md, the README's status and the presets' descriptions | Read through; the panels opened off screen | |
-| C6 | **At the lathe.** A first part: a back shoulder cut and measured from the front face, then Z MOD | The numbers, in the machine's settings and their sources | |
-
-If C0 shows that G42 away from the chuck does not cut to size, C3 and C4 post the tool's own path with G40,
-which the writer already does where FreeCAD applies the nose radius. Nothing else in C changes.
-
-## D. One program
+## D. The chuck
 
 | # | Step | Done when | Posted files |
 |---|---|---|---|
-| D1 | `Program` and its steps (§7) in the core, with their JSON and version. The three stored formats are read into it | Desk tests; every stored program in A5's document reads | |
-| D2 | Turn Face, Turn Rough, Turn Finish and Turn Groove store `TurnProgram` | Golden files as they are | |
-| D3 | Turn Thread stores its way in, the thread and its way out. What it shows is what is posted | Golden files as they are; `test_after_thread.py` reads the program | Its displayed path changes |
-| D4 | Drill and Part-off store moves | A6's golden files as they are | |
-| D5 | What a program was made from (§7) is in the program. A2's mark moves there | A2's test | |
-| D6 | The post reads programs and knows no operation. A shared base, and a class for the SLX | No `hasattr` on an operation in `posts/` | |
-| D7 | The machine's settings split into facts, choices and help (§9). The writer moves to `controls/slx` | Golden files as they are | |
+| D1 | The stocks of the tests' jobs and fixtures are as long as a bar that sticks out of the jaws | Each golden file that changes is reviewed | Only where a longer stock changes a pass |
+| D2 | The chuck the addon ships (§9): one sketch revolved, a cylinder 16 in across and 6 in long, built by a script as the tool shapes are. INSTALL.md: copy it and change the sketch for another chuck | Its outline is its sketch; a copy with a changed sketch gives the changed outline | |
+| D3 | `Workholding` (§9) in the core, and the kernel module that makes it: every lathe job has a chuck, the shipped one unless it names another, with its front on the stock's back end. The margin is a machine setting. The chuck is part of what a program was made from | A job that names none has the shipped one. A program computed with one chuck is refused once another is named | |
+| D4 | The workholding check (§11) on every operation | A test for each operation. The refusal says to give the stock the length that sticks out | |
+| D5 | Axial Min follows the chuck (§6). What lies beyond the end of a cut comes from the stock and the chuck, and the planners' own bar behind the part goes | The roughing tests; golden files as they are | |
+| D6 | The header says which chuck and where its front is. INSTALL.md: the stock is what sticks out of the jaws | Read through | A header line |
 
-## E. Layers
+## E. Left-hand tools
+
+| # | Step | Done when | Posted files |
+|---|---|---|---|
+| E0 | **At the lathe.** A program written by hand: a skim away from the chuck with G42, in the air and then in metal. Read the control's tool types and where the left-hand one puts SET Z | Three answers: the diameter cut, the tool type's number, the side of SET Z | |
+| E1 | A machine setting for how a left-hand tool is entered at the control, and the header's line for setting one (§8) | The answer from E0 is its value and its source | A header line |
+| E2 | The writer takes the side of the tip from the tool, where FreeCAD applies the nose radius and in the radius check | Desk tests for both hands | None for a right-hand tool |
+| E3 | Turn Rough with a left-hand insert, outside: the Z flip, and A1's refusal lifted for it | The mirror test (§14); a golden file on a mirrored fixture | New file only |
+| E4 | Turn Finish likewise | The same | New file only |
+| E5 | Panels, help and diagrams say which way a tool cuts. INSTALL.md, the README's status and the presets' descriptions | Read through; the panels opened off screen | |
+| E6 | **At the lathe.** A first part: a back shoulder cut and measured from the front face, then Z MOD | The numbers, in the machine's settings and their sources | |
+
+If E0 shows that G42 away from the chuck does not cut to size, E3 and E4 post the tool's own path with G40,
+which the writer already does where FreeCAD applies the nose radius. Nothing else in E changes.
+
+## F. The live centre
+
+The model's script, the outline, the placing on the stock and the check are D's. F adds the centre to them.
+
+| # | Step | Done when | Posted files |
+|---|---|---|---|
+| F1 | The centre the addon ships (§9): a flat end, a 60° cone and a body, built by D2's script. INSTALL.md: copy it and change the sketch for another centre | Its outline is its sketch | |
+| F2 | A job names a centre, or none. `Workholding` holds it, with the flat end on the stock's front face, and the check takes it. It is part of what a program was made from | A test for each operation. A program computed without the centre is refused once one is in | |
+| F3 | What surrounds a cut with a centre in (§5, §6): a cut from the front comes down from above, Turn Face ends at the flat end, the radius check's stop keeps clear | A golden file of a part with a centre in | New file only |
+| F4 | The header says that a centre is in. Panels, INSTALL.md, the README's status | Read through | A header line |
+
+## G. One program
+
+| # | Step | Done when | Posted files |
+|---|---|---|---|
+| G1 | `Program` and its steps (§7) in the core, with their JSON and version | Desk tests | |
+| G2 | Turn Face, Turn Rough, Turn Finish and Turn Groove store `TurnProgram`. `FinishProgram`, `CutProgram` and `GrooveProgram` go | Golden files as they are | |
+| G3 | Turn Thread stores its way in, the thread and its way out. What it shows is what is posted | Golden files as they are; `test_after_thread.py` reads the program | Its displayed path changes |
+| G4 | Drilling and Part-off store moves | A6's golden files as they are | |
+| G5 | What a program was made from (§7) is in the program. A2's mark moves there | A2's test | |
+| G6 | The post reads programs and knows no operation. A shared base, and a class for the SLX | No `hasattr` on an operation in `posts/` | |
+| G7 | The machine's settings split into facts, choices and help (§10). The writer moves to `controls/slx` | Golden files as they are | |
+
+## H. Layers
 
 | # | Step | Done when |
 |---|---|---|
-| E1 | `host` (§11): the patches move there, each checked and applied on its own | The panel test; the addon loads with one patch made to fail |
-| E2 | `kernel`: section, sweeps, the stock's engine, display and the LibLathe conversions leave the operations' files | A8's list is empty |
-| E3 | The shared sequence (§3) in the operations' base. Each operation supplies select and plan | Each operation's file holds its properties, its selection and its call to a planner |
-| E4 | Profile, Chamfer, the rear tool post and the dead code go. The converter model moves to the tests | A5's document still opens, or the owner has said it need not |
+| H1 | `host` (§12): the patches move there, each checked and applied on its own | The panel test; the addon loads with one patch made to fail |
+| H2 | `kernel`: section, sweeps, the stock's engine, display and the LibLathe conversions leave the operations' files | A8's list is empty |
+| H3 | The shared sequence (§3) in the operations' base. Each operation supplies select and plan | Each operation's file holds its properties, its selection and its call to a planner |
+| H4 | The dead code goes, and the rear tool post if the owner says so. The converter model moves to the tests | Nothing imports them |
+
+## I. Peck drilling
+
+| # | Step | Done when | Posted files |
+|---|---|---|---|
+| I1 | The drill model (§8): one shape, a drill in a chuck on a Morse taper holder. Diameter, point angle, flute length and stick-out are its parameters, and the flutes its maximum depth of cut. The library holds it once | The tool-outline test, for three sizes of drill from the one shape | |
+| I2 | The peck planner in the core: pecks as moves, from where the hole starts and ends, the peck and how far back the drill comes: out of the hole, or a short way to break the chip | Desk tests | |
+| I3 | Turn Peck Drill takes the place of Turn Drill: planned by I2, checked as every operation is (§11), the hole no deeper than the flutes. It is posted as its moves, as Turn Groove is | A golden file; a bore roughed from the hole it leaves | The drill's golden file of A6 is replaced |
+| I4 | The operation's Tool tab shows and takes the drill's numbers, and makes a new drill from the model with the next free tool number | The panel opened off screen | |
+| I5 | The header says how each drill is set: its diameter and point, Z with its tip on the face, X with the drill on centre. INSTALL.md, the README's status | Read through | A header line |
+| I6 | **At the lathe.** A posted hole, in the air and then drilled. A file with a G83, opened | The depth drilled; whether G83 makes a DRILL event, and with which pecks | |
+| I7 | If I6 says it can be done: pecks posted as the control's cycle, a machine setting, as the thread cycle is | A golden file for each value of the setting | Only with the setting changed |
+
+The control keeps its own choice of peck, of three, and a file cannot make it. Posted as moves, a hole is
+drilled as it was planned and shown, whatever the control is set to.
 
 ## After
 
@@ -99,7 +163,6 @@ Each of these goes into one place and changes no operation it does not name.
 
 | Feature | Goes in | Waits for |
 |---|---|---|
-| Holder, chuck, live centre | more outlines in the reach check (§10) | their sizes |
 | Left-hand threads | a hand on `Thread`; a `Stop` that names the spindle's direction | the control's answer on REV and on a thread cut away from the chuck |
 | A pass along the contour after roughing | the roughing planner | |
 | Tapping | a `Tap` step and its writer | the control's answer on its tap cycle |
@@ -110,16 +173,23 @@ Each of these goes into one place and changes no operation it does not name.
 
 | Answer | Needed by |
 |---|---|
-| G42 away from the chuck cuts the programmed size | C3 |
-| The left-hand tool type and its SET Z | C1 |
-| A back shoulder measured after a left-hand cut | C6 |
+| G42 away from the chuck cuts the programmed size | E3 |
+| The left-hand tool type and its SET Z | E1 |
+| A back shoulder measured after a left-hand cut | E6 |
+| A drilled hole's depth, and what a G83 opens as | I6 |
 | The open questions of the present round of tests | none of the steps above; they set machine values |
 
-## What the owner has to decide
+## What the owner has to give or decide
 
-| Decision | Needed by |
+| What | Needed by |
 |---|---|
-| Fixes from the upstream addon: merged, or copied by hand | E1 |
+| The codes stamped on the four turning holders and the boring bar | B1 |
+| The present threading tool, measured at the bench | B1 |
+| The sizes of the drill chuck and the Morse taper holder | B1, I1 |
+| Each job's stock as long as its bar sticks out of the jaws | D4 |
+| The chuck in use, as a copy of the shipped model, where the cylinder is not enough | after D2 |
+| The live centres in use, as copies of the shipped model | after F1 |
+| Fixes from the upstream addon: merged, or copied by hand | H1 |
 | A package and folder name of the fork's own | A9 |
-| Profile, Chamfer and the rear tool post: removed, or kept | E4 |
-| A neutral insert: always right-hand, or a direction of its own | after C |
+| The rear tool post: removed, or kept | H4 |
+| A neutral insert: always right-hand, or a direction of its own | after E |
