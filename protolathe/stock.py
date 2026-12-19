@@ -64,18 +64,121 @@ def outside(outline: Sequence[tuple[float, float]]) -> tuple[Polygon, list[Polyg
     return box, pieces
 
 
-def shrunk(polygon: Sequence[tuple[float, float]], by: float) -> Polygon:
+def is_convex(polygon: Sequence[tuple[float, float]]) -> bool:
+    """True for an outline that turns one way all round. A corner may be straight, or bent back by a rounding error."""
+    points = [(float(x), float(z)) for x, z in polygon]
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    turns = []
+    for a, b, c in zip(points, [*points[1:], points[0]], [*points[2:], *points[:2]], strict=True):
+        first, second = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        size = math.hypot(*first) * math.hypot(*second)
+        if size > 0:
+            turns.append((first[0] * second[1] - first[1] * second[0]) / size)
+    return all(turn >= -1e-6 for turn in turns) or all(turn <= 1e-6 for turn in turns)
+
+
+def convex_pieces(polygon: Sequence[tuple[float, float]]) -> list[tuple[Polygon, list[bool]]]:
+    """A simple closed outline as convex pieces that share only their sides, each with which of its sides are
+    the outline's own: side i runs from corner i to the next.
+
+    The engine that cuts stock away takes outlines that bulge outward all round. A tooth with shoulders beside
+    it, or an insert in its holder, is cut with as its pieces, one after the other along the same move. The
+    outline is cut into triangles by its ears, and triangles are joined again wherever the two stay convex.
+    """
+    points = [(float(x), float(z)) for x, z in polygon]
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    if area(points) < 0:
+        points.reverse()
+
+    def turn(a, b, c):
+        return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+
+    # Without corners that are none: a point on the line between its neighbours, or on top of the one before it.
+    changed = True
+    while changed and len(points) > 3:
+        changed = False
+        for index in range(len(points)):
+            a, b, c = points[index - 1], points[index], points[(index + 1) % len(points)]
+            if abs(turn(a, b, c)) <= ON * max(math.dist(a, b), math.dist(b, c), ON):
+                del points[index]
+                changed = True
+                break
+    if len(points) < 3 or abs(area(points)) <= SLIVER:
+        raise ValueError("a tool outline needs three corners and an area")
+    count = len(points)
+
+    def inside(p, a, b, c, edge):
+        # With `edge`, a corner on a side of the triangle counts: an ear whose new side runs through another
+        # corner would leave an outline that touches itself there, and the next ear could lie outside it.
+        if edge and p in (a, b, c):
+            return False
+        least = -ON if edge else ON
+        return turn(a, b, p) > least and turn(b, c, p) > least and turn(c, a, p) > least
+
+    left, triangles = list(range(count)), []
+    while len(left) > 3:
+        for edge in (True, False):  # an outline with corners in line may have no ear that touches nothing
+            for place, index in enumerate(left):
+                before, after = left[place - 1], left[(place + 1) % len(left)]
+                a, b, c = points[before], points[index], points[after]
+                if turn(a, b, c) > 0 and not any(inside(points[other], a, b, c, edge)
+                                                 for other in left if other not in (before, index, after)):
+                    triangles.append([before, index, after])
+                    del left[place]
+                    break
+            else:
+                continue
+            break
+        else:
+            raise ValueError("the tool outline crosses itself")
+    triangles.append(left)
+
+    def convex(corners):
+        return all(turn(points[a], points[b], points[c]) >= 0 for a, b, c in zip(
+            corners, [*corners[1:], corners[0]], [*corners[2:], *corners[:2]], strict=True))
+
+    pieces, joined = [piece for piece in triangles if abs(area([points[i] for i in piece])) > SLIVER], True
+    while joined:
+        joined = False
+        for first, second in itertools.combinations(range(len(pieces)), 2):
+            one, other = pieces[first], pieces[second]
+            for place, a in enumerate(one):
+                b = one[(place + 1) % len(one)]
+                if b in other and other[(other.index(b) + 1) % len(other)] == a:  # the side they share
+                    at = other.index(b)
+                    both = [*one[place + 1:], *one[:place + 1], *[*other[at:], *other[:at]][2:]]
+                    if len(set(both)) == len(both) and convex(both):
+                        pieces[first] = both
+                        del pieces[second]
+                        joined = True
+                    break
+            if joined:
+                break
+    return [([points[i] for i in piece],
+             [(piece[(place + 1) % len(piece)] - i) % count == 1 for place, i in enumerate(piece)])
+            for piece in pieces]
+
+
+def shrunk(polygon: Sequence[tuple[float, float]], by: float, sides: Sequence[bool] | None = None) -> Polygon:
     """A convex polygon with every side moved in by a distance; the polygon itself where that leaves nothing.
 
     What is left is what lies inside every moved side, so a side that the others pass over just goes: a small
-    nose radius becomes a point, not a knot.
+    nose radius becomes a point, not a knot. With `sides`, one for each side from its corner to the next, only
+    those are moved, and where that leaves nothing the answer is nothing: for a piece of a larger outline, whose
+    other sides are inside it.
     """
     points = [(float(x), float(z)) for x, z in polygon]
     if len(points) > 1 and points[0] == points[-1]:
         points.pop()
     turn = 1.0 if area(points) > 0 else -1.0
     left = list(points)
-    for a, b in zip(points, [*points[1:], points[0]], strict=True):
+    moved = [True] * len(points) if sides is None else list(sides)
+    nothing = points if sides is None else []
+    for (a, b), move in zip(zip(points, [*points[1:], points[0]], strict=True), moved, strict=True):
+        if not move:
+            continue
         dx, dz = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dz)
         if length <= ON:
@@ -96,8 +199,8 @@ def shrunk(polygon: Sequence[tuple[float, float]], by: float) -> Polygon:
                 kept.append((c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t))
         left = [point for index, point in enumerate(kept) if point != kept[index - 1]]
         if len(left) < 3:
-            return points
-    return left if abs(area(left)) > SLIVER else points
+            return nothing
+    return left if abs(area(left)) > SLIVER else nothing
 
 
 def _thickness(cell: Sequence[tuple[float, float]]) -> float:

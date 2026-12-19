@@ -51,7 +51,6 @@ class LongThreadTest(unittest.TestCase):
                     if isinstance(face.Surface, Part.Cylinder) and abs(face.Surface.Radius - SHANK / 2) < 1e-6)
         operation.Base = [(self.model, [face])]
         operation.Proxy.setThread(operation, "Metric", 1.25)
-        operation.EndsInMaterial = True  # the head is a shoulder, and the model has no relief
         for name, value in settings.items():
             setattr(operation, name, value)
         if sync:
@@ -82,21 +81,22 @@ class LongThreadTest(unittest.TestCase):
                          [-25.0, -25.0, -50.0, -50.0])
         self.assertTrue(all(child.ToolController == self.insert for child in children if kind_of(child) != "Thread"))
         threads = [child for child in children if kind_of(child) == "Thread"]
-        self.assertTrue(all(child.ToolController == self.threading and child.EndsInMaterial for child in threads))
+        self.assertTrue(all(child.ToolController == self.threading for child in threads))
         self.assertEqual(operation.Proxy.out_of_step(operation), "")
 
-    def test_a_partial_thread_stops_short_of_the_bar_by_what_the_insert_needs(self):
+    def past_tip(self, operation):
+        """How far the tool goes beyond where its tip is sent: a 3 mm insert reaches 1.5 mm toward the chuck, and
+        the control may run the deepest passes on by the depth times the tangent of the plunge angle."""
+        return 1.5 + (SHANK - operation.MinDiameter.Value) / 2 * 0.5657727781877700
+
+    def test_a_partial_thread_s_tool_stops_at_the_corner_in_front_of_the_bar(self):
         operation = self.long_thread()
-        clearance, needed = operation.Proxy.clearance(operation)
-        self.assertEqual(clearance, needed)
-        # A 3 mm insert is 1.5 mm wide on each side of its tip where it is widest, and the bar stands higher than
-        # that. The control may run the deepest passes on by the depth times the tangent of the plunge angle. All
-        # of it from the corner the turning insert's nose leaves in front of the bar.
-        depth = (SHANK - operation.MinDiameter.Value) / 2
-        self.assertAlmostEqual(needed, 1.5 + depth * 0.5657727781877700 + 0.1 + NOSE, places=3)
         threads = [child for child in operation.Sections if kind_of(child) == "Thread"]
-        self.assertEqual([round(child.FinalDepth.Value, 6) for child in threads],
-                         [round(-25.0 + needed, 6), round(-50.0 + needed, 6)])
+        # The bar stands from the end of a section; the turning insert's nose leaves a corner in front of it.
+        self.assertEqual([round(child.FinalDepth.Value, 6) for child in threads], [-25.0 + NOSE, -50.0 + NOSE])
+        for child in threads:
+            self.assertAlmostEqual(child.Proxy.stroke(child)[1] - child.FinalDepth.Value, self.past_tip(operation), places=3)
+            self.assertEqual(child.StartDepth.Value, operation.StartDepth.Value)  # so each begins where the thread does
 
     def test_it_is_cut_and_posted_a_section_at_a_time(self):
         operation = self.long_thread()
@@ -106,17 +106,20 @@ class LongThreadTest(unittest.TestCase):
         text = self.post()
         tools = re.findall(r"T(\d+) M06", text)
         self.assertEqual(tools, ["10", "12"] * 3)  # one insert roughs and finishes: two tool changes a section
+        self.assertEqual(text.count("(T12 ZERO: TOUCH ITS CHUCK SIDE ON THE FACE, SET Z +0.0591)"), 1)  # said once
+        self.assertEqual(text.count("(T12 GOES AS FAR AS Z"), 3)
         found = events(text)
         threads = [event for event in found if event.kind == "THREAD"]
         self.assertEqual(len(threads), 3)
         # Every thread begins where the first did, at the same speed and depth: the control cuts in the same groove.
         self.assertEqual(len({(event.begin, event.speed, tuple(sorted(event.thread.items()))) for event in threads}), 1)
         ends = [event.end[1] * IN for event in threads]
-        clearance, _ = operation.Proxy.clearance(operation)
-        self.assertAlmostEqual(ends[0], -25.0 + clearance, delta=0.002)
-        self.assertAlmostEqual(ends[1], -50.0 + clearance, delta=0.002)
-        self.assertAlmostEqual(ends[2], operation.FinalDepth.Value, delta=0.002)
-        self.assertGreater(ends[2], -LENGTH)  # short of the head
+        short = NOSE + self.past_tip(operation)
+        self.assertAlmostEqual(ends[0], -25.0 + short, delta=0.002)
+        self.assertAlmostEqual(ends[1], -50.0 + short, delta=0.002)
+        # The last one goes as near the head as the tool can: it stops 0.1 mm in front of the shoulder.
+        self.assertAlmostEqual(operation.FinalDepth.Value, -LENGTH + 0.1, places=6)
+        self.assertAlmostEqual(ends[2], -LENGTH + 0.1 + self.past_tip(operation), delta=0.002)
         # Nothing is turned behind a section before its thread is cut.
         order = [(event.kind, min(event.begin[1], event.end[1]) * IN) for event in found if event.kind in ("TURN", "THREAD")]
         first_thread = next(index for index, (kind, _) in enumerate(order) if kind == "THREAD")
@@ -196,22 +199,17 @@ class LongThreadTest(unittest.TestCase):
         operation.SectionLength = 4.0
         with self.assertRaisesRegex(ValueError, "Section Length, 4.000 mm, is too short"):
             operation.Proxy.sync(operation)
-        operation.SectionLength = 25.0
-        operation.SectionClearance = 1.0
-        with self.assertRaisesRegex(ValueError, "Clearance, 1.000 mm, is less than the insert's outline needs"):
-            operation.Proxy.sync(operation)
         self.assertEqual(list(operation.Sections), [])
-        operation.SectionClearance = 6.0  # for a holder wider than the insert
+        operation.SectionLength = 25.0
         operation.Proxy.sync(operation)
-        self.assertEqual(round(operation.Sections[2].FinalDepth.Value, 6), -19.0)
-        self.assertIn("the insert's outline needs", operation.Proxy.summary(operation))
+        self.assertIn("A partial thread's tool stops 0.400 mm short of its section's end", operation.Proxy.summary(operation))
 
     def test_a_thread_too_near_the_bar_that_still_stands_is_refused(self):
         operation = self.long_thread()
         partial = operation.Sections[2]
-        set_limit(partial, "FinalDepth", -24.0)
+        set_limit(partial, "FinalDepth", -25.3)  # into the bar that the second section has yet to turn down
         self.document.recompute()
         self.assertEqual(partial.Path.Commands, [])
-        with self.assertRaisesRegex(RuntimeError, "The stock still stands .* above the thread face at Z .*, "
-                                                  ".* behind the end of the thread. The insert needs"):
+        with self.assertRaisesRegex(RuntimeError, "The stock still stands .* above the thread face at Z .*, between "
+                                                  "Axial Min and the start of the thread"):
             partial.Proxy.execute(partial)

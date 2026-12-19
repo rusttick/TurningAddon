@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
-"""A thread that stops in solid material, short of a shoulder, with no relief at its end."""
+"""A thread that stops in solid material, short of a shoulder, with no relief at its end: its limit is typed."""
 
 import unittest
 
@@ -57,45 +57,39 @@ class ThreadRunOutTest(unittest.TestCase):
         ((_, text),) = processor.export2()
         return text
 
-    def test_without_the_option_a_thread_needs_a_relief(self):
-        operation = self.thread(-0.5)
-        self.assertFalse(operation.EndsInMaterial)
-        self.assertIn("relief", self.refusal(operation))
-        with self.assertRaises(ValueError) as refused:
-            self.post(operation)
-        self.assertIn("nothing to post", str(refused.exception))
-
     def test_a_thread_that_stops_short_of_the_shoulder(self):
-        operation = self.thread(-0.5, EndsInMaterial=True)
+        # The tool may go to Z-0.7, 0.05 in front of the shoulder. It is 8 mm wide, so its tip stops 4 mm short
+        # of that, and 0.782 mm more for the deepest passes, which may run that far past the end.
+        operation = self.thread(-0.7)
         operation.Proxy.execute(operation)
         text = self.post(operation)
         self.assertEqual(text, golden("thread_shoulder.CAM", text))
-        self.assertIn("(T12 THREAD 1-12 UNF-3A: X1.0000 CUT TO X0.8912, TIP R0.0098, RUNS OUT AT Z-0.5000, "
+        self.assertIn("(T12 THREAD 1-12 UNF-3A: X1.0000 CUT TO X0.8912, TIP R0.0098, RUNS OUT AT Z-0.5117, "
                       "NO RELIEF)\r\n", text)
+        self.assertIn("(T12 ZERO: TOUCH ITS CHUCK SIDE ON THE FACE, SET Z +0.1575)\r\n(T12 GOES AS FAR AS Z-0.7000)\r\n", text)
         self.assertIn("(1-12 UNF-3A: MAJOR 0.9886-1.0000, PITCH DIAMETER 0.9415-0.9459)\r\n", text)
         (thread,) = [event for event in events(text) if event.kind == "THREAD"]
-        self.assertEqual((thread.begin, thread.end), ((1.0, 0.25), (1.0, -0.5)))
+        self.assertEqual((thread.begin, thread.end), ((1.0, 0.5), (1.0, -0.5117)))  # three pitches in front of Z0.25
         self.assertEqual(thread.thread["pitch"], 0.0833)
 
-    def test_the_run_out_must_not_reach_the_shoulder(self):
-        # 0.01 in from the shoulder: the flank alone reaches 0.03 in past the end of the stroke.
-        message = self.refusal(self.thread(-0.74, EndsInMaterial=True))
-        self.assertIn("from a shoulder", message)
+    def test_the_tool_may_go_right_up_to_the_shoulder_and_not_into_it(self):
+        near = self.thread(-0.749)
+        near.Proxy.execute(near)
+        self.assertTrue(near.Path.Commands)
+        near.Active = False  # or the next one has its cut to start from
+        for limit in (-0.75, -0.76, -1.5):
+            operation = self.thread(limit)
+            message = self.refusal(operation)
+            self.assertIn("The part stands 3.810 mm above the thread face at Z -19.050 mm", message)
+            operation.Active = False
 
-    def test_the_insert_must_clear_the_shoulder(self):
-        # 0.1 in from the shoulder the run-out fits, but the insert is wider higher up.
-        message = self.refusal(self.thread(-0.65, EndsInMaterial=True))
-        self.assertIn("would hit the part", message)
-
-    def test_a_square_infeed_needs_less_room(self):
+    def test_a_square_infeed_ends_nearer_the_limit(self):
         # At a plunge angle the control may carry the deepest passes past the end; square in, it cannot.
-        refused = self.thread(-0.62, EndsInMaterial=True)
-        self.refusal(refused)
-        refused.Active = False  # or the next one has nothing to start from
-        operation = self.thread(-0.62, EndsInMaterial=True, PlungeAngle=0)
+        angled = self.thread(-0.7)
+        angled.Proxy.execute(angled)
+        angled.Active = False
+        operation = self.thread(-0.7, PlungeAngle=0)
         operation.Proxy.execute(operation)
+        self.assertAlmostEqual(operation.Proxy.stroke(operation)[1] / IN, -0.7 + 4.0 / IN, places=6)
+        self.assertAlmostEqual(angled.Proxy.stroke(angled)[1] / IN, -0.7 + 4.782 / IN, places=4)
         self.assertIn("A0.000 ", self.post(operation))
-
-    def test_the_thread_must_end_on_the_part(self):
-        message = self.refusal(self.thread(-1.5, EndsInMaterial=True))
-        self.assertIn("not on the part", message)

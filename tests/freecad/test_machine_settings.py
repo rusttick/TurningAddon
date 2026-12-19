@@ -50,15 +50,16 @@ class MachineSettingsTest(unittest.TestCase):
         return text
 
     def test_whether_passes_run_past_the_end(self):
-        _, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
-        assumed = operation.FinalDepth.Value
+        _, operation = self.thread("thread_shoulder", 1.0, 12)
+        limit, assumed = operation.FinalDepth.Value, operation.Proxy.stroke(operation)[1]
         with patch(*machine_with(thread_infeed_overruns=False)):
             operation.touch()
             self.document.recompute()
-        self.assertLess(operation.FinalDepth.Value, assumed)  # the thread may go nearer to the shoulder
+            self.assertLess(operation.Proxy.stroke(operation)[1], assumed)  # the thread may go nearer to the shoulder
+        self.assertEqual(operation.FinalDepth.Value, limit)  # the tool goes as far either way
 
     def test_what_a_thread_in_material_ends_in(self):
-        job, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        job, operation = self.thread("thread_shoulder", 1.0, 12)
         summary = operation.Proxy.face_summary
         self.assertIn("lets it fade out", summary(operation))  # what this control does
         with patch(*machine_with(thread_end="Not known")):
@@ -81,7 +82,7 @@ class MachineSettingsTest(unittest.TestCase):
             self.post(job)
 
     def test_how_far_an_outside_thread_pulls_out(self):
-        job, operation = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        job, operation = self.thread("thread_shoulder", 1.0, 12)
         depth = (1.0 * IN - operation.MinDiameter.Value) / 2 / IN
         self.assertGreater(depth, 0.05)
         warning = "AIR RUN THIS THREAD FIRST: IT IS DEEPER THAN THE 0.0500 THE TOOL PULLS OUT"
@@ -108,7 +109,7 @@ class MachineSettingsTest(unittest.TestCase):
             self.assertAlmostEqual(operation.Proxy.bore_cut(operation).at.x, usual, places=6)
 
     def test_the_thread_cycle(self):
-        job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True, SpringPasses=1)
+        job, _ = self.thread("thread_shoulder", 1.0, 12, SpringPasses=1)
         self.assertIn("G138", self.post(job))
         self.assertIn("G92", self.post(job, thread_cycle="G92"))
 
@@ -177,7 +178,7 @@ class MachineSettingsTest(unittest.TestCase):
         self.assertGreater(processor.export2()[0][1].count("G40 G00"), 10)
 
     def test_a_setting_the_fork_does_not_know_is_refused(self):
-        job, _ = self.thread("thread_shoulder", 1.0, 12, EndsInMaterial=True)
+        job, _ = self.thread("thread_shoulder", 1.0, 12)
         with self.assertRaises(ValueError) as refused:
             self.post(job, thread_end="Maybe")
         self.assertIn("Thread ending in material is one of", str(refused.exception))

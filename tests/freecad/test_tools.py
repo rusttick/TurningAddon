@@ -6,7 +6,7 @@ import math
 import unittest
 
 import FreeCAD
-from jobs import add_tool, make_job, open_fixture, set_limit
+from jobs import add_tool, make_job, open_fixture, set_limit, turned
 from shapes import IN, P
 
 from PathTurnScripts import PathTurnAddonHelpers, PathTurnFinish, PathTurnThread
@@ -128,6 +128,98 @@ class CatalogueInsertsTest(unittest.TestCase):
             FreeCAD.closeDocument(document.Name)
 
 
+class LaydownThreadingTest(unittest.TestCase):
+    """A laydown threading insert: a tooth with the insert's side face on the chuck side and shoulders beside it."""
+
+    def setUp(self):
+        self.document = open_fixture("thread_shoulder")
+        self.job, _ = make_job(self.document)
+        turned(self.job)
+
+    def tearDown(self):
+        FreeCAD.closeDocument(self.document.Name)
+
+    def outline(self, bit, **parameters):
+        tool = add_tool(self.job, bit=bit, number=20 + len(self.job.Tools.Group), **parameters).Tool
+        segments = PathTurnAddonHelpers.getToolSegments(tool.Shape)
+        return tool, segments, [(point.X, point.Z) for segment in segments for point in (segment.start, segment.end)]
+
+    def test_the_tool_library_offers_the_catalogue_inserts(self):
+        presets = {preset.values["name"]: preset.values for preset in PathTurnAdapter.tool_shape_presets()}
+        for name, to_side, setback, radius in (("16ER A60 laydown", "0.9 mm", "0.7 mm", "0.06 mm"),
+                                                ("16ER AG60 laydown", "1.6 mm", "1.2 mm", "0.06 mm"),
+                                                ("16ER G60 laydown", "1.6 mm", "1.2 mm", "0.22 mm"),
+                                                ("16ER 1.5 ISO laydown", "0.9 mm", "0.7 mm", "0.19 mm")):
+            values = presets[name]
+            self.assertEqual((values["ProfileDistanceX"], values["ProfileDistanceY"], values["TipRadius"]),
+                             (to_side, setback, radius), name)
+
+    def test_the_side_face_is_the_profile_distance_from_the_tip(self):
+        tool, segments, points = self.outline("laydown_16er_ag60")
+        self.assertTrue(PathTurnThread.is_threading_tool(tool))
+        (tip,) = [segment for segment in segments if segment.bulge]
+        self.assertAlmostEqual(tip.getRadius(), 0.06, places=4)
+        self.assertAlmostEqual(min(x for x, _ in points), 0.03, places=3)  # the tip's arc ends just above the tip
+        self.assertAlmostEqual(min(z for _, z in points), -1.6, places=4)  # nothing is nearer the chuck
+        face = [x for x, z in points if abs(z + 1.6) < 1e-4]
+        self.assertGreater(max(face) - min(face), 12.0)  # and it is a face, the insert's whole side
+        # A partial profile's flank runs into that face, 1.59 over the tip's width: its tooth is that tall.
+        self.assertAlmostEqual(min(face), (1.59 - 0.06) / math.tan(math.radians(30)) + 0.03 + 0.0145, delta=0.02)
+        # On the other side a shoulder at that height, then the triangle falls away to its far corner.
+        shoulder = [z for x, z in points if abs(x - min(face)) < 1e-4 and z > 0]
+        self.assertGreater(max(shoulder) - min(shoulder), 3.0)
+        self.assertAlmostEqual(max(z for _, z in points), -1.6 + 1.5 * 9.525, places=3)
+
+    def test_a_full_profile_has_shoulders_at_the_depth_of_its_thread(self):
+        _, _, points = self.outline("laydown_16er_15iso")
+        shoulders = sorted(z for x, z in points if abs(x - 0.92) < 1e-4)
+        self.assertEqual(len(shoulders), 8)  # two ends of each shoulder, each the end of two edges
+        self.assertAlmostEqual(shoulders[0], -0.9, places=4)  # on the chuck side as far as the side face
+        self.assertLess(shoulders[2], -0.6)
+        self.assertGreater(shoulders[-1], 1.9)
+
+    def test_a_bar_has_its_side_face_toward_the_chuck_too(self):
+        _, _, points = self.outline("laydown_16er_ag60", Mode="Internal")
+        self.assertAlmostEqual(min(z for _, z in points), -1.6, places=4)
+        self.assertAlmostEqual(max(x for x, _ in points), -0.03, places=3)  # its tip points away from the axis
+
+    def thread(self, bit, **parameters):
+        controller = add_tool(self.job, bit=bit, number=20 + len(self.job.Tools.Group), **parameters)
+        controller.SpindleSpeed = 300
+        operation = PathTurnThread.Create("TurnThread", parentJob=self.job)
+        operation.ToolController = controller
+        operation.Proxy.addBase(operation, self.job.Model.Group[0], "Face2")  # the 1.000 diameter
+        operation.Proxy.setThread(operation, "Imperial", IN / 12, fit="3A")
+        return operation
+
+    def test_a_thread_stops_farther_from_a_shoulder_than_with_a_plain_tooth(self):
+        # The shoulder at Z-0.75 in stands higher than either tooth: the insert's side face is 1.6 from the tip,
+        # a plain tooth 2.4 wide has its corner at 1.2.
+        ends = []
+        for bit, parameters in (("laydown_16er_ag60", {}), ("threading", {"Width": "2.4 mm", "TipRadius": 0.06})):
+            operation = self.thread(bit, **parameters)
+            operation.Proxy.execute(operation)
+            self.assertAlmostEqual(operation.FinalDepth.Value, -0.75 * IN + 0.1, places=6)  # the tool goes as far with either
+            ends.append(operation.Proxy.stroke(operation)[1])
+        self.assertAlmostEqual(ends[0] - ends[1], 1.6 - 1.2, places=3)
+
+    def test_it_cuts_a_thread_and_the_stock_shows_it(self):
+        # The stock is cut with the outline's convex pieces: the tooth, and the body with its shoulders.
+        from PathTurnScripts.PathTurnStockPreview import StockBefore, tool_pieces, tool_polygon
+
+        operation = self.thread("laydown_16er_ag60")
+        operation.Proxy.execute(operation)
+        self.assertTrue(operation.Path.Commands)
+        _, outline = tool_polygon(operation)
+        self.assertGreater(len(tool_pieces(outline)), 1)
+        after = PathTurnThread.Create("After", parentJob=self.job)  # what an operation after it starts from
+        material = StockBefore(after).material
+        root, face, end = operation.MinDiameter.Value / 2, 12.7, operation.Proxy.stroke(operation)[1]
+        pitch = IN / 12
+        self.assertAlmostEqual(material.outer(end + 3 * pitch), root, delta=0.02)  # a groove at every pitch
+        self.assertAlmostEqual(material.outer(end + 3.5 * pitch), face, delta=0.02)  # and the crest between them
+
+
 class WnmgInMwlnrTest(unittest.TestCase):
     def setUp(self):
         self.document = None
@@ -197,3 +289,75 @@ class LibraryListingTest(unittest.TestCase):
                 self.assertEqual(bit._tool_bit_shape.get_parameter("ToolPost")
                                  if "ToolPost" in stored["parameter"] else None,
                                  stored["parameter"].get("ToolPost"))
+
+
+class InsertAgainstThreadTest(unittest.TestCase):
+    """An insert with shoulders cuts only the threads its tooth is for."""
+
+    def setUp(self):
+        self.document = FreeCAD.newDocument("Stud")
+        self.model = self.document.addObject("Part::Feature", "Stud")
+        import Part
+
+        shank = Part.makeCylinder(11.9 / 2, 30, FreeCAD.Vector(0, 0, -30))  # an M12 blank
+        self.model.Shape = shank.fuse(Part.makeCylinder(9, 10, FreeCAD.Vector(0, 0, -40))).removeSplitter()
+        self.job, _ = make_job(self.document, self.model)
+        turned(self.job)
+        self.job.Machine = "TRAK TRL 1630SX"
+
+    def tearDown(self):
+        FreeCAD.closeDocument(self.document.Name)
+
+    def thread(self, bit, pitch):
+        controller = add_tool(self.job, bit=bit, number=20 + len(self.job.Tools.Group))
+        controller.SpindleSpeed = 300
+        operation = PathTurnThread.Create("TurnThread", parentJob=self.job)
+        operation.ToolController = controller
+        face = next(f"Face{number}" for number, face in enumerate(self.model.Shape.Faces, 1)
+                    if getattr(face.Surface, "Radius", 0) and abs(face.Surface.Radius - 11.9 / 2) < 1e-6)
+        operation.Base = [(self.model, [face])]
+        operation.Proxy.setThread(operation, "Metric", pitch)
+        return operation
+
+    def refusal(self, operation):
+        with self.assertRaises(RuntimeError) as refused:
+            operation.Proxy.execute(operation)
+        operation.Active = False
+        return str(refused.exception)
+
+    def test_a_full_profile_cuts_its_own_pitch_and_tops_the_crests(self):
+        from jobs import shipped_machine
+        from Path.Post.Processor import PostProcessorFactory
+
+        operation = self.thread("laydown_16er_15iso", 1.5)
+        operation.Proxy.execute(operation)
+        height, full, leaves = operation.Proxy.tooth(operation)
+        self.assertAlmostEqual(height, 0.92, places=4)
+        self.assertEqual(full, 1.5)
+        # Cut to a minor diameter of 10.005 for the middle of 6g, the shoulders leave 10.005 + 2 x 0.92.
+        self.assertAlmostEqual(leaves, operation.MinDiameter.Value + 1.84, places=6)
+        summary = operation.Proxy.face_summary(operation)
+        self.assertIn("A full-profile insert: its shoulders top the crests and leave a major diameter of 11.845 mm.", summary)
+        self.assertNotIn("outside the class", summary)  # M12 x 1.5-6g: 11.732 to 11.968
+        processor = PostProcessorFactory.get_post_processor({"job": self.job, "operations": [operation]}, "prototrak")
+        processor._machine = shipped_machine()
+        ((_, text),) = processor.export2()
+        self.assertIn("(T22 FULL PROFILE: ITS SHOULDERS TOP THE CRESTS AND LEAVE X0.4663)\r\n", text)
+        self.assertIn("(T22 ZERO: TOUCH ITS CHUCK SIDE ON THE FACE, SET Z +0.0354)\r\n", text)  # 0.9 mm to its side face
+
+    def test_a_full_profile_is_refused_on_another_pitch(self):
+        message = self.refusal(self.thread("laydown_16er_15iso", 1.25))
+        self.assertIn("is a full-profile insert for a pitch of 1.500 mm. This thread's pitch is 1.250 mm", message)
+
+    def test_a_tooth_too_short_for_the_thread_is_refused(self):
+        # The A60's tooth is 1.48 mm tall: enough for 1.75 mm of pitch, 1.07 mm deep, and not for 3 mm, 1.84 deep.
+        fine = self.thread("laydown_16er_a60", 1.75)
+        fine.Proxy.execute(fine)
+        self.assertTrue(fine.Path.Commands)
+        fine.Active = False
+        message = self.refusal(self.thread("laydown_16er_a60", 3.0))
+        self.assertIn("has a tooth 1.48", message)
+        self.assertIn("the insert's shoulders would cut the crests away", message)
+        plain = self.thread("threading", 3.0)  # a plain tooth 8 mm wide is 6.9 tall
+        plain.Proxy.execute(plain)
+        self.assertTrue(plain.Path.Commands)

@@ -435,7 +435,10 @@ class PathSim (QtCore.QThread):
 		''' the pitch and end of the thread an operation cuts, or None '''
 		if not getattr(getattr(operation, "Proxy", None), "feed_is_pitch", False):
 			return None
-		return tuple(float(getattr(value, "Value", value)) for value in (operation.Pitch, operation.FinalDepth))
+		# The thread's end is where the tool's tip stops, in front of the operation's limit.
+		stroke = getattr(operation.Proxy, "stroke", None)
+		end = stroke(operation)[1] if stroke else operation.FinalDepth
+		return tuple(float(getattr(value, "Value", value)) for value in (operation.Pitch, end))
 
 	def operationSpeeds(self, operation):
 		controller = operation.ToolController

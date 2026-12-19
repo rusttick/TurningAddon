@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import FreeCAD
-import FreeCADGui
 import Path.Base.Gui.Util as PathGuiUtil
 import Path.Op.Gui.Base as PathOpGui
 from PySide import QtCore, QtGui
@@ -74,11 +73,59 @@ class TaskPanelFacePage(PathOpGui.TaskPanelBaseGeometryPage):
         return super().addBaseGeometry(selection)
 
 
-class TaskPanelThreadFacePage(TaskPanelFacePage):
-    """The page holding the one face a thread is cut on."""
+class TaskPanelThreadFacePage(PathOpGui.TaskPanelBaseGeometryPage):
+    """The page holding the faces of a thread: the cylinder it is cut on, and any others that stretch its limits."""
 
-    page_title = "Thread Face"
-    face_of = staticmethod(PathTurnThread.thread_face)
+    def __init__(self, obj, features):
+        super().__init__(obj, features)
+        self.panelTitle = self.getTitle(obj)
+
+    def getTitle(self, obj):
+        return FreeCAD.Qt.translate("PathTurn", "Thread Face")
+
+    def modifyPanel(self, panel):
+        super().modifyPanel(panel)
+        for widget in (panel.label, panel.geometryImportList, panel.geometryImportButton):
+            widget.hide()
+        panel.addBase.setText(FreeCAD.Qt.translate("PathTurn", "Add Faces"))
+        panel.deleteBase.setText(FreeCAD.Qt.translate("PathTurn", "Remove"))
+        panel.clearBase.setText(FreeCAD.Qt.translate("PathTurn", "Remove All"))
+        panel.addBase.setEnabled(False)
+
+    def setFields(self, obj):
+        super().setFields(obj)
+        held = self.form.baseList.count() > 0
+        self.form.deleteBase.setEnabled(held)
+        self.form.clearBase.setEnabled(held)
+
+    def clearBase(self):
+        super().clearBase()
+        self.setFields(self.obj)
+
+    @staticmethod
+    def _faces(selection):
+        """The (object, face name) pairs in a selection, and what is wrong with the rest of it."""
+        good, wrong = [], []
+        for selected in selection:
+            for name in selected.SubElementNames if hasattr(selected.Object, "Shape") else ():
+                try:
+                    PathTurnThread.face_span(selected.Object.Shape, name)
+                except ValueError as error:
+                    wrong.append(str(error))
+                else:
+                    good.append((selected.Object, name))
+        return good, wrong
+
+    def updateSelection(self, obj, selection):
+        self.form.addBase.setEnabled(bool(self._faces(selection)[0]))
+
+    def addBaseGeometry(self, selection):
+        good, wrong = self._faces(selection)
+        for message in dict.fromkeys(wrong):
+            FreeCAD.Console.PrintWarning(f"{message}\n")
+        for base, name in good:
+            self.obj.Proxy.addBase(self.obj, base, name)
+        return bool(good)
 
 
 class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
@@ -148,11 +195,10 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         return self.quantitySpinBoxes.get("MaxDiameter") or self.quantitySpinBoxes["MinDiameter"]
 
     def _show_end_fields(self, obj):
-        """A thread runs out of the back of the part, or ends inside it: only one of the two applies."""
-        leaves = obj.Proxy.leaves_the_part(obj)
+        """Run-out is for a thread in a bore that goes through the part."""
+        leaves = obj.Proxy.is_bore(obj)
         self.form.runOutLabel.setVisible(leaves)
         self.form.runOut.setVisible(leaves)
-        self.form.endsInMaterial.setVisible(not leaves)
 
     def _fill_combo(self, combo, choices, selected=None, typed=None):
         """Give a list its choices and select one by its value, or show what was typed in place of a choice.
@@ -301,8 +347,6 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
             obj.RunIn = self.form.runIn.value()
         if abs(obj.RunOut - self.form.runOut.value()) > 0.05:
             obj.RunOut = self.form.runOut.value()
-        if obj.EndsInMaterial != self.form.endsInMaterial.isChecked():
-            obj.EndsInMaterial = self.form.endsInMaterial.isChecked()
         obj.Proxy.diameters_from_face(obj)
         if standard == "Custom":
             self._typed_diameter().updateWidget()
@@ -313,7 +357,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
         summary = obj.Proxy.face_summary(obj)
         self.form.threadFace.setText(
             FreeCAD.Qt.translate("PathTurn", "Thread face: {summary}").format(summary=summary) if summary else
-            FreeCAD.Qt.translate("PathTurn", "No thread face. Select the face to thread on the Thread Face page."))
+            FreeCAD.Qt.translate("PathTurn", "No thread face. Select the faces of the thread on the Thread Face page."))
 
     def updateData(self, obj, prop):
         super().updateData(obj, prop)
@@ -322,7 +366,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
             self._show_standard()  # another face: another nearest size, usual pitch and blank
         if prop == "Base":
             self._show_end_fields(obj)
-        if prop in ("Base", "MinDiameter", "MaxDiameter", "ToolController"):
+        if prop in ("Base", "MinDiameter", "MaxDiameter", "ToolController", "StartDepth", "FinalDepth"):
             self._show_face(obj)
 
     def setOpFields(self, obj):
@@ -346,9 +390,6 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
             blocked = widget.blockSignals(True)
             widget.setValue(value)
             widget.blockSignals(blocked)
-        blocked = self.form.endsInMaterial.blockSignals(True)
-        self.form.endsInMaterial.setChecked(obj.EndsInMaterial)
-        self.form.endsInMaterial.blockSignals(blocked)
         self._show_end_fields(obj)
         self._show_face(obj)
 
@@ -364,8 +405,7 @@ class TaskPanelOpPage(PathTurnBaseGui.TaskPanelTurnBase):
                    self.form.springPasses.valueChanged,
                    self.form.threadPasses.valueChanged, self.form.threadStarts.valueChanged,
                    self.form.plungeAngle.editingFinished, self.form.runIn.editingFinished,
-                   self.form.runOut.editingFinished,
-                   self.form.endsInMaterial.stateChanged])
+                   self.form.runOut.editingFinished])
 
 
 Command = PathOpGui.SetupOperation(

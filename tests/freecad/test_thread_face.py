@@ -15,7 +15,7 @@ from PathTurnScripts import PathTurnFinish, PathTurnThread
 from protolathe.thread_limits import limits
 from protolathe.threads import basic_minor
 
-BLANK, RELIEF_FLOOR, CHAMFER = "Face3", "Face5", "Face2"  # of thread_od
+BLANK, RELIEF_TAPER, RELIEF_FLOOR, CHAMFER = "Face3", "Face4", "Face5", "Face2"  # of thread_od
 PLAIN = "Face2"  # of thread_shoulder: the 1.000 diameter up to the shoulder
 
 
@@ -52,8 +52,15 @@ class ThreadFaceTest(unittest.TestCase):
         return operation
 
     def depths(self, operation):
+        """Axial Max and Axial Min, in inches: how far the tool may go."""
         operation.Proxy.execute(operation)
         return operation.StartDepth.Value / IN, operation.FinalDepth.Value / IN
+
+    def stroke(self, operation):
+        """Z BEGIN and Z END of the thread, in inches: where the tool's tip starts and stops."""
+        operation.Proxy.execute(operation)
+        begin, end = operation.Proxy.stroke(operation)
+        return begin / IN, end / IN
 
     def refusal(self, operation):
         with self.assertRaises(RuntimeError) as refused:
@@ -68,38 +75,66 @@ class ThreadFaceTest(unittest.TestCase):
         ((_, text),) = processor.export2()
         return text
 
-    def test_the_face_gives_the_stroke(self):
+    def test_the_face_gives_the_limits_and_the_tool_the_stroke(self):
         operation = self.thread("thread_od", BLANK)
         start, final = self.depths(operation)
-        self.assertAlmostEqual(start, 0.375, places=6)  # three pitches before the chamfer meets the insert
-        # The middle of the relief is Z-1.2213. The insert stops short of it, to clear the shoulder at
-        # Z-1.375 even if the deepest passes run 0.043 past the end.
-        self.assertAlmostEqual(final, -1.1991, places=4)
+        self.assertAlmostEqual(start, -0.07, places=6)  # the face, from behind the chamfer
+        self.assertAlmostEqual(final, -1.0, places=6)  # to where the relief begins
+        # The tool is 8 mm wide: its tip stops 4 mm short of where the tool may go, and 1.105 mm more for the
+        # deepest passes, which may run that far past the end. It starts three pitches in front of Axial Max.
+        begin, end = self.stroke(operation)
+        self.assertAlmostEqual(begin, -0.07 + 3 / 8, places=6)
+        self.assertAlmostEqual(end, -1.0 + (4.0 + 1.105) / IN, places=4)
         text = self.post(operation)
         self.assertEqual(text, golden("thread_od_face.CAM", text))
-        self.assertIn("G138 XB+0.9905A ZB+0.3750A XM+0.8366A XE+0.9905A ZE-1.1991A PI0.1250 ", text)
-        self.assertIn("(T12 THREAD 1-8 UNC-2A: X0.9905 CUT TO X0.8366, TIP R0.0157)\r\n", text)
+        self.assertIn("G138 XB+0.9905A ZB+0.3050A XM+0.8366A XE+0.9905A ZE-0.7990A PI0.1250 ", text)
+        self.assertIn("(T12 THREAD 1-8 UNC-2A: X0.9905 CUT TO X0.8366, TIP R0.0157, RUNS OUT AT Z-0.7990, NO RELIEF)\r\n", text)
+        self.assertIn("(T12 ZERO: TOUCH ITS CHUCK SIDE ON THE FACE, SET Z +0.1575)\r\n(T12 GOES AS FAR AS Z-1.0000)\r\n", text)
         self.assertIn("(1-8 UNC-2A: MAJOR 0.9830-0.9980, PITCH DIAMETER 0.9100-0.9168)\r\n", text)
+        summary = operation.Proxy.face_summary(operation)
+        self.assertIn("The tool goes as far as Z -25.400 mm. It reaches 4.000 mm toward the chuck", summary)
+        self.assertIn("last full turn is at Z -20.294 mm", summary)
 
-    def test_a_thread_ends_in_the_middle_of_its_relief(self):
-        # Fed straight in, no pass runs past the end, and the middle of the relief clears the shoulder.
-        final = self.depths(self.thread("thread_od", BLANK, PlungeAngle=0))[1]
-        self.assertAlmostEqual(final, -1.2213, places=4)
+    def test_with_the_relief_s_faces_the_thread_runs_into_it(self):
+        # The relief's taper and its floor only stretch the limits: the thread stays on the largest cylinder.
+        operation = self.thread("thread_od", BLANK)
+        operation.Base = [(self.job.Model.Group[0], (BLANK, RELIEF_TAPER, RELIEF_FLOOR))]
+        self.assertAlmostEqual(operation.Proxy.face_diameter(operation), 0.9905 * IN, places=6)
+        self.assertAlmostEqual(self.depths(operation)[1], -1.345, places=6)  # the back of the floor
+        self.assertAlmostEqual(self.stroke(operation)[1], -1.345 + (4.0 + 1.105) / IN, places=4)  # in the relief
+        self.assertFalse(operation.Proxy.ends_in_material(operation))
+        text = self.post(operation)
+        self.assertIn("(T12 THREAD 1-8 UNC-2A: X0.9905 CUT TO X0.8366, TIP R0.0157)\r\n", text)
+        operation.PlungeAngle = 0  # fed straight in, no pass runs past the end
+        self.assertAlmostEqual(self.stroke(operation)[1], -1.345 + 4.0 / IN, places=4)
+        operation.Base = [(self.job.Model.Group[0], (CHAMFER, BLANK, RELIEF_TAPER, RELIEF_FLOOR))]
+        self.assertAlmostEqual(self.depths(operation)[0], 0.0, places=6)  # with the chamfer, from the part's face
 
-    def test_a_relief_too_narrow_for_the_insert(self):
-        # At 75 degrees the passes are taken to run 0.28 past the end: more than the relief has.
-        message = self.refusal(self.thread("thread_od", BLANK, PlungeAngle=75))
-        self.assertIn("too narrow", message)
+    def test_the_tool_goes_as_near_a_shoulder_as_it_is_told_and_no_nearer(self):
+        # The shoulder is at Z-1.375.
+        operation = self.thread("thread_od", BLANK)
+        set_limit(operation, "FinalDepth", -1.374 * IN)
+        self.assertAlmostEqual(self.stroke(operation)[1], -1.374 + (4.0 + 1.105) / IN, places=4)
+        set_limit(operation, "FinalDepth", -1.376 * IN)
+        message = self.refusal(operation)
+        self.assertIn("The part stands 3.296 mm above the thread face at Z -34.925 mm", message)
+        self.assertIn("Move Axial Min in front of it", message)
+
+    def test_limits_that_leave_no_room_for_the_tool(self):
+        operation = self.thread("thread_od", BLANK)
+        set_limit(operation, "FinalDepth", -0.2 * IN)  # 0.13 behind the front of the face: less than the tool reaches
+        self.assertIn("There is no room for a thread between the limits", self.refusal(operation))
 
     def test_the_run_in_is_a_setting(self):
-        self.assertAlmostEqual(self.depths(self.thread("thread_od", BLANK, RunIn=2.0))[0], 0.25, places=6)
+        self.assertAlmostEqual(self.stroke(self.thread("thread_od", BLANK, RunIn=2.0))[0], -0.07 + 0.25, places=6)
 
     def test_a_typed_depth_replaces_the_face_s(self):
         operation = self.thread("thread_od", BLANK)
         set_limit(operation, "FinalDepth", -1.15 * IN)
         start, final = self.depths(operation)
-        self.assertAlmostEqual(start, 0.375, places=6)
+        self.assertAlmostEqual(start, -0.07, places=6)
         self.assertAlmostEqual(final, -1.15, places=6)
+        self.assertAlmostEqual(self.stroke(operation)[1], -1.15 + (4.0 + 1.105) / IN, places=4)
 
     def test_the_class_and_the_tip_set_the_depth(self):
         # The face is the major diameter. The minor is cut for the middle of the class's pitch diameter:
@@ -115,11 +150,14 @@ class ThreadFaceTest(unittest.TestCase):
         self.depths(tighter)
         self.assertAlmostEqual(tighter.MinDiameter.Value / IN, 0.91625 - 0.108253 + 2 * 0.4 / IN, places=4)
 
-    def test_a_sharper_insert_cuts_deeper_and_needs_a_deeper_relief(self):
-        # The bundled tool's 0.05 mm tip goes to 0.8091, under the relief's 0.82 floor.
-        message = self.refusal(self.thread("thread_od", BLANK, tip=0.05))
-        self.assertIn("no relief behind it deeper than the thread", message)
-        self.assertIn("minor diameter of 20.5", message)
+    def test_a_relief_shallower_than_the_thread_is_cut_into(self):
+        # The bundled tool's 0.05 mm tip goes to 0.8091, under the relief's 0.82 floor: its tip cuts the floor.
+        operation = self.thread("thread_od", BLANK, tip=0.05)
+        operation.Base = [(self.job.Model.Group[0], (BLANK, RELIEF_TAPER, RELIEF_FLOOR))]
+        self.depths(operation)
+        self.assertTrue(operation.Path.Commands)
+        self.assertAlmostEqual(operation.MinDiameter.Value / IN, 0.8091, places=3)
+        self.assertTrue(operation.Proxy.ends_in_material(operation))
 
     def test_only_a_threading_tool_cuts_a_thread(self):
         self.document = open_fixture("thread_od")
@@ -164,7 +202,7 @@ class ThreadFaceTest(unittest.TestCase):
 
     def test_a_face_outside_the_class_is_warned_of_and_posted(self):
         # A 1.0000 blank is over 1-12 UNF-2A's largest major diameter, 0.9982.
-        operation = self.thread("thread_shoulder", PLAIN, fit="2A", EndsInMaterial=True)
+        operation = self.thread("thread_shoulder", PLAIN, fit="2A")
         self.depths(operation)
         self.assertIn("1-12 UNF-2A takes a blank of", operation.Proxy.face_summary(operation))
         text = self.post(operation)
@@ -200,15 +238,15 @@ class ThreadFaceTest(unittest.TestCase):
         self.assertIn("Select the face to thread", self.refusal(operation))
         self.assertEqual(operation.Proxy.face_summary(operation), "")
 
-    def test_only_a_cylinder_about_the_axis_is_taken(self):
-        operation = self.thread("thread_od", CHAMFER)
-        self.assertEqual(operation.Base, [])
-        self.assertEqual(operation.Proxy.face_summary(operation), "")
+    def test_a_thread_is_cut_on_a_cylinder_about_the_axis(self):
+        operation = self.thread("thread_od", CHAMFER)  # a face that can stretch the limits, with no cylinder
+        self.assertIn("A thread is cut on a cylinder about the spindle axis", operation.Proxy.face_summary(operation))
+        self.assertIn("A thread is cut on a cylinder about the spindle axis", self.refusal(operation))
         with self.assertRaises(ValueError):
             PathTurnThread.thread_face(Part.makeCylinder(5, 10, FreeCAD.Vector(3, 0, 0)), "Face1")  # off the axis
 
     def test_a_custom_thread_is_cut_to_the_minor_diameter_typed(self):
-        operation = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True)
+        operation = self.thread("thread_shoulder", PLAIN)
         operation.Proxy.setThread(operation, "Custom")
         operation.Pitch = IN / 11.5
         operation.MinDiameter = 0.9 * IN
@@ -222,7 +260,7 @@ class ThreadFaceTest(unittest.TestCase):
         self.assertAlmostEqual(operation.MinDiameter.Value, basic_minor(1.0 * IN, IN / 11.5), places=6)
 
     def test_the_face_replaces_a_diameter_held_by_an_expression(self):
-        operation = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True)
+        operation = self.thread("thread_shoulder", PLAIN)
         operation.setExpression("MaxDiameter", "24 mm")
         self.document.recompute()
         self.depths(operation)
@@ -236,28 +274,27 @@ class ThreadFaceTest(unittest.TestCase):
         operation.Pitch = 40  # mm, on a 25.4 mm face
         self.assertIn("too coarse", self.refusal(operation))
 
-    def test_a_thread_is_cut_on_one_face(self):
+    def test_of_several_cylinders_the_largest_is_threaded(self):
         operation = self.thread("thread_od", BLANK)
-        operation.Base = [(self.job.Model.Group[0], (BLANK, RELIEF_FLOOR))]
-        self.assertIn("one face", self.refusal(operation))
+        operation.Base = [(self.job.Model.Group[0], (RELIEF_FLOOR, BLANK))]
+        self.assertAlmostEqual(operation.Proxy.face_diameter(operation), 0.9905 * IN, places=6)
+        self.assertAlmostEqual(self.depths(operation)[1], -1.345, places=6)
 
-    def test_with_no_relief_the_option_is_asked_for(self):
-        message = self.refusal(self.thread("thread_shoulder", PLAIN))
-        self.assertIn("Ends In Material", message)
-
-    def test_with_no_relief_the_thread_stops_short_of_the_shoulder(self):
-        operation = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True)
+    def test_at_a_shoulder_the_tool_stops_just_short_of_it(self):
+        operation = self.thread("thread_shoulder", PLAIN)
         start, final = self.depths(operation)
-        self.assertAlmostEqual(start, 0.25, places=6)
-        # The shoulder is at Z-0.75 and stands 0.15 above the thread: the insert is 0.124 wide there, and
-        # the deepest passes may run 0.031 past the end.
-        self.assertAlmostEqual(final, -0.5916, places=4)
-        self.assertIn(", RUNS OUT AT Z-0.5916, NO RELIEF)", self.post(operation))
-        square = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True, PlungeAngle=0)
-        self.assertAlmostEqual(self.depths(square)[1], -0.6224, places=4)
+        self.assertAlmostEqual(start, 0.0, places=6)
+        self.assertAlmostEqual(final, -0.75 + 0.1 / IN, places=6)  # the shoulder is at Z-0.75: 0.1 mm in front of it
+        # The tool reaches 4 mm, and the deepest passes may run 0.782 mm past the end.
+        begin, end = self.stroke(operation)
+        self.assertAlmostEqual(begin, 0.25, places=6)
+        self.assertAlmostEqual(end, -0.5578, places=4)
+        self.assertIn(", RUNS OUT AT Z-0.5578, NO RELIEF)", self.post(operation))
+        square = self.thread("thread_shoulder", PLAIN, PlungeAngle=0)
+        self.assertAlmostEqual(self.stroke(square)[1], -0.75 + 4.1 / IN, places=4)
 
     def test_the_depths_follow_the_model(self):
-        operation = self.thread("thread_shoulder", PLAIN, EndsInMaterial=True)
+        operation = self.thread("thread_shoulder", PLAIN)
         before = self.depths(operation)[1]
         sketch = self.document.getObject("Profile")
         shoulder = 2  # the sketch's third line; move it from Z-0.75 to Z-1.0
@@ -287,4 +324,4 @@ class ThreadFaceTest(unittest.TestCase):
         self.assertEqual(operation.Base, [])
         self.assertIn("Select the face to thread", self.refusal(operation))
         operation.Proxy.addBase(operation, self.job.Model.Group[0], BLANK)
-        self.assertAlmostEqual(self.depths(operation)[0], 0.375, places=6)
+        self.assertAlmostEqual(self.stroke(operation)[0], 0.305, places=6)

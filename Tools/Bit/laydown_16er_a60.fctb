@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "name": "16ER A60 laydown",
+  "shape": "Threading_Laydown.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "ProfileAngle": "60 deg",
+    "ProfileDistanceX": "0.9 mm",
+    "ProfileDistanceY": "0.7 mm",
+    "TipRadius": "0.06 mm",
+    "ToothHeight": "1.5 mm",
+    "InscribedCircle": "9.525 mm",
+    "Mode": "External",
+    "ToolPost": "Front",
+    "FullProfilePitch": "0 mm"
+  },
+  "attribute": {
+    "description": "Laydown partial-profile insert, 60 degrees, external, right hand: 0.5 to 1.5 mm pitch, 48 to 16 threads per inch. Catalogue sizes; check them against your insert."
+  }
+}

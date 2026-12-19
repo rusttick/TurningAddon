@@ -46,6 +46,7 @@ class ToolBitShapeTurningCustom(ToolBitShape):
         "turn drill",
         "turn grooving",
         "turn threading",
+        "turn threading laydown",
         "turn iso c",
         "turn iso d",
         "turn iso m",

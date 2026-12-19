@@ -105,6 +105,10 @@ The shapes on offer:
   Turn Groove and Part-off. Set **Length** to what your blade reaches.
 - **NTK3R threading**: a Kennametal Top Notch insert for 10 to 44 threads per inch, with its tip radius,
   0.075 mm. Set **Width** to the width of its tooth.
+- **16ER A60, AG60, G60 and 1.5 ISO laydown**: threading inserts that lie flat, drawn as they are: a tooth, the
+  insert's side face on the chuck side, and shoulders beside the tooth. Their sizes are a catalogue's (ISO 13399 PDX,
+  PDY and RE); check them against your insert. The 1.5 ISO is a full-profile insert: it cuts that pitch only, and
+  its shoulders top the crests.
 - **ISO C, D, M, S, T**: 80°, 55°, 86°, square and triangular inserts. They come pointing at
   the chuck and positioned by their tip tangent; set them up as below.
 - **Grooving**, **Threading**, **Drill**, and three free-form **Custom** shapes.
@@ -132,6 +136,16 @@ A threading tool needs **Mode**, Internal for a bar that threads bores and Exter
 **TipRadius**, the radius of the insert's tip. An internal one also needs **Smallest bore**, as a
 boring bar does. Turn Thread works out how deep to cut from the TipRadius, so a thread comes out
 loose or tight if it is wrong. The bundled Threading tool's 0.05 mm is a placeholder.
+
+Its **Width** matters as much: the tool's shape is what keeps it off a shoulder. Turn Thread stops the tool's chuck
+side at Axial Min and its tip short of that by what the shape reaches toward the chuck: half the Width of the plain
+Threading tool, the side face of a laydown insert. The bundled 8 mm is a placeholder. A thread deeper than the
+tooth is tall is refused.
+
+**Zero a threading tool on its chuck side.** The posted file is for the tool's tip. Touch the tool's chuck side on
+the face of the stock and set Z to **plus the tool's reach**, not 0: the tip is then that far in front of the
+face. The file's header gives the number for each threading tool, as `T3 ZERO: TOUCH ITS CHUCK SIDE ON THE FACE,
+SET Z +0.0550`. Set to 0, every thread starts and ends that much farther from the chuck than the file says.
 
 ## 8. Set speed and feed
 
@@ -182,25 +196,32 @@ at the lathe.
 The arrows on that tab take a limit from any point, edge or face you click, in Turn Face and Turn Rough too. The
 number is copied: set it again if the model changes there.
 
-- **Turn Thread** is refused where stock still stands more than 0.5 mm above its face, in the thread's way or too
-  near behind its end: turn the blank to size first, its relief included.
+- **Turn Thread** takes the cylinder to thread, selected on the model. Its limits on the **Containment** tab start
+  as that face's front and back.
+  - **Axial Min is how far the tool may go.** The thread ends in front of it by the tool's reach, in a relief or in
+    material alike; the line on the Operation tab says where. Beside a shoulder the limit starts 0.1 mm in front of
+    the shoulder. A typed limit is taken as it is.
+  - To let the tool run on into a relief, select the relief's faces with the cylinder, or type Axial Min.
+  - It is refused where anything stands above the thread face between Axial Min and the start: a shoulder of the
+    part, or stock that was not turned down, more than 0.5 mm over the face. Turn the blank to size first.
+  - The thread starts the **Run-in** in front of Axial Max.
 - **Turn Long Thread** is for a thread on a part too thin to turn in one go. It needs a threading tool and a turning
   insert in the job, and no Turn Rough or Turn Finish of its own.
   1. Select the thread's face and start it. Set the thread as in Turn Thread.
   2. Set **Section length**, the **Roughing tool** and the **Finishing tool**. One insert for both saves a tool change
      a section. The line at the bottom says where each section and each partial thread ends.
-  3. **Clearance from the bar** is how far a partial thread stops from its section's end, where the bar still stands.
-     At 0 it is what the insert's outline needs. The holder is not known: if it is wider than the insert on the chuck
-     side, type the distance from the insert's tip to that side of the holder, and a little more.
+  3. A partial thread's tool goes as far as the corner the turning insert leaves in front of the bar that still
+     stands, and its thread ends the tool's reach in front of that. Only the tool's shape is known, not its holder:
+     if the holder is nearer the chuck than the insert's side, make the ToolBit as wide as the holder.
   4. Press OK. The steps appear in the job before the operation, and under it in the tree: for each section a Turn
      Rough and a Turn Finish, and for each but the last a Turn Thread. The operation itself is the last thread. Change
      them through this operation's panel; it refuses to run while they differ from what it asks.
   5. The sections turn the bar as far as the back of the thread face. For a relief behind it, put a Turn Groove
-     between the last step and the operation, on the job's Workplan tab. With no relief, turn on **Ends In Material**.
-  6. At the lathe every thread must start from the same Z at the same speed. Do not change or override the spindle
-     speed between them. The threading tool is taken out and put back for every section, and each thread cuts the
-     whole length again: what the tool is off by along Z when it comes back, it takes off one flank. Try it on scrap
-     first: it has not been run on the lathe.
+     between the last step and the operation, on the job's Workplan tab, and add the relief's faces to the thread's.
+  6. At the lathe every thread starts from the same Z at the same speed, and the control cuts each in the groove of
+     the one before. Do not change or override the spindle speed between them. The threading tool is taken out and
+     put back for every section, and each thread cuts the whole length again: what the tool is off by along Z when
+     it comes back, it takes off one flank.
 
 Recompute jobs made with an older version of the addon before posting them.
 

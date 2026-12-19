@@ -3,7 +3,7 @@ import itertools
 
 import pytest
 
-from protolathe.stock import Hollow, Stock, area, outside, shrunk
+from protolathe.stock import Hollow, Stock, area, convex_pieces, is_convex, outside, shrunk
 
 BAR = [(0, -60), (20, -60), (20, 0), (0, 0)]
 TUBE = [(8, -60), (20, -60), (20, 0), (8, 0)]
@@ -138,3 +138,47 @@ def test_a_needle_of_material_is_none():
     needle = [(0.0, -10.0), (20.0, -10.0), (20.0, -10.0 + 1e-7), (0.0, -10.0 + 1e-7)]
     stock = Stock([[(0.0, -60.0), (12.0, -60.0), (12.0, 0.0), (0.0, 0.0)], needle])
     assert stock.outer(-10.0) == 12.0 and stock.outer(-11.0, -9.0) == 12.0 and stock.radius == 12.0
+
+
+def test_an_outline_that_bulges_outward_all_round():
+    assert is_convex(BAR) and is_convex(BAR[::-1]) and is_convex(CONE)
+    assert is_convex([(0, 0), (1, 0), (2, 0), (2, 2), (0, 2)])  # a straight corner
+    assert not is_convex(BLANK)
+    tooth = [(0, 0), (2, 1), (2, 5), (7, 12), (15, -1.6), (2, -1.6), (2, -1)]  # a tip with a shoulder on each side
+    assert not is_convex(tooth) and not is_convex(tooth[::-1])
+
+
+TOOTH = [(0, 0), (2, 1), (2, 5), (7, 12), (15, -1.6), (2, -1.6), (2, -1)]  # a tip with a shoulder on each side
+
+
+# A tooth whose flank, carried on, runs through the far corner of the body: a corner on the line of an ear's new side.
+IN_LINE = [(0, 0), (1, 0.5), (1, 2), (4, 2), (4, -2), (1, -2), (1, -0.5)]
+
+
+@pytest.mark.parametrize("outline", [BAR, CONE, BLANK, TOOTH, TOOTH[::-1], IN_LINE, IN_LINE[::-1]])
+def test_an_outline_is_its_convex_pieces(outline):
+    pieces = convex_pieces(outline)
+    assert sum(abs(area(piece)) for piece, _ in pieces) == pytest.approx(abs(area(outline)), abs=1e-9)
+    for piece, own in pieces:
+        assert is_convex(piece) and len(own) == len(piece)
+    # Every side of the outline is the own side of one piece, and no other side of a piece is.
+    sides = {frozenset(pair) for pair in zip(outline, [*outline[1:], outline[0]], strict=True)}
+    found = [frozenset((piece[i], piece[(i + 1) % len(piece)])) for piece, own in pieces for i, is_own in enumerate(own)
+             if is_own]
+    assert len(found) == len(set(found)) and set(found) <= sides
+    if is_convex(outline):
+        assert len(pieces) == 1 and all(pieces[0][1])
+
+
+def test_the_pieces_of_a_tooth_are_few():
+    assert len(convex_pieces(TOOTH)) <= 4
+    with pytest.raises(ValueError):
+        convex_pieces([(0, 0), (1, 1)])
+
+
+def test_a_piece_is_shrunk_on_its_own_sides_only():
+    square = [(0, 0), (4, 0), (4, 4), (0, 4)]
+    assert sorted(shrunk(square, 1, [True, False, False, False])) == [(0, 1), (0, 4), (4, 1), (4, 4)]
+    assert shrunk(square, 1, [False] * 4) == square
+    assert shrunk(square, 3, [True, False, True, False]) == []  # nothing of it is left, and nothing is the answer
+    assert shrunk(square, 3) == square  # a whole outline that small stays as it is

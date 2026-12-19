@@ -280,9 +280,18 @@ class Engine:
 		original, hull = _area(points), _area(convex)
 		if hull <= 1e-12:
 			raise ValueError("Profile has no area")
+		pieces = [convex]
 		if abs(original - hull) > max(1e-8, 1e-6 * max(original, hull)):
-			raise ValueError("Only a single convex profile is supported")
+			# A tooth with shoulders beside it, or an insert in its holder: the sweep of an outline is the
+			# hull of its two ends only where it bulges outward all round, so it is cut with as its convex
+			# pieces, one after the other along the same move.
+			from protolathe.stock import convex_pieces
+			try:
+				pieces = [_hull(piece) for piece, _ in convex_pieces(points)]
+			except ValueError as error:
+				raise ValueError("Only a single closed profile that does not cross itself is supported") from error
 		self.tool = np.array(convex)
+		self.pieces = [np.array(piece) for piece in pieces]
 		self._lastPosition = None
 
 	def setOperation(self, operationId):
@@ -317,8 +326,12 @@ class Engine:
 			self.reportPerformance()
 
 	def cut(self, start, end):
-		''' remove the revolved convex hull of the tool at start and end; returns changed slices '''
-		polygon = np.array(_hull([tuple(p) for p in np.vstack((self.tool + start, self.tool + end))]))
+		''' remove what the tool sweeps from start to end, revolved; returns changed slices '''
+		return sum(self._cut(piece, start, end) for piece in self.pieces)
+
+	def _cut(self, tool, start, end):
+		''' remove the revolved convex hull of one convex piece of the tool at start and end '''
+		polygon = np.array(_hull([tuple(p) for p in np.vstack((tool + start, tool + end))]))
 		first = max(0, math.ceil((polygon[:, 1].min() - self.z0) / self.dz - 0.5))
 		last = min(self.slices - 1, math.floor((polygon[:, 1].max() - self.z0) / self.dz - 0.5))
 		if last < first:

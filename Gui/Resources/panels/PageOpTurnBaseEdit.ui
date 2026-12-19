@@ -450,16 +450,6 @@
      </property>
     </widget>
    </item>
-   <item row="22" column="0" colspan="2">
-    <widget class="QCheckBox" name="endsInMaterial">
-     <property name="text">
-      <string>Ends In Material</string>
-     </property>
-     <property name="visible">
-      <bool>false</bool>
-     </property>
-    </widget>
-   </item>
    <item row="23" column="0" colspan="2">
     <widget class="QLabel" name="threadFace">
      <property name="text">

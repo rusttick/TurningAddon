@@ -116,7 +116,7 @@ class AfterThreadTest(unittest.TestCase):
 
     def test_the_move_out_is_an_event_on_a_bar_of_the_threads_size(self):
         # With nothing to go round it would go back to where it came from, and the control would leave it out.
-        operation = self.thread(bar((20, 30)), 20, stock=0.0, EndsInMaterial=True)
+        operation = self.thread(bar((20, 30)), 20, stock=0.0)
         set_limit(operation, "FinalDepth", -15)
         self.document.recompute()
         text = self.post(operation)

@@ -6,8 +6,9 @@ Run from the repository root:
     freecadcmd Tools/make_shapes.py
 
 The inserts share one parametric model, Iso_D.fcstd, with another corner angle and another table
-of ISO sizes. The trigon has its own outline besides. This writes each variant next to it in
-Tools/Shape/ and checks the result. Regenerate only when this script or Iso_D.fcstd changes.
+of ISO sizes. The trigon has its own outline besides. The laydown threading insert is made from
+Threading.fcstd, with an outline of its own. This writes each variant next to its source in
+Tools/Shape/ and checks the result. Regenerate only when this script or a source changes.
 SHAPES="Iso_W" in the environment rebuilds only that one.
 """
 
@@ -186,7 +187,190 @@ def scrub(path):
                     raise RuntimeError(f"{os.path.basename(path)} ({member}) contains '{text}'")
 
 
+# ---------------------------------------------------------------------------------------------
+# A laydown threading insert: a tooth ground into one corner of a triangular insert that lies flat.
+#
+# Seen from above, one side of the triangle faces the chuck, square to the spindle axis. The tooth's
+# tip is ProfileDistanceX from that side (ISO 13399 PDX: how near the thread can come to a shoulder)
+# and ProfileDistanceY behind the corner the triangle would have (PDY). Beside the tooth the insert
+# has shoulders, ToothHeight above the tip: on the chuck side as far as the side face, on the other
+# side until the triangle's own edge falls away. A partial-profile insert's flank runs into the side
+# face, and its ToothHeight is where it does; a full-profile insert's shoulders are at the depth of
+# its thread and top the crests. Dimensions and drawing: Tungaloy, TungThread catalogue, "60 degree
+# thread angle" and "ISO metric" insert pages.
+
+LAYDOWN_SOURCE = os.path.join(HERE, "Shape", "Threading.fcstd")
+LAYDOWN_GAP = "0.01 mm"  # the least width of the chuck-side shoulder: the outline keeps its corners at any size
+# name: (default in mm, what it is)
+LAYDOWN_SIZES = {
+    "ProfileDistanceX": (1.6, ("From the tip to the side of the insert that faces the chuck (ISO 13399 PDX). "
+                              "The thread can come no nearer a shoulder.")),
+    "ProfileDistanceY": (1.2, "How far the tip lies behind the corner the insert's triangle would have (ISO 13399 PDY)."),
+    "ToothHeight": (2.75, ("From the tip up to the shoulders beside the tooth. A full-profile insert's is the depth "
+                          "of its thread; a partial-profile insert's flank runs into the side face.")),
+    "InscribedCircle": (9.525, "The insert's inscribed circle (IC): 9.525 mm for size 16."),
+    "FullProfilePitch": (0.0, ("The one pitch a full-profile insert cuts, whose shoulders top the crests. 0 for a "
+                              "partial-profile insert, which cuts a range of pitches.")),
+}
+# What the catalogue gives for size 16, external, right hand: PDX, PDY, tip radius, and for a full profile the pitch.
+LAYDOWN_INSERTS = {
+    "16ER A60": (0.9, 0.7, 0.06, None),
+    "16ER AG60": (1.6, 1.2, 0.06, None),
+    "16ER G60": (1.6, 1.2, 0.22, None),
+    "16ER 1.5 ISO": (0.9, 0.7, 0.19, 1.5),
+}
+THREAD_DEPTH = 0.6134  # pitches: an ISO metric external thread, crest to root
+
+
+def laydown_corners():
+    """The outline's sharp corners as (height above the tip, along the axis) expressions; the chuck is at minus.
+
+    The tip's own corner is sharp here and rounded afterwards, so it lies under the rounded tip.
+    """
+    a = "<<Attributes>>."
+    half = f"{a}ProfileAngle / 2"
+    side = f"({a}ToolPost == {a}Mode ? 1 : -1)"  # the sketch is turned half round for a bore or a rear post
+    sharp = f"-{a}TipRadius * (1 / sin({half}) - 1)"
+    height = f"min({a}ToothHeight; {sharp} + ({a}ProfileDistanceX - {LAYDOWN_GAP}) / tan({half}))"
+    flank = f"(({height}) - ({sharp})) * tan({half})"
+    corner = f"-{a}ProfileDistanceY"  # the corner the triangle would have
+    edge = f"{a}InscribedCircle * sqrt(3)"
+    chuck = f"-{a}ProfileDistanceX"
+    return [
+        (sharp, None),
+        (height, flank),
+        (height, f"{chuck} + (({height}) - ({corner})) / tan(30 deg)"),
+        (f"{corner} + {edge} / 2", f"{chuck} + 1.5 * {a}InscribedCircle"),
+        (f"{corner} + {edge}", chuck),
+        (height, chuck),
+        (height, f"-({flank})"),
+    ], side
+
+
+def build_laydown(name="Threading_Laydown"):
+    document = FreeCAD.openDocument(LAYDOWN_SOURCE)
+    bag, sketch, pad, body = (document.getObject(n) for n in ("Attributes", "Profile", "Blank", "Body"))
+    status = bag.getPropertyStatus("Width")
+    for path, _ in list(sketch.ExpressionEngine):
+        if path.startswith(".Constraints"):
+            sketch.setExpression(path, None)
+    sketch.deleteAllGeometry()
+    for path in ("Diameter", "CheckWidth", "CheckRadius"):
+        bag.setExpression(path, None)
+    for old in ("Width", "CheckWidth"):
+        bag.removeProperty(old)
+    for size, (default, text) in LAYDOWN_SIZES.items():
+        bag.addProperty("App::PropertyLength", size, "Shape", text)
+        setattr(bag, size, default)
+        bag.setPropertyStatus(size, status)
+    bag.TipRadius = 0.06
+    bag.setDocumentationOfProperty("TipRadius", "Radius of the tooth's tip (ISO 13399 RE).")
+    bag.setDocumentationOfProperty("Diameter", "CAM diameter derived from the inscribed circle.")
+    bag.setExpression("Diameter", "InscribedCircle")
+    bag.setExpression("CheckRadius", "TipRadius > 0 mm ? (2 * TipRadius < ProfileDistanceX ? 1 : 0) : 0")
+    for check, text, rule in (
+            ("CheckDistance", ("The tip must lie inside the insert: both profile distances positive, and "
+                              "smaller than the inscribed circle."),
+             ("ProfileDistanceX > 0 mm ? (ProfileDistanceY > 0 mm ? (ProfileDistanceX < InscribedCircle ? "
+             "(ProfileDistanceY < InscribedCircle ? 1 : 0) : 0) : 0) : 0")),
+            ("CheckHeight", "The tooth must stand above its tip's radius.", "ToothHeight > TipRadius")):
+        bag.addProperty("App::PropertyBool", check, "Validation", text)
+        bag.setPropertyStatus(check, bag.getPropertyStatus("CheckAngle"))
+        bag.setExpression(check, rule)
+    body.Label = "Turn Threading Laydown"
+    document.recompute()
+
+    corners, side = laydown_corners()
+    texts = [(x, "0 mm" if y is None else f"{side} * ({y})") for x, y in corners]
+    points = [FreeCAD.Vector(*(sketch.evalExpression(text).Value for text in corner), 0) for corner in texts]
+    for index, point in enumerate(points):
+        sketch.addGeometry(Part.LineSegment(point, points[(index + 1) % len(points)]), False)
+    for index in range(len(points)):
+        sketch.addConstraint(Sketcher.Constraint("Coincident", index, 2, (index + 1) % len(points), 1))
+    for index, (corner, point) in enumerate(zip(texts, points)):
+        for axis, text, value in zip("XY", corner, point):
+            if index == 0 and axis == "Y":
+                sketch.addConstraint(Sketcher.Constraint("PointOnObject", 0, 1, -1))  # the tip is on the tool's own axis
+                continue
+            number = sketch.addConstraint(Sketcher.Constraint("Distance" + axis, index, 1, value))
+            sketch.renameConstraint(number, f"Corner{index}{axis}")
+            sketch.setExpression(f".Constraints.Corner{index}{axis}", text)
+    document.recompute()
+    if sketch.solve() != 0 or not sketch.FullyConstrained:
+        raise RuntimeError("the laydown insert's sketch is not fully constrained")
+
+    tip = points[0]
+    names = [f"Edge{number}" for number, edge in enumerate(pad.Shape.Edges, 1)
+             if abs(edge.tangentAt(edge.FirstParameter).y) > 0.999
+             and math.hypot(edge.CenterOfMass.x - tip.x, edge.CenterOfMass.z - tip.y) < 1e-6]
+    if len(names) != 1:
+        raise RuntimeError(f"{len(names)} edges found at the tip, wanted 1")
+    fillet = body.newObject("PartDesign::Fillet", "Tip")
+    fillet.Base = (pad, names)
+    fillet.setExpression("Radius", "<<Attributes>>.TipRadius")
+    body.Tip = fillet
+    document.recompute()
+
+    check_laydown(document, bag, body)
+    path = os.path.join(HERE, "Shape", name + ".fcstd")
+    if os.path.exists(path):
+        os.remove(path)
+    document.saveAs(path)
+    FreeCAD.closeDocument(document.Name)
+    scrub(path)
+    print(f"ok   {name}: {' , '.join(LAYDOWN_INSERTS)}", flush=True)
+
+
+def laydown_tooth_height(distance, radius, pitch, angle=60.0):
+    """A catalogue insert's ToothHeight in mm: the depth of a full profile's thread, else where the flank meets the side."""
+    if pitch:
+        return THREAD_DEPTH * pitch
+    half = math.radians(angle / 2)
+    return distance / math.tan(half) - radius * (1 / math.sin(half) - 1)
+
+
+def check_laydown(document, bag, body):
+    """Every catalogue insert must make one valid solid with its tip, its side face and its shoulders where they belong."""
+    kept = {name: getattr(bag, name) for name in ("TipRadius", "Mode", "ToolPost", *LAYDOWN_SIZES)}
+    for label, (distance, setback, radius, pitch) in LAYDOWN_INSERTS.items():
+        height = laydown_tooth_height(distance, radius, pitch)
+        for mode, post in (("External", "Front"), ("Internal", "Front"), ("External", "Rear")):
+            bag.ProfileDistanceX, bag.ProfileDistanceY, bag.TipRadius, bag.ToothHeight = distance, setback, radius, height
+            bag.Mode, bag.ToolPost = mode, post
+            document.recompute()
+            if (any("Invalid" in obj.State for obj in document.Objects) or len(body.Shape.Solids) != 1
+                    or not body.Shape.isValid()):
+                raise RuntimeError(f"{label}, {mode}, {post}: the model does not recompute")
+            if not all(getattr(bag, name) for name in bag.PropertiesList if bag.getGroupOfProperty(name) == "Validation"):
+                raise RuntimeError(f"{label}: a check of its sizes fails")
+            segments = PathTurnAddonHelpers.getToolSegments(body.Shape)
+            up = 1 if mode == "External" and post == "Front" else -1  # which way the insert's body lies from its tip
+            points = [(up * point.X, point.Z) for segment in segments for point in (segment.start, segment.end)]
+            tips = [s for s in segments if s.bulge]
+            if len(tips) != 1 or abs(tips[0].getRadius() - radius) > 1e-4:
+                raise RuntimeError(f"{label}: no single tip of radius {radius}")
+            lowest = min(x for x, _ in points)
+            box = tips[0].Boundbox()
+            if abs(min(up * box.XMin, up * box.XMax)) > 1e-4 and abs(lowest) > 2 * radius:
+                raise RuntimeError(f"{label}: the tip is not at the tool's reference point")
+            if abs(min(z for _, z in points) + distance) > 1e-4:
+                raise RuntimeError(f"{label}, {mode}, {post}: the side face is not {distance} from the tip toward the chuck")
+            shoulders = sorted(z for x, z in points if abs(x - min(height, laydown_tooth_height(distance, radius, None))) < 0.02)
+            if len(shoulders) < 4 or shoulders[-1] < distance:
+                raise RuntimeError(f"{label}: no shoulder beside the tooth at {height:.3f}")
+            if len(segments) != 8:  # the tip, two flanks, two shoulders, the side face and the triangle's two far edges
+                raise RuntimeError(f"{label}: {len(segments)} edges, wanted 8")
+    for name, value in kept.items():
+        setattr(bag, name, value)
+    document.recompute()
+
+
+OTHERS = {"Threading_Laydown": build_laydown}
+
 only = os.environ.get("SHAPES", "").split()
 for shape, definition in SHAPES.items():
     if not only or shape in only:
         build(shape, *definition)
+for shape, make in OTHERS.items():
+    if not only or shape in only:
+        make()

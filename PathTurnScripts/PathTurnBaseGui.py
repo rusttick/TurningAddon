@@ -69,23 +69,6 @@ class SnapGate(PathSelection.PathBaseGate):
         return bool(sub) and hasattr(obj, "Shape") and sub.startswith(("Vertex", "Edge", "Face"))
 
 
-class ThreadFaceGate(SnapGate):
-    """Lets through what a thread can be cut on, a cylinder about the spindle axis, and points and edges for limits."""
-
-    def allow(self, doc, obj, sub):
-        from .PathTurnThread import thread_face
-
-        if not super().allow(doc, obj, sub):
-            return False
-        if not sub.startswith("Face"):
-            return True
-        try:
-            thread_face(obj.Shape, sub)
-        except ValueError:
-            return False
-        return True
-
-
 class GrooveFaceGate(PathSelection.PathBaseGate):
     """Lets through what can be the floor of a groove: a cylinder about the spindle axis, outside or in a bore."""
 
@@ -106,7 +89,8 @@ def snapselect():
 
 
 def threadselect():
-    FreeCADGui.Selection.addSelectionGate(ThreadFaceGate())
+    # Any face: the cylinder the thread is cut on, and the faces beside it that stretch its limits.
+    FreeCADGui.Selection.addSelectionGate(SnapGate())
 
 
 def grooveselect():
@@ -114,7 +98,7 @@ def grooveselect():
 
 
 def _select_with_turning_fallback(op):
-    if op == "TurnThread":
+    if op in ("TurnThread", "TurnLongThread"):
         return threadselect
     if op == "TurnGroove":
         return grooveselect

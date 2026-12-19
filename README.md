@@ -35,8 +35,9 @@ Checked: the addon's programs have cut metal.
   than 0.050 in on its way back. Its move out beside the stock afterwards has not been seen at the lathe
 - [x] **Turn Thread, ending in material** with no relief: the thread fades out
 - [ ] **Turn Thread, in a bore.** Run in the air; not cut
-- [ ] **Turn Long Thread,** a thread turned and cut a section at a time. Not run at the lathe: that the control cuts
-  each thread in the groove of the one before is from its manual
+- [ ] **Turn Long Thread,** a thread turned and cut a section at a time. A thread was cut that way with the
+  operations set up by hand, and each thread fell in the groove of the one before; the operation itself has not
+  been run at the lathe
 - [ ] **Turn Drill.** Not run at the lathe, and its posted file has no automatic test
 - [ ] **Turn Part**, parting off. Not run at the lathe, and its posted file has no automatic test
 
@@ -131,14 +132,18 @@ Each panel explains its settings, with a diagram, at the bottom of every tab.
 
 ## Threading
 
-- **The face.** Turn Thread takes one plain cylinder or bore. The model gives the start and the end of the thread.
+- **The face.** Turn Thread takes a plain cylinder or bore. Its front and back are the limits, Axial Max and Axial
+  Min, until you type others or add faces to stretch them.
 - **The thread.** The panel offers the Unified or ISO metric size nearest the face, its pitches and its classes: 2A or
   6g outside and 2B or 6H in a bore, unless you choose another. A typed size or pitch makes a special thread. Custom
   takes a pitch and a minor diameter.
 - **The depth** comes from the middle of the class's pitch diameter and the insert's **TipRadius**. If the TipRadius
   is wrong, the thread comes out loose or tight.
-- **The end.** A thread ends in the middle of the relief behind its face. With no relief, turn on **Ends In
-  Material**: the thread fades out.
+- **The end.** Axial Min is how far the tool may go. Its tip, and the thread, stop short of that by what the tool's
+  shape reaches toward the chuck, in a relief or in material alike; in material the thread fades out. Nothing may
+  stand above the thread face between Axial Min and the start: a shoulder, or stock not yet turned down.
+- **The tool's shape counts.** A plain tooth, or a laydown insert with its side face and shoulders. Zero the tool by
+  touching its chuck side on the face of the stock and setting Z to plus its reach, which the file's header gives.
 - **The passes.** The file gives the control the whole thread as one event, and the control divides the depth between
   the **Passes** (1 to 99) so that each removes the same volume. The first pass is the deepest: about a third of the
   depth with 8 passes, a quarter with 16. **Spring Passes** follow at full depth.
@@ -146,8 +151,7 @@ Each panel explains its settings, with a diagram, at the bottom of every tab.
 - **A thread too long and thin to turn in one go:** Turn Long Thread, with the same settings and a **Section length**.
   It roughs and finishes one section of the bar, cuts the thread that far, and goes on to the next: the thread is cut
   again from its start each time, as far as the bar has been turned. Its steps are ordinary operations, listed under
-  it in the job. Each partial thread stops short of the bar that still stands, by what the insert's outline needs or
-  the **Clearance** you type. A stock still standing in a thread's way is refused, in Turn Thread too.
+  it in the job. Each partial thread's tool stops at the corner in front of the bar that still stands.
 
 ### The pitch in the file
 

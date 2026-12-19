@@ -7,7 +7,7 @@ the thread again from its start. What is cut is never far from bar that still st
 FreeCAD gives an operation one tool, and this takes three. So the operation is the thread itself, cut to its
 end as Turn Thread cuts it, and the steps before that are operations of their own, which it keeps in the job
 just before itself: for each section a Turn Rough and a Turn Finish between two depths, and for each but the
-last a Turn Thread that ends in material, short of the bar. `sync` makes them what the settings ask for. The
+last a Turn Thread whose tool stops short of the bar. `sync` makes them what the settings ask for. The
 operation refuses to run while they are not.
 
 Every one of those threads has the thread's own start, spindle speed and passes, so the control cuts it in the
@@ -85,7 +85,6 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
     def _addSectionProperties(obj):
         for name, default, tip in (
                 ("SectionLength", 25.0, "How much of the bar is turned down and threaded at a time"),
-                ("SectionClearance", 0.0, "How far a partial thread stops from its section's end; 0: what the insert needs"),
                 ("DepthOfCut", 1.0, "Depth of cut of the roughing passes")):
             if not hasattr(obj, name):
                 obj.addProperty("App::PropertyLength", name, "Sections", FreeCAD.Qt.translate("PathTurn", tip))
@@ -120,23 +119,11 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
         except RuntimeError as error:
             raise ValueError(f"T{controller.ToolNumber}: {error}") from error
 
-    def clearance(self, obj):
-        """How far a partial thread stops from the end of its section, and what the insert's outline needs.
-
-        The bar stands at the end of a section, and the turning inserts leave a corner as wide as their nose in
-        front of it. What the threading insert needs is its room from a shoulder as high as the stock, measured
-        from that corner. A typed clearance replaces it, and may not be less.
-        """
-        found = self.thread_length(obj)
-        corner = max((self._nose(controller) for controller in (obj.RoughController, obj.FinishController)
-                      if controller is not None and turns(controller.Tool)), default=0.0)
-        needed = self.room_from(obj, found.face, helpers.getStock(obj).XMax) + corner
-        typed = obj.SectionClearance.Value
-        if 0 < typed < needed - NEAR_ENOUGH:
-            raise ValueError(translate(
-                "Clearance, {typed}, is less than the insert's outline needs from bar that stands as high as the "
-                "stock: {needed}.").format(typed=_length(typed), needed=_length(needed)))
-        return (typed if typed > 0 else needed), needed
+    def corner(self, obj):
+        """How far in front of a section's end the bar starts to stand: the turning inserts leave a corner there,
+        as wide as the larger of their noses. A partial thread's tool goes no farther than that."""
+        return max((self._nose(controller) for controller in (obj.RoughController, obj.FinishController)
+                    if controller is not None and turns(controller.Tool)), default=0.0)
 
     def plan(self, obj):
         """The sections, front to back. ValueError says what is missing or cannot be."""
@@ -152,17 +139,18 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
         length, least = obj.SectionLength.Value, LEAST_THREAD * obj.Pitch.Value
         if length <= 0:
             raise ValueError(translate("Set Section Length."))
-        clearance, _ = self.clearance(obj)
+        short = self.corner(obj) + self.past_tip(obj, found.face)  # of a section's end, a partial thread's tip
         try:
-            return sections(found.face.front, found.face.back, length, clearance, least)
+            return sections(found.face.front, found.face.back, length, short, least)
         except ValueError as error:
             raise ValueError(translate(
-                "Section Length, {length}, is too short. Each partial thread stops {clearance} short of the bar "
-                "that still stands, and a section must add {least} of thread.").format(
-                    length=_length(length), clearance=_length(clearance), least=_length(least))) from error
+                "Section Length, {length}, is too short. Each partial thread ends {short} short of its section, "
+                "where the bar still stands, and a section must add {least} of thread.").format(
+                    length=_length(length), short=_length(short), least=_length(least))) from error
 
     def stroke_start(self, obj):
-        """Where the thread's stroke begins: typed, or what the face gives. Every partial thread begins there too."""
+        """The thread's Axial Max: typed, or what the faces give. Every partial thread has it too, and so begins
+        where the thread itself does."""
         if "StartDepth" not in dict(obj.ExpressionEngine):
             return obj.StartDepth.Value
         depths = self.face_depths(obj)
@@ -191,17 +179,17 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
         start = self.stroke_start(obj)
         thread = {name: _number(getattr(obj, name)) for name in COPIED}
         thread.update(ThreadStandard=str(obj.ThreadStandard), ThreadSize=obj.ThreadSize, ThreadClass=obj.ThreadClass,
-                      Pitch=obj.Pitch.Value, EndsInMaterial=True)
+                      Pitch=obj.Pitch.Value)
         if thread["ThreadStandard"] == "Custom":
             thread["MinDiameter"] = obj.MinDiameter.Value
-        steps = []
+        steps, corner = [], self.corner(obj)
         for number, one in enumerate(plan, 1):
             front = None if number == 1 else one.front
             at_shoulder = shoulder and number == len(plan)
             steps.append(Step("Rough", number, rough, front, one.back, {"PassOffset": obj.DepthOfCut.Value}))
             steps.append(Step("Finish", number, finish, front, one.back if at_shoulder else one.back + nose))
-            if one.thread_end is not None:
-                steps.append(Step("Thread", number, obj.ToolController, start, one.thread_end, thread))
+            if one.thread_end is not None:  # its tool goes as far as the corner in front of the bar
+                steps.append(Step("Thread", number, obj.ToolController, start, one.back + corner, thread))
         return steps
 
     def _settle(self, obj, child, step, write):
@@ -340,7 +328,6 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
         """What the sections are, in a line for the task panel; or what is missing."""
         try:
             plan = self.plan(obj)
-            clearance, needed = self.clearance(obj)
         except (ValueError, RuntimeError) as error:
             return str(error)
         if len(plan) == 1:
@@ -348,12 +335,10 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
                              "Finish, then the thread.")
         text = translate(
             "{count} sections. The bar is turned to Z {backs}, each time followed by the thread: to Z {ends}, then "
-            "to its end. A partial thread stops {clearance} short of its section's end, where the bar still stands").format(
+            "to its end. A partial thread's tool stops {corner} short of its section's end, where the bar still "
+            "stands; its holder is not checked.").format(
                 count=len(plan), backs=", Z ".join(_length(one.back) for one in plan),
-                ends=", Z ".join(_length(one.thread_end) for one in plan[:-1]), clearance=_length(clearance))
-        text += (translate(": what the insert's outline needs. Its holder is not checked.") if clearance <= needed + SAME
-                 else translate("; the insert's outline needs {needed}. Its holder is not checked.").format(
-                     needed=_length(needed)))
+                ends=", Z ".join(_length(one.thread_end) for one in plan[:-1]), corner=_length(self.corner(obj)))
         changes = 3 if obj.RoughController != obj.FinishController else 2
         return text + " " + translate("{changes} tool changes.").format(changes=changes * len(plan))
 
@@ -369,7 +354,7 @@ class ObjectTurnLongThread(PathTurnThread.ObjectTurnThread):
 
 
 def SetupProperties():
-    return [*PathTurnThread.SetupProperties(), "SectionLength", "SectionClearance", "DepthOfCut"]
+    return [*PathTurnThread.SetupProperties(), "SectionLength", "DepthOfCut"]
 
 
 def Create(name, obj=None, parentJob=None):

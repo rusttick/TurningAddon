@@ -159,15 +159,11 @@ FIELDS = {
             "29.5 degrees goes down one flank, so one edge of the insert does most of the cutting.\n"
             "0 goes straight in and cuts with both."),
         "runIn": translate(
-            "How far in front of the part the thread starts, in pitches. The slide needs that much travel to "
+            "How far in front of Axial Max the thread starts, in pitches. The slide needs that much travel to "
             "come up to speed, or the first threads have the wrong pitch."),
         "runOut": translate(
             "How far the thread runs past the back of the part, in pitches, where the bore goes through.\n"
             "Keep the chuck and any stock behind the part clear of it."),
-        "endsInMaterial": translate(
-            "Turn on when there is no relief for the thread to end in. The insert pulls straight out of solid "
-            "material and the thread runs out there.\n"
-            "Off, a face with no relief behind it is refused."),
     },
 }
 
@@ -176,10 +172,6 @@ FIELDS["TurnLongThread"] = {
     "sectionLength": translate(
         "How much of the bar is turned down and threaded at a time. Shorter sections keep the cut nearer the bar "
         "that still stands, and take more tool changes."),
-    "sectionClearance": translate(
-        "How far each partial thread stops from the end of its section, where the bar still stands.\n"
-        "0 takes what the insert's outline needs. The holder is not known: where it is wider than the insert on "
-        "the chuck side, type the distance from the insert's tip to that side, and a little more."),
     "depthOfCut": translate("The depth of each roughing pass, on the radius."),
     "roughTool": translate("The insert that roughs each section. It is one of the job's turning tools."),
     "finishTool": translate(
@@ -279,8 +271,19 @@ FACES_FIELDS = {
 }
 
 
+THREAD_FACE_FIELDS = {
+    "baseList": translate("The faces of this thread. It is cut on the largest cylinder among them, or in a bore on the "
+                          "smallest; the others only say how far the tool may go."),
+    "addBase": translate("Add the faces selected in the 3D view. Hold Ctrl to select several."),
+    "deleteBase": translate("Take the faces marked in the list off this operation."),
+    "clearBase": translate("Take all the faces off."),
+}
+
+
 def face_fields(operation):
     """The tooltips of the page that holds an operation's faces."""
+    if operation in ("TurnThread", "TurnLongThread"):
+        return THREAD_FACE_FIELDS
     return FACES_FIELDS if operation == "TurnFinish" else FACE_FIELDS
 
 
@@ -377,10 +380,13 @@ OPERATIONS = {
         "Controller's maximum.</p>"), "partoff"),
     "TurnThread": TabHelp(translate(
         "<p>Cuts a straight thread on the outside diameter chosen on the Thread Face tab. The face gives the "
-        "major diameter, the start and the end. The size, pitch and class here, with the TipRadius of the "
-        "threading insert, give the depth.</p>"
-        "<p>The file tells the control the thread, and the control plans the passes. Check the result with a "
-        "gauge or wires.</p>"), "thread_od"),
+        "major diameter. The size, pitch and class here, with the TipRadius of the threading insert, give the "
+        "depth.</p>"
+        "<p>The Containment tab says how far the tool may go: <b>Axial Min</b> is where its chuck side stops. Its "
+        "tip, and so the thread, stops short of that by what the tool reaches toward the chuck. The line that starts "
+        "<b>Thread face</b> says where. The thread runs out there, in a relief or in material alike.</p>"
+        "<p><b>Zero the tool on its chuck side:</b> touch that side on the face of the stock and set Z to plus the "
+        "tool's reach, which the file's header gives. The file is for the tool's tip.</p>"), "thread_od"),
     "TurnLongThread": TabHelp(translate(
         "<p>For a thread on a part too long and thin to turn in one go. The bar is roughed and finished one "
         "<b>Section length</b> at a time, and after each section the thread is cut from its start as far as that "
@@ -388,14 +394,17 @@ OPERATIONS = {
         "<p>The thread is set here as in Turn Thread. The steps are operations of their own in the job, under this "
         "one in the tree: a Turn Rough and a Turn Finish for each section and a Turn Thread for each but the last. "
         "This operation is the last thread, to its end. Change the steps here, not in their own panels.</p>"
-        "<p>Every one of the threads starts at the same Z and speed, so that the control cuts in the groove it cut "
-        "before: its manual says so of a thread that is run again. <b>Try it on scrap first</b>, and do not change "
-        "or override the spindle speed between the threads.</p>"), "thread_od"),
+        "<p>Every one of the threads starts at the same Z and speed, and the control cuts each in the groove of the "
+        "one before. <b>Do not change or override the spindle speed between the threads.</b> The threading tool is "
+        "taken out and put back for every section: what it is off by along Z when it comes back, it takes off one "
+        "flank.</p>"), "thread_od"),
     "TurnThread/Internal": TabHelp(translate(
         "<p>Cuts a straight thread in the bore chosen on the Thread Face tab. The bore is the minor diameter, "
         "so bore it to size first. The size, pitch and class here, with the TipRadius of the threading insert, "
         "give how far out the thread is cut.</p>"
-        "<p>Where the bore goes through, the thread runs past the back of the part by <b>Run-out</b>.</p>"),
+        "<p><b>Axial Min</b> on the Containment tab is where the tool's chuck side stops; its tip stops short of "
+        "that by the tool's reach. Where the bore goes through, the thread runs past the back of the part by "
+        "<b>Run-out</b>, and the tool farther.</p>"),
         "thread_id"),
 }
 
@@ -435,9 +444,13 @@ CONTAINMENT = {
         "<p>The cut runs from Radial Max in to Radial Min. Both are radii, not diameters; a Radial Min of 0 cuts "
         "right through.</p>"),
     "TurnThread": translate(
-        "<p>Where the thread starts and ends, as Z positions. The face on the Thread Face tab sets both, and they "
-        "follow the model: Axial Max includes the run-in, and Axial Min is in the relief or past the back. Type a "
-        "value to overrule the face.</p>"),
+        "<p>How far the tool may go, as Z positions. They start as the front and the back of the faces on the Thread "
+        "Face tab and follow the model; type a value to overrule them.</p>"
+        "<p><b>Axial Min</b> is where the tool's chuck side stops. The thread ends in front of it by what the tool "
+        "reaches toward the chuck from its tip. Beside a shoulder it starts out 0.1 mm in front of the shoulder. "
+        "Nothing may stand above the thread face between Axial Min and the start: the operation is refused if the "
+        "part or the stock does.</p>"
+        "<p>The thread starts the Run-in in front of <b>Axial Max</b>.</p>"),
 }
 
 CONTAINMENT["TurnLongThread"] = CONTAINMENT["TurnThread"]
@@ -499,7 +512,9 @@ def face_tab(operation="TurnThread"):
             "<p>The groove must be modelled, with a wall on both sides, in an outside diameter or in a bore. One "
             "operation cuts one groove. After adding it, recompute Turn Rough: it then leaves this groove alone.</p>"), "groove")
     return TabHelp(translate(
-        "<p>A thread is cut on one plain cylinder of the model: an outside diameter, or a bore. Select it in the "
-        "3D view and press <b>Use Selected Face</b>. The model stays plain: a helix is never modelled.</p>"
-        "<p>The thread needs somewhere to end. Model a relief behind it, deeper than the thread, or turn on Ends "
-        "In Material on the Operation tab. A bore that goes right through needs neither.</p>"), "thread_face")
+        "<p>A thread is cut on a plain cylinder of the model: an outside diameter, or a bore. Select it in the 3D "
+        "view and press <b>Add Faces</b>. The model stays plain: a helix is never modelled.</p>"
+        "<p>The faces give the limits. To let the tool run on into a relief, add the relief's faces as well: the "
+        "thread stays on the largest cylinder, or in a bore on the smallest, and the others only stretch how far the "
+        "tool may go. With the cylinder alone the tool stops at its end, and the thread a tool's reach in front of "
+        "that.</p>"), "thread_face")

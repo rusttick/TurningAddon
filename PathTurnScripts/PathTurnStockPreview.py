@@ -10,7 +10,7 @@ from liblathe.base.segmentgroup import StockPreview
 
 from PathTurnSimulation.dexel.motion import thread_rings
 
-from protolathe.stock import Stock, outside, shrunk
+from protolathe.stock import Stock, convex_pieces, is_convex, outside, shrunk
 
 from . import PathTurnAddonHelpers as helpers
 from .PathTurnToolBit import post_from_parameters
@@ -130,7 +130,7 @@ def feeds(commands, sign):
 
 def thread_moves(operation, moves):
     """A thread's passes as rings, as the simulator cuts them: the insert stays put at each."""
-    pitch, end = operation.Pitch.Value, operation.FinalDepth.Value
+    pitch, end = operation.Pitch.Value, operation.Proxy.stroke(operation)[1]  # where the tip stops
     return [(*ring, *ring) for x0, z0, x1, z1 in moves for ring in thread_rings((x0, z0), (x1, z1), pitch, end)]
 
 
@@ -143,6 +143,23 @@ def tool_polygon(operation):
         return 1, insert_polygon(getDrill(tool).get_segmentgroup().getSegments())
     sign = -1 if post_from_parameters({"ToolPost": tool.ToolPost}) == "Rear" else 1
     return sign, [(sign * x, z) for x, z in insert_polygon(helpers.getToolSegments(tool.Shape))]
+
+
+def tool_pieces(polygon, rub=0.0):
+    """A tool's outline as the engine takes it: convex pieces, cut with one after the other along the same move.
+
+    An outline that bulges outward all round is its own one piece. With `rub`, every piece is drawn that much
+    smaller on the sides that are the outline's own, and one of which nothing is left is left out.
+    """
+    if is_convex(polygon):
+        return [shrunk(polygon, rub) if rub else list(polygon)]
+    try:
+        pieces = convex_pieces(polygon)
+    except ValueError as error:
+        raise ValueError(translate("the tool's outline cannot be cut with ({error}).").format(error=error)) from error
+    if not rub:
+        return [piece for piece, _ in pieces]
+    return [smaller for piece, own in pieces if (smaller := shrunk(piece, rub, own))]
 
 
 def cutting_moves(operation, sign):
@@ -174,7 +191,9 @@ def cuts(operation):
         found.append((operation.Name + " hole", hole, [(0.0, 0.0, 0.0, 0.0)]))
     if operation.Path.Commands:
         sign, polygon = tool_polygon(operation)
-        found.append((operation.Name, polygon, cutting_moves(operation, sign)))
+        moves, pieces = cutting_moves(operation, sign), tool_pieces(polygon)
+        found += [(operation.Name if len(pieces) == 1 else f"{operation.Name} piece {number}", piece, moves)
+                  for number, piece in enumerate(pieces)]
     return found
 
 
@@ -259,7 +278,7 @@ class StockBefore:
         millimetre at the top of a cut 2 mm deep. That is not what this looks for.
         """
         sign, polygon = tool_polygon(operation)
-        smaller = shrunk(polygon, RUB)
+        pieces, smaller = tool_pieces(polygon), tool_pieces(polygon, RUB)
         thread = getattr(operation.Proxy, "feed_is_pitch", False)
         stock, found, fed, at = self.preview.copy(), [], [], None
         for command in commands:
@@ -272,10 +291,12 @@ class StockBefore:
                     fed.append((*at, *to))
                 else:
                     if fed:
-                        stock.remove_feeds(polygon, thread_moves(operation, fed) if thread else fed)
+                        for piece in pieces:
+                            stock.remove_feeds(piece, thread_moves(operation, fed) if thread else fed)
                         fed = []
                     after = stock.copy()
-                    after.remove_feeds(smaller, [(*at, *to)])
+                    for piece in smaller:
+                        after.remove_feeds(piece, [(*at, *to)])
                     lost = stock.area - after.area
                     if lost > GRAZE * (1.0 + math.hypot(to[0] - at[0], to[1] - at[1])):
                         found.append(((at[0] / sign, at[1]), (to[0] / sign, to[1]), lost))
@@ -334,7 +355,7 @@ class StockGuide:
             hole = hole_by_hand(operation)
             if hole is not None:
                 records.append((operation.Name + " hole", hole, [(0.0, 0.0, 0.0, 0.0)]))
-            records.append((operation.Name, polygon, moves))
+            records += [(operation.Name, piece, moves) for piece in tool_pieces(polygon)]
             complete = current
         key = (tuple(vertices), tuple((name, tuple(tool), tuple(moves)) for name, tool, moves in records), complete)
         if key == self.key:

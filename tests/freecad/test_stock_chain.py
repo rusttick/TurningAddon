@@ -356,8 +356,9 @@ class RapidTest(unittest.TestCase):
         operation = self.thread()
         self.document.recompute()
         self.assertEqual(operation.Path.Commands, [])
-        with self.assertRaisesRegex(RuntimeError, "The stock still stands .* above the thread face at Z .*, where "
-                                                  "the thread is cut. Turn it down to the face first"):
+        with self.assertRaisesRegex(RuntimeError, "The stock still stands .* above the thread face at Z .*, between "
+                                                  "Axial Min and the start of the thread: the tool would hit it. Turn "
+                                                  "it down to the face first"):
             operation.Proxy.execute(operation)
 
     def test_on_a_part_that_is_turned_it_is_cut(self):

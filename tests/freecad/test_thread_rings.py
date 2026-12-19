@@ -59,7 +59,7 @@ class ThreadRingsTest(unittest.TestCase):
         engine.setStock(blank)
         engine.setTurningTool(operation.ToolController.Tool.Shape)
         engine.setOperation(1)
-        engine.setThread((operation.Pitch.Value, operation.FinalDepth.Value))
+        engine.setThread((operation.Pitch.Value, operation.Proxy.stroke(operation)[1]))
         x = z = None
         for command in operation.Path.Commands:
             x, z = command.Parameters.get("X", x), command.Parameters.get("Z", z)
@@ -79,7 +79,7 @@ class ThreadRingsTest(unittest.TestCase):
     def test_an_outside_thread_has_its_diameters_and_its_class(self):
         operation = self.thread("thread_od", 0.9905)
         engine = self.cut(turning_profile_engine.Engine(), operation, self.blank(operation))
-        end, root = operation.FinalDepth.Value, operation.MinDiameter.Value / 2
+        end, root = operation.Proxy.stroke(operation)[1], operation.MinDiameter.Value / 2
         for turns in (1, 2, 5):  # a ring at every pitch from the end of the thread
             self.assertAlmostEqual(self.surface(engine, end + turns * PITCH), root, places=2)
             crest = self.surface(engine, end + (turns + 0.5) * PITCH)
@@ -99,7 +99,7 @@ class ThreadRingsTest(unittest.TestCase):
         engine.cut((0, 1), (0, -42))
         stock, engine.setStock = engine, lambda _: None  # keep the bored blank
         self.cut(stock, operation, None)
-        inside = operation.FinalDepth.Value + 4 * PITCH
+        inside = operation.Proxy.stroke(operation)[1] + 4 * PITCH
         self.assertAlmostEqual(self.surface(stock, inside, inner=True), operation.MaxDiameter.Value / 2, places=2)
         self.assertAlmostEqual(self.surface(stock, inside + PITCH / 2, inner=True), bore, places=3)
 
@@ -124,8 +124,8 @@ class ThreadRingsTest(unittest.TestCase):
         stock, complete = StockGuide().calculate(operation)
         self.assertTrue(complete)
         root = operation.MinDiameter.Value / 2
-        end = operation.FinalDepth.Value
+        end = operation.Proxy.stroke(operation)[1]
         deepest = [z for x0, z0, x1, z1 in stock.edges() for x, z in ((x0, z0), (x1, z1))
                    if abs(x - root) < 0.01 and z > end - PITCH / 2]
         grooves = sorted({round((z - end) / PITCH) for z in deepest})
-        self.assertEqual(grooves[:6], [1, 2, 3, 4, 5, 6])  # the thread ends in the relief, which is deeper
+        self.assertEqual(grooves[:6], [0, 1, 2, 3, 4, 5])  # a ring at every pitch from where the tip stops

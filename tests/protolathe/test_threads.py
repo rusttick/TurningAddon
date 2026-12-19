@@ -188,3 +188,29 @@ def test_a_section_must_add_some_thread():
     for bad in ((0.0, -75.0, 0.0, 4.0), (0.0, -75.0, 25.0, -1.0), (0.0, 0.0, 25.0, 4.0)):
         with pytest.raises(ValueError):
             sections(*bad)
+
+
+def test_where_a_contour_stands_above_a_radius():
+    from protolathe.contour import Line, Point
+    from protolathe.threads import standing
+
+    # A diameter of 10 to Z-20, a relief of 8 to Z-25, a shoulder of 15 from there.
+    part = Contour([Line(Point(0, 0), Point(10, 0)), Line(Point(10, 0), Point(10, -20)), Line(Point(10, -20), Point(8, -20)),
+                    Line(Point(8, -20), Point(8, -25)), Line(Point(8, -25), Point(15, -25)), Line(Point(15, -25), Point(15, -40))])
+    assert standing(part, 10, -24.9, 5) is None  # the diameter itself and the relief do not stand above it
+    assert standing(part, 10, -25, 5) == (-25.0, 15.0)  # the shoulder does, where it is
+    assert standing(part, 10, -30, -26) == (-26.0, 15.0)  # asked from behind it: it stands from the front of what was asked
+    assert standing(part, 9, -30, 5) == (0.0, 15.0)  # above 9 the diameter stands too, from the front face
+    assert standing(part, 9, -22, -21) is None
+    assert standing(part, 20, -40, 5) is None
+
+
+def test_how_tall_a_tooth_is():
+    from protolathe.threads import tooth_height
+
+    plain = [(0.0, 0.0, 2.0, 1.2), (2.0, 1.2, 2.0, -1.2), (2.0, -1.2, 0.0, 0.0)]  # a triangle: its top is its end
+    assert tooth_height(plain) == 2.0
+    shouldered = [(0.0, 0.0, 0.92, 0.6), (0.92, 0.6, 0.92, 1.9), (0.92, 1.9, 7.5, 13.4), (7.5, 13.4, 15.8, -0.9),
+                  (15.8, -0.9, 0.92, -0.9), (0.92, -0.9, 0.92, -0.6), (0.92, -0.6, 0.0, 0.0)]
+    assert tooth_height(shouldered) == 0.92
+    assert tooth_height([(0.0, 0.0, 5.0, 3.0), (5.0, 3.0, 9.0, -3.0), (9.0, -3.0, 0.0, 0.0)]) is None  # no shoulder

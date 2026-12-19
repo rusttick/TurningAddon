@@ -15,7 +15,7 @@ from PySide import QtCore, QtGui
 from . import PathTurnBaseGui, PathTurnLongThread, PathTurnThreadGui
 
 _icon = Path(__file__).parent.parent / "Gui/Resources/Icons/CAM-TurnLongThread.svg"
-LENGTHS = {"SectionLength": "sectionLength", "SectionClearance": "sectionClearance", "DepthOfCut": "depthOfCut"}
+LENGTHS = {"SectionLength": "sectionLength", "DepthOfCut": "depthOfCut"}
 TOOLS = {"RoughController": "roughTool", "FinishController": "finishTool"}
 
 
@@ -45,7 +45,6 @@ class TaskPanelOpPage(PathTurnThreadGui.TaskPanelOpPage):
     def getForm(self):
         form = super().getForm()
         self.addLengthRow(form, "sectionLength", translate("Section length"))
-        self.addLengthRow(form, "sectionClearance", translate("Clearance from the bar"))
         self.addLengthRow(form, "depthOfCut", translate("Roughing depth of cut"))
         layout = form.layout()
         for name, label in (("roughTool", translate("Roughing tool")), ("finishTool", translate("Finishing tool"))):

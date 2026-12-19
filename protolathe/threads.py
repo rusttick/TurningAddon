@@ -158,6 +158,17 @@ def flank_reach(outline: Iterable[tuple[float, float, float, float]], depth: flo
     return reach
 
 
+def tooth_height(outline: Iterable[tuple[float, float, float, float]], tip: float = 0.0) -> float | None:
+    """How tall a threading insert's tooth is: from its reference point up to the lowest shoulder beside it.
+
+    `outline` is as `flank_reach` takes it. A shoulder is an edge along the spindle axis above the tip's own
+    radius; a plain tooth's is its top. None for an outline with none. A thread deeper than that has its crests
+    cut by the shoulders.
+    """
+    found = [x0 for x0, z0, x1, z1 in outline if abs(x1 - x0) <= ON and abs(z1 - z0) > ON and x0 > tip + ON]
+    return min(found, default=None)
+
+
 def end_overrun(depth: float, plunge_angle: float, machine: Machine) -> float:
     """How far past Z END the control may carry the deepest passes of a thread cut at a plunge angle."""
     return depth * math.tan(math.radians(plunge_angle)) if machine.thread_infeed_overruns else 0.0
@@ -256,6 +267,30 @@ def stroke(length: ThreadedLength, run_in: float, room: float = 0.0) -> tuple[fl
     else:
         end = length.back
     return begin, end if length.wall is None else max(end, length.wall + room)
+
+
+def standing(contour: Contour, radius: float, back: float, front: float) -> tuple[float, float] | None:
+    """Where a contour stands above a radius between two depths.
+
+    The Z nearest the front where the contour is farther from the axis than `radius`, and the largest radius it
+    has between the two depths. None where it stays at the radius or under it.
+    """
+    found = None
+    for segment in contour:
+        for start, end, x in _pieces(segment, (radius + ON,)):
+            if x <= radius + ON:
+                continue
+            low, high = sorted((start.z, end.z))
+            if isinstance(segment, Arc):  # an arc may bulge along the axis between its ends
+                swept = [segment.point_at(segment.travel(start) + (segment.travel(end) - segment.travel(start)) * i / 8).z
+                         for i in range(9)]
+                low, high = min(low, *swept), max(high, *swept)
+            if high < back - ON or low > front + ON:
+                continue
+            top = max(start.x, end.x, x)
+            at = min(high, front)
+            found = (at, top) if found is None else (max(found[0], at), max(found[1], top))
+    return found
 
 
 @dataclass(frozen=True)

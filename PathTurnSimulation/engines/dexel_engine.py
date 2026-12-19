@@ -149,7 +149,15 @@ class Engine:
 			raise ValueError("Turning tool must have one closed insert profile in its XZ section")
 		deflection = min(self.toolTessellation, min(self.grid.dx, self.grid.dy) / 4)
 		points = wires[0].discretize(Deflection=deflection)
-		self.tool = dexel.TurningTool([(point.x, point.z) for point in points])
+		outline = [(point.x, point.z) for point in points]
+		try:
+			self.tool = dexel.TurningTool(outline)
+			self.pieces = [self.tool]
+		except ValueError:
+			# An outline with shoulders is cut with as its convex pieces, one after the other along the same move.
+			from protolathe.stock import convex_pieces
+			self.pieces = [dexel.TurningTool(piece) for piece, _ in convex_pieces(outline)]
+			self.tool = self.pieces[0]
 		self._turning = True
 		self._lastPosition = None
 		FreeCAD.Console.PrintMessage(
@@ -174,9 +182,9 @@ class Engine:
 			if abs(base.y) > 1e-7:
 				raise ValueError("Turning tool positions must be in the XZ plane")
 			position = (base.x, base.z)
-			changed = self.grid.cut_turning(
-				self.tool, self.operationId, self._lastPosition or position, position,
-				axis=self._spindleAxis)
+			changed = sum(self.grid.cut_turning(
+				piece, self.operationId, self._lastPosition or position, position,
+				axis=self._spindleAxis) for piece in getattr(self, "pieces", None) or [self.tool])
 		else:
 			changed = self.grid.cut_segment(
 				self.tool, self.operationId, self._lastPosition or position, position)

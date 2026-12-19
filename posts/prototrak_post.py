@@ -410,7 +410,7 @@ class Prototrak(PostProcessor):
 
     def _thread(self, operation, controller, tool, machine):
         clearance = self._job.SetupSheet.SafeHeightOffset.Value
-        major, start = operation.MaxDiameter.Value, operation.StartDepth.Value
+        major = operation.MaxDiameter.Value
         if operation.Pitch.Value <= 0 or major <= 0:
             raise ValueError(translate(
                 "CAM", "{label}: select a thread face and choose a pitch first.").format(
@@ -425,6 +425,7 @@ class Prototrak(PostProcessor):
                        "Controller in the job's tree.").format(label=controller.Label))
         try:
             spec = operation.Proxy.thread_spec(operation)
+            start, end = operation.Proxy.stroke(operation)  # of the tip: the tool itself goes on to Axial Min
         except ValueError as error:
             raise ValueError(f"{operation.Label}: {error}") from error
         inside = operation.Proxy.bore_cut(operation) if spec.inside else None
@@ -432,7 +433,7 @@ class Prototrak(PostProcessor):
         around = self._around_to_thread(clear, clearance) if inside is None else ()
         thread = Thread(
             tool=tool, rpm=float(controller.SpindleSpeed), major=major, minor=operation.MinDiameter.Value,
-            z_start=start, z_end=operation.FinalDepth.Value, pitch=operation.Pitch.Value,
+            z_start=start, z_end=end, pitch=operation.Pitch.Value,
             passes=int(operation.Passes), spring_passes=int(operation.SpringPasses),
             plunge_angle=float(operation.PlungeAngle), starts=int(operation.Starts), outside=inside is None,
             approach=clear, retract=clear,
@@ -447,11 +448,20 @@ class Prototrak(PostProcessor):
                 f"CUT TO X{number(cut)}")
         if spec.name:
             note += f", TIP R{number(spec.tip_radius)}"
-        if getattr(operation, "EndsInMaterial", False) and not (inside and inside.past_back > 0):
+        if operation.Proxy.ends_in_material(operation):
             note += f", RUNS OUT AT Z{number(thread.z_end)}, NO RELIEF"
             if machine.thread_end == RING:
                 note += ", A RING IS LEFT THERE"
-        notes = [note]
+        # The file is for the tool's tip. Touched on the face of the stock, the tool's chuck side is at Z0 and
+        # its tip that far in front of it.
+        reach = operation.Proxy.reach(operation, spec.inside)
+        limit = number(operation.Proxy.limits(operation)[1])
+        # Once for the tool, however many threads it cuts; how far it goes, for each of them.
+        notes = [note, f"T{tool} ZERO: TOUCH ITS CHUCK SIDE ON THE FACE, SET Z +{number(reach)}",
+                 f"T{tool} GOES AS FAR AS Z{limit}"]
+        _, full, leaves = operation.Proxy.tooth(operation)
+        if full > 0:
+            notes.append(f"T{tool} FULL PROFILE: ITS SHOULDERS TOP THE CRESTS AND LEAVE X{number(leaves)}")
         if spec.limits is not None:  # what the thread is gauged against
             held = spec.limits
             which, sizes = ("MINOR", held.minor) if inside else ("MAJOR", held.major)
@@ -463,8 +473,8 @@ class Prototrak(PostProcessor):
                 notes.append(f"T{tool} TIP IS TOO BLUNT: THE BOLT NEEDS R{number(spec.bluntest)} OR LESS")
         if inside:
             if inside.past_back > 0:
-                notes.append(f"T{tool} RUNS {number(inside.past_back)} PAST THE BACK OF THE PART, TO "
-                             f"Z{number(thread.z_end)}. CHECK THE CHUCK")
+                notes.append(f"T{tool} GOES {number(inside.past_back)} PAST THE BACK OF THE PART, TO "
+                             f"Z{limit}. CHECK THE CHUCK")
             elif inside.floor is not None:
                 notes.append(f"T{tool} END OF THE BAR NOT CHECKED AGAINST THE BORE'S FLOOR AT Z{number(inside.floor)}")
             notes.append(self._bar_note(controller, tool, machine))

@@ -348,7 +348,11 @@ class ObjectOp(PathOp.ObjectOp):
 
     def check_rapids(self, obj):
         """Refuse a path with a rapid move through material that is still there when the move is made."""
-        hits = self.stock_before(obj).rapids_through(obj, self.commandlist)
+        try:
+            hits = self.stock_before(obj).rapids_through(obj, self.commandlist)
+        except ValueError as error:  # a tool the stock cannot be cut with
+            self.commandlist.clear()
+            raise RuntimeError(f"{obj.Label}: {error}") from error
         if not hits:
             return
         for name in ("FinishProgram", "CutProgram", "GrooveProgram"):

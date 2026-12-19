@@ -39,10 +39,10 @@ class PostTest(unittest.TestCase):
             operation.Proxy.execute(operation)
         return operation
 
-    def thread(self, job, final_depth=-1.2, execute=True):
+    def thread(self, job, final_depth=-1.345, execute=True):
         """8 threads per inch on the blank of thread_od, with tool 12 at 300 RPM.
 
-        The depths are typed: from a quarter inch of run-in into the relief.
+        Axial Min is typed: the tool may go to the back of the relief's floor, so its tip ends in the relief.
         """
         controller = add_tool(job, bit="threading", number=12, TipRadius=0.4)  # mm: an insert made for this pitch
         controller.SpindleSpeed = 300
@@ -50,7 +50,6 @@ class PostTest(unittest.TestCase):
         operation.ToolController = controller
         operation.Proxy.addBase(operation, job.Model.Group[0], "Face3")
         operation.Proxy.setThread(operation, "Imperial", IN / 8)
-        set_limit(operation, "StartDepth", 0.25 * IN)
         set_limit(operation, "FinalDepth", final_depth * IN)
         operation.SpringPasses = 1
         if execute:
@@ -183,7 +182,8 @@ class PostTest(unittest.TestCase):
         self.assertAlmostEqual(cuts[0].feed, 0.0039)
         self.assertEqual(cuts[-1].end, (0.9905, -1.0))  # the thread blank, as modelled
         (thread,) = [event for event in found if event.kind == "THREAD"]
-        self.assertEqual((thread.begin, thread.end), ((0.9905, 0.25), (0.9905, -1.2)))
+        # It begins three pitches in front of the face, and its tip stops 5.105 mm short of where the tool may go.
+        self.assertEqual((thread.begin, thread.end), ((0.9905, 0.305), (0.9905, -1.144)))
         # 1-8 UNC-2A: the middle of its pitch diameter is 0.9134, a sharp V of 0.1083 under that is 0.8051,
         # and the 0.0157 tip stops twice its radius short of the sharp point.
         self.assertEqual(thread.thread, {"pitch": 0.125, "passes": 8, "spring_passes": 1, "plunge_angle": 29.5,
@@ -332,10 +332,10 @@ class PostTest(unittest.TestCase):
         self.assertIn("nothing to post", str(refused.exception))
 
     def test_a_thread_that_fails_its_own_check_is_not_posted(self):
-        # Stopped at Z-1.0, the end of the blank, the insert's flank would be in the relief's entry.
+        # Sent to Z-1.376, the tool would go into the shoulder at Z-1.375.
         job, controller = self.job("thread_od")
         self.finish(job, controller, final_depth=-1.0)
-        operation = self.thread(job, final_depth=-1.0, execute=False)
+        operation = self.thread(job, final_depth=-1.376, execute=False)
         with self.assertRaises(RuntimeError):
             operation.Proxy.execute(operation)
         with self.assertRaises(ValueError) as refused:

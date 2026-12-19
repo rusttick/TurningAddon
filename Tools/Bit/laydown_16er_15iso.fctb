@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "name": "16ER 1.5 ISO laydown",
+  "shape": "Threading_Laydown.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "ProfileAngle": "60 deg",
+    "ProfileDistanceX": "0.9 mm",
+    "ProfileDistanceY": "0.7 mm",
+    "TipRadius": "0.19 mm",
+    "ToothHeight": "0.92 mm",
+    "InscribedCircle": "9.525 mm",
+    "Mode": "External",
+    "ToolPost": "Front",
+    "FullProfilePitch": "1.5 mm"
+  },
+  "attribute": {
+    "description": "Laydown full-profile insert for M threads of 1.5 mm pitch, external, right hand: its shoulders top the crests, 0.92 mm above the tip. Catalogue sizes; check them against your insert."
+  }
+}

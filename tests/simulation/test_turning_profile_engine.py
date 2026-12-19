@@ -76,6 +76,26 @@ class TurningProfileEngineTests(unittest.TestCase):
         self.assertEqual(sorted(set(owners.tolist())), [0, 1, 2, 3])
         self.assertEqual(len(owners), len(triangles))
 
+    def test_a_tooth_with_shoulders_cuts_as_itself(self):
+        # A tooth 1 tall and 1 wide at its base, with shoulders out to 2 on both sides: not a convex outline.
+        tooth = [(0, 0), (1, 0.5), (1, 2), (4, 2), (4, -2), (1, -2), (1, -0.5)]
+        self.engine.setProfile(tooth)
+        self.assertGreater(len(self.engine.pieces), 1)
+
+        def surface(z):
+            return self.engine.intervals(int(z / self.engine.dz))[-1][1]
+
+        self.cut(1, (9.5, 10), (9.5, 10))  # the tip 0.5 into the bar: the shoulders stay 0.5 off it
+        self.assertAlmostEqual(surface(10.0), 9.5, delta=0.02)
+        self.assertEqual(surface(10.6), 10.0)  # beside the tooth nothing is cut: a convex hull would have
+        self.assertEqual(surface(11.5), 10.0)
+        self.cut(1, (8.5, 10), (8.5, 10))  # 1.5 in: the shoulders take 0.5 off beside the groove
+        self.assertAlmostEqual(surface(10.0), 8.5, delta=0.02)
+        self.assertAlmostEqual(surface(11.5), 9.5, delta=1e-9)
+        self.assertEqual(surface(12.5), 10.0)
+        with self.assertRaises(ValueError):
+            self.engine.setProfile([(0, 0), (2, 2), (2, 0), (0, 2)])  # an outline that crosses itself
+
     def test_any_outline_can_be_the_stock(self):
         # A tube with a step at the top, a groove and a groove in its top face.
         outline = [(4, 0), (10, 0), (10, 8), (7, 8), (7, 10), (10, 10), (10, 15), (9, 15), (9, 20), (8, 20),
