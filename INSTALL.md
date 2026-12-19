@@ -99,6 +99,9 @@ The shapes on offer:
   Turn Finish. Check its size and nose radius against your insert.
 - **WNMG in MWLNR**: an 80° trigon insert as it sits in a right-hand 95° OD holder, already set
   up for Turn Finish. Check its size and nose radius against your insert.
+- **VNMG in MVJNL** and **WNMG in MWLNL**: the same two inserts in the left-hand holders, which
+  cut away from the chuck. No operation cuts that way yet: Turn Finish refuses them, and Turn Rough
+  may plan passes toward the chuck with one. Do not post those.
 - **CCMT in SCLCR bar**: an 80° insert as it sits in a right-hand 95° boring bar, already set
   up for Turn Finish in Internal mode. Check its size and nose radius against your insert.
 - **A2 cut-off 2.2 mm**: a Kennametal A2 cut-off insert (A2022N00), 2.2 mm wide with 0.2 mm corners, for
@@ -121,7 +124,8 @@ Turn Face, Turn Rough and Turn Finish refuse a tool that is not set up for them.
   toward +X. For a right-hand OD holder it is 180° minus the holder's angle, minus half the
   insert's corner angle: 45° for an 80° insert (C or W) in a 95° holder, 69.5° for a 35° insert
   in a 93° holder. For a right-hand boring bar it is the same number below zero: -45° for an 80°
-  insert in a 95° bar. The ISO shapes' default, 135°, points at the chuck.
+  insert in a 95° bar. For a left-hand OD holder it is 180° minus the right-hand holder's: 135°
+  and 110.5°. The ISO shapes' default, 135°, points at the chuck.
 - **TipRadius:** the same nose radius as the tool's R in the lathe's tool table.
 
 A boring bar needs one number more, which belongs to the Tool Controller: **Smallest bore**, the

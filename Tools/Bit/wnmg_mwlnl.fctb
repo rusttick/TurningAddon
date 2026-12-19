@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "name": "WNMG in MWLNL",
+  "shape": "Iso_W.fcstd",
+  "shape-type": "TurningCustom",
+  "parameter": {
+    "EdgeLength": "08 - 12.7 mm",
+    "TipRadius": "08 - 0.8 mm",
+    "Thickness": "04 - 4.76 mm",
+    "Rotation": "135 deg",
+    "Compensation": "Tip centre",
+    "ToolPost": "Front"
+  },
+  "attribute": {
+    "description": "80-degree trigon insert in a left-hand 95-degree OD holder (style L), positioned by the centre of its nose. It cuts away from the chuck, which no operation does yet."
+  }
+}

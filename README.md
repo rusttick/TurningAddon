@@ -9,7 +9,9 @@ two can be installed.
 > **Experimental:** This addon is under development. Check every program, and run it in the air before it cuts.
 
 - [INSTALL.md](INSTALL.md): installing it, and every step to a first program.
-- [SLX.md](SLX.md): how it is designed, and what is known about the control.
+- [SLX.md](SLX.md): what each operation cuts, and what is known about the control.
+- [doc/design2.md](doc/design2.md): how the code is organised. [doc/plan2.md](doc/plan2.md): the order of work
+  toward it.
 
 ## Status
 
@@ -185,7 +187,8 @@ The **Turning Tool Library** makes and edits tools, and adds them to a job.
 <img src="Screenshots/screenshot_toollibrary.png" alt="Turning Tool Library" width="640">
 
 It offers ISO C, D, M, S and T inserts, grooving, threading and drilling tools, three custom shapes, and three tools
-ready for use: VNMG and WNMG in outside holders, and CCMT in a boring bar.
+ready for use: VNMG and WNMG in outside holders, and CCMT in a boring bar. The same two inserts in left-hand holders
+are there as well, for when an operation can cut away from the chuck.
 
 ## Containment
 

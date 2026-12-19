@@ -267,6 +267,50 @@ class WnmgInMwlnrTest(unittest.TestCase):
         self.assertLess(distance(path.end, P(0.7, -1.2)), 1e-6)
 
 
+class LeftHandHoldersTest(unittest.TestCase):
+    """MVJNL and MWLNL: the right-hand holders' mirror images, with the same inserts."""
+
+    PAIRS = (("vnmg_mvjnr", "vnmg_mvjnl", "VNMG in MVJNL"), ("wnmg_mwlnr", "wnmg_mwlnl", "WNMG in MWLNL"))
+
+    def test_the_tool_library_offers_them_with_the_right_hand_ones_insert(self):
+        presets = {preset.values["name"]: preset.values for preset in PathTurnAdapter.tool_shape_presets()}
+        for _, _, name in self.PAIRS:
+            with self.subTest(tool=name):
+                same = presets[name[:-1] + "R"]
+                for field in ("EdgeLength", "TipRadius", "Thickness", "Compensation", "ToolPost"):
+                    self.assertEqual(presets[name][field], same[field])
+
+    def test_the_insert_sits_as_in_the_right_hand_holder_seen_in_a_mirror(self):
+        document = open_fixture("c2_profile")
+        try:
+            job, _ = make_job(document)
+            for number, (right, left, name) in enumerate(self.PAIRS):
+                with self.subTest(tool=name):
+                    edges, nose = edge_angles(add_tool(job, bit=right, number=20 + number).Tool)
+                    tool = add_tool(job, bit=left, number=30 + number).Tool
+                    mirrored, same_nose = edge_angles(tool)
+                    for angle, wanted in zip(mirrored, sorted(180 - edge for edge in edges)):
+                        self.assertAlmostEqual(angle, wanted, places=3)
+                    self.assertAlmostEqual(same_nose, nose, places=4)
+                    # the insert's body is on the chuck side of its nose
+                    self.assertAlmostEqual(tool.Shape.BoundBox.ZMax, nose, places=3)
+        finally:
+            FreeCAD.closeDocument(document.Name)
+
+    def test_the_edges_are_the_holders_angles(self):
+        document = open_fixture("c2_profile")
+        try:
+            job, _ = make_job(document)
+            # From +Z toward +X: the leading edge leans 3 or 5 degrees back from a shoulder that faces the chuck.
+            for number, (bit, wanted) in enumerate((("vnmg_mvjnl", (93.0, 128.0)), ("wnmg_mwlnl", (95.0, 175.0)))):
+                with self.subTest(tool=bit):
+                    edges, _ = edge_angles(add_tool(job, bit=bit, number=40 + number).Tool)
+                    for angle, expected in zip(edges, wanted):
+                        self.assertAlmostEqual(angle, expected, places=3)
+        finally:
+            FreeCAD.closeDocument(document.Name)
+
+
 class LibraryListingTest(unittest.TestCase):
     def test_freecad_can_list_every_bundled_turning_tool(self):
         # FreeCAD lists and compares library tools from their stored parameters alone, without

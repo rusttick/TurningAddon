@@ -82,6 +82,8 @@ PathTurnScripts/PathTurnMachine*.py  explains a lathe in FreeCAD's machine edito
 PathTurnScripts/PathTurnGroove*.py  grooving from the groove's floor, and its panel (new)
 Tools/Bit/wnmg_mwlnr.fctb  tool preset: WNMG in a right-hand 95° OD holder, set up for Finish (new)
 Tools/Bit/ccmt_sclcr_bar.fctb  tool preset: CCMT in a right-hand 95° boring bar, set up for Finish (new)
+Tools/Bit/vnmg_mvjnl.fctb  tool preset: VNMG in a left-hand 93° OD holder; no operation uses it yet (new)
+Tools/Bit/wnmg_mwlnl.fctb  tool preset: WNMG in a left-hand 95° OD holder; no operation uses it yet (new)
 Tools/Bit/a2_cutoff_022.fctb  tool preset: Kennametal A2 cut-off insert, 2.2 mm wide (new)
 Tools/Bit/ntk3r.fctb       tool preset: Kennametal Top Notch NTK3R threading insert (new)
 Tools/Shape/Threading_Laydown.fcstd  laydown threading insert: tooth, side face and shoulders, made by
@@ -92,6 +94,8 @@ machines/TRAK_TRL_1630SX.fcm   FreeCAD machine definition for the job: XZ lathe,
 InitTurningAddon.py        registers the Finish command (edited)
 package.xml                <machine> and <Postprocessor> entries for machines/ and posts/ (edited)
 INSTALL.md                 every manual step from a clone to a first program (new)
+doc/design2.md             the architecture: layers, the frame, the tool, the program (new)
+doc/plan2.md               the order of work toward it (new)
 tests/protolathe/          desk tests for the core; `machine/` holds programs the lathe accepted
 tests/freecad/             tests that need FreeCAD: `freecadcmd tests/freecad/run.py`
 tests/fixtures/            example parts and the script that builds them
