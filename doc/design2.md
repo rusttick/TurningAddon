@@ -99,8 +99,11 @@ Material is below the surface, the tool above it and on the left of its travel.
 | Bore    | right-hand bar | radius: x becomes span - x | right              | yes, mirrored by hand |
 | Outside | left-hand      | Z: z becomes -z            | right              | no                    |
 | Bore    | left-hand bar  | both                       | left               | not planned           |
+| Axis    | drill          | none                       | none               | by LibLathe           |
 
 - Each flip reverses the sense of every arc and swaps the side. Two flips cancel.
+- **The axis** has no flip and no side. A drill is planned there in Z alone, and goes through nothing made for
+  a bore.
 - The side is stored with the cut. The writer turns it into the control's word: left is G41 on the SLX.
 - **Goes in through the frame:** the contour, the stock, the limits, grooves another operation cuts, the tool's outline.
 - **Comes back through it:** each pass's surface, its approach and retract, the stretches not reached.
@@ -128,7 +131,7 @@ stock. They hold no "if bore", no "if left-hand" and no "if a centre is in".
 | Turn Thread      | cylinder faces; limits                     | `threads`          | way in, thread, way out                                     | threading          | outside, bore |
 | Turn Long Thread | as Turn Thread, and a section length       | `threads.sections` | nothing of its own: it keeps Rough, Finish and Thread steps | threading, inserts | outside       |
 | Part-off         | limits                                     | LibLathe           | moves                                                       | grooving           | outside       |
-| Turn Peck Drill  | where the hole starts and ends; the peck   | `drill`            | moves                                                       | drill              | axis          |
+| Turn Peck Drill  | where the hole ends; the peck              | `drill`            | moves, or one hole for the control's cycle                  | drill              | axis          |
 
 - Turn Face is planned in its own direction, toward the centre. It takes only its side from the frame.
 - A tool's hand picks the direction of Rough and Finish. No operation has a direction field.
@@ -137,8 +140,45 @@ stock. They hold no "if bore", no "if left-hand" and no "if a centre is in".
 - Axial Min starts in front of the chuck, by the margin and by what the tool reaches toward it. It follows the
   chuck until it is changed, as the outer limit follows the stock.
 - Turn Rough's Depth of Cut is at most the tool's maximum depth of cut.
-- Turn Peck Drill drills on the axis, a peck at a time. One peck is plain drilling, and a spot drill is a short
-  drill. A hole it leaves is the hole a bore starts from.
+
+### Peck drilling
+
+Turn Peck Drill drills on the axis. A hole it leaves is the hole a bore starts from.
+
+- **The front plane** is the job's Safe Height Offset in front of the stock's Z max, as the operation finds the
+  stock. A drill starts and ends on it at X0, and moves in X only in front of it, between operations.
+- **The operation says where the hole ends.** Nothing is typed for where it starts: the stock's model says where
+  the drill meets it.
+- **A drill cuts stock only.** A hole the model does not have is refused, as any cut into the part is.
+- **A hole may go through.** It may end behind the stock's back end, in the chuck's bore (section 9).
+- **One cut is a peck as deep as the hole.** With no peck given, the hole is drilled in one.
+
+A hole is posted in one of two ways, the operation's choice. The panel shows the numbers the choice uses.
+
+| Posted as           | Stores                                    | Uses                                                    |
+|---------------------|-------------------------------------------|---------------------------------------------------------|
+| Moves               | `Moves`: feeds in Z at X0, never a rapid  | the peck, the stand-off, the cutting and traverse feeds |
+| The control's cycle | `Drill`: one hole                         | the number of pecks, the cutting feed                   |
+
+As moves, a peck is three:
+
+| Move                                                                                            | At                |
+|-------------------------------------------------------------------------------------------------|-------------------|
+| Down to the stand-off short of what the drill meets next: the stock left, and then the last cut | the traverse feed |
+| On by the peck                                                                                  | the cutting feed  |
+| Back to the front plane                                                                         | the traverse feed |
+
+- The stand-off is more than 0. It is all that keeps a traverse feed out of the work.
+
+As the control's cycle, the control makes the moves: a rapid to X0 on the front plane, the pecks at the cutting
+feed, a rapid out after each and a rapid back in.
+
+- **It is shown, simulated and checked as the control runs it.** The moves are worked out from the `Drill` step
+  and the machine's facts about the cycle (section 10), and they are what cuts the stock's model.
+- **The facts** are, for each of the control's three peck types: how deep each peck is, where the drill comes
+  back to after one, and where its rapid back in stops.
+- **The peck type is set at the control,** not by the file. A machine setting says which one, the header says to
+  set it, and the simulation follows the setting.
 
 ### Ways in and out
 
@@ -167,7 +207,8 @@ Each operation stores one `Program`, as JSON in one property, `TurnProgram`.
 | `Moves`             | rapids and feeds of the tool's reference point | G40                            | Groove, Part-off, Peck Drill, the ways of a thread |
 | `Thread`            | one thread                                     | the control's cycle            | Thread                                             |
 | `Stop`              | a line for the operator                        | M00 with a comment             | later: a spindle direction                         |
-| `Tap`, drill cycles |                                                | the control's cycle            | later                                              |
+| `Drill`             | one hole on the axis                           | the control's cycle            | Peck Drill, posted as the cycle                    |
+| `Tap`               |                                                | the control's cycle            | later                                              |
 
  - *1 a surface of the part, the side, approach and retract points for the nose's centre
  - *2 G41 or G42 on the surface; or the tool's own path with G40, where FreeCAD applies the radius
@@ -176,9 +217,9 @@ A program also holds:
 
 - **Its version.** A program of any other version is refused, and the operation is computed again.
 - **Facts for the header:** the tool's nose radius and hand, what was not reached, a bar not checked, which
-  chuck and where its front is, a centre that is in.
+  chuck and where its front is, a centre that is in, the stock's front plane.
 - **What it was made from:** the stock's mark and the cuts before it, the tool, the chuck, the centre, and
-  every machine setting the operation read. The post compares them with the job as it is and refuses a program that no longer fits.
+  every machine setting and job value the operation read. The post compares them with the job as it is and refuses a program that no longer fits.
 
 ## 8. Tools
 
@@ -206,7 +247,7 @@ insert and all of the holder may enter nothing: not the stock, the part, the chu
 | Insert            | each cutting edge from the nose, as far as a cut of that depth uses it at the edge's angle | the insert's, from its catalogue           |
 | Grooving, parting | the front edge and its corners                                                             | how far the blade goes in before its block |
 | Threading         | the tooth                                                                                  | the tooth's height                         |
-| Drill             | the point and lips                                                                         | the length of its flutes                   |
+| Drill             | all of it: its point and its body                                                          | the length of its flutes                   |
 
 - The outline is drawn in the ToolBit's shape file, so the simulator shows what is checked.
 - The holder's head follows the insert's edges before it widens to the shank. Drawn as a plain block it would
@@ -215,22 +256,34 @@ insert and all of the holder may enter nothing: not the stock, the part, the chu
   a bore it is not: a bar keeps its Smallest Bore, from its catalogue.
 - A tool with no maximum depth of cut is refused, naming the tool.
 
-### One model for every drill
+### The drill
 
-The addon ships one drill: a drill in a chuck on a Morse taper holder. The chuck and the holder are drawn once.
-The drill is four numbers: its diameter, its point angle, the length of its flutes, and how far it sticks out of
-the chuck. A drill of any size is that model with its numbers; the library holds it once.
+A drill is three numbers, and nothing of what holds it is drawn (section 17). A tool number is one drill with one
+set of numbers.
+
+| Number       | Meaning                                                                                    |
+|--------------|--------------------------------------------------------------------------------------------|
+| diameter     | of the hole                                                                                |
+| point angle  | of the point; 180° is a flat one                                                           |
+| flute length | its maximum depth of cut: how far the tip may go behind the stock's Z max                  |
+
+- **The outline is worked out from the three numbers,** in the core: the point, and a plain body that ends the
+  flute length from the tip. It is half a profile, from the axis outward, with the tip on the axis. All of it is
+  the cutting zone.
+- **The ToolBit's shape is the same pointed cylinder,** drawn from the same numbers. It is the picture, and a test
+  holds it to the outline.
+- **The half profile is the whole drill only on the axis.** So behind the front plane a drill is at X0
+  (sections 6 and 11).
+- **The drill's side runs along the wall it cut** on every move out of the hole and back in. That is touching,
+  not entering.
 
 | Where | Holds | Why there |
 |---|---|---|
-| The model | the chuck and the holder | they do not change with the drill |
-| The drill's Tool Controller | tool number, diameter, point angle, flute length, stick-out, RPM, feed | speed and feed follow the diameter; the lathe sets Z for each drill under its own number; two holes with one drill share them |
-| The operation | where the hole starts and ends, whether its depth is the tip's or the full diameter's, the peck, how far back the drill comes | they belong to the hole |
+| The drill's Tool Controller | tool number, diameter, point angle, flute length, RPM, cutting feed, traverse feed | speed and feeds follow the drill; the lathe sets Z for each drill under its own number; two holes with one drill share them |
+| The operation | where the hole ends, whether its depth is the tip's or the full diameter's, how it is posted, the peck, the stand-off | they belong to the hole |
 
-- A job has one Tool Controller for each drill it uses, each its own copy of the model.
 - The drill's numbers are typed where the hole is defined: the operation's Tool tab shows and takes them, and makes
-  a new drill from the model with the next free tool number.
-- The flutes are the drill's maximum depth of cut: a hole deeper than they are long is refused.
+  a new drill with the next free tool number.
 
 How each kind meets the lathe:
 
@@ -247,6 +300,15 @@ How each kind meets the lathe:
 - Planning never uses where a tool was touched. The control turns the set point into the nose's centre, so it
   must know the side the nose is on. How a left-hand tool is entered at the control is a machine setting.
 
+### Tool changes
+
+For a tool change the control takes the tool to REF POSN. That is entered at the control, and a file cannot set
+it. The header says what it must give, once for the job and the same in every file: at every tool change, the tip
+of each of the job's tools in front of the job's front plane, which is that of its stock before any cut. It gives
+that plane's Z and names the drills.
+
+Nothing checks what is entered at the control, or what a tool meets toward the tailstock.
+
 ## 9. Workholding
 
 The chuck and the live centre are bodies of revolution. Each touches the stock and neither is inside it, so the
@@ -254,7 +316,7 @@ stock's model stays as it is and the checks ask one thing of a tool: does it ent
 
 |             | The addon ships                                                                                       | Where it is put                        | In a job                                          |
 |-------------|-------------------------------------------------------------------------------------------------------|----------------------------------------|---------------------------------------------------|
-| Chuck       | a cylinder 16 in across and 6 in long                                                                 | its front on the stock's back end      | always: the shipped one, or another the job names |
+| Chuck       | a cylinder 16 in across and 6 in long, with a bore the size of the stock                              | its front on the stock's back end      | always: the shipped one, or another the job names |
 | Live centre | a flat end the size of a centre hole, a 60° cone and a body. Its point in the centre hole is left out | its flat end on the stock's front face | when the job names one                            |
 
 - **Each is the revolve of one sketch.** A copy with its sketch changed is another chuck or another centre: a
@@ -265,6 +327,8 @@ stock's model stays as it is and the checks ask one thing of a tool: does it ent
 - **The front of a chuck** is its point nearest the tailstock: the jaws' faces, where they are drawn.
 - **The shipped chuck is as wide as the lathe's swing,** so nothing passes beside it. That is on the safe side. One
   drawn with its jaws leaves the space beside them free.
+- **The chuck's bore is the stock's size at its back end,** whatever its sketch. A drill, a boring bar and a
+  thread in a bore may pass the back end into it. What is in it is out of scope (section 17).
 - **A margin** is kept from both: a machine setting.
 - Not modelled: the tool post, the cross slide, the tailstock's body.
 
@@ -282,24 +346,28 @@ stock's model stays as it is and the checks ask one thing of a tool: does it ent
 
 ## 11. Checks
 
-| Check            | What against what                                                                                                   | Where    | Result                                                         |
-|------------------|---------------------------------------------------------------------------------------------------------------------|----------|----------------------------------------------------------------|
-| Turned           | every face is a surface of revolution                                                                               | section  | refused, naming the feature                                    |
-| Curves           | every edge is a line or an arc within 0.0001 mm                                                                     | section  | refused, naming the edge                                       |
-| Tool suits       | kind, hand, post, reference and maximum depth of cut against the operation and its place                            | tool     | refused, saying what tool is needed or what the tool lacks     |
-| Nose fits        | inside radii and short steps against the nose                                                                       | planners | refused, naming the place                                      |
-| Reach            | the whole tool swept along every move, against the part                                                             | kernel   | refused, naming the place                                      |
-| Depth of cut     | on every feed, the stock cut with the cutting zone, then the rest of the tool against what is left                  | kernel   | refused, saying how deep the cut is and how deep the tool cuts |
-| Bore             | the insert against the near wall and the far side; the bar against its Smallest Bore, and its end against the floor | kernel   | refused; warned when the bar has no number                     |
-| Rapids           | the whole tool on every rapid, against the stock as it is at that move                                              | kernel   | refused, naming the move                                       |
-| Workholding      | the whole tool swept along every move, against the chuck and the centre                                             | kernel   | refused, naming which and the place                            |
-| Thread           | nothing above the thread between its limits; the insert against the thread                                          | Thread   | refused                                                        |
-| Drill            | the hole's depth against the length of the flutes                                                                   | planners | refused, saying both                                           |
-| Out of date      | what the program was made from against the job                                                                      | post     | refused, naming what changed                                   |
-| Control's limits | shortest segment, feeds, decimals, largest coordinate                                                               | writer   | refused, or absorbed and counted in the header                 |
+| Check            | What against what                                                                   | Where    | Result                                                         |
+|------------------|-------------------------------------------------------------------------------------|----------|----------------------------------------------------------------|
+| Turned           | every face is a surface of revolution                                               | section  | refused, naming the feature                                    |
+| Curves           | every edge is a line or an arc within 0.0001 mm                                     | section  | refused, naming the edge                                       |
+| Tool suits       | kind, hand, post, reference, and max DOC against the operation and its place        | tool     | refused, saying what tool is needed or what the tool lacks     |
+| Nose fits        | inside radii and short steps against the nose                                       | planners | refused, naming the place                                      |
+| Reach            | the whole tool swept along every move, against the part                             | kernel   | refused, naming the place                                      |
+| Depth of cut     | the stock cut with the cutting zone, then the rest of the tool against what is left | kernel   | refused, saying how deep the cut is and how deep the tool cuts |
+| Bore             | the insert against the near wall and the far side - *1                              | kernel   | refused; warned when the bar has no number                     |
+| Rapids           | the whole tool on every rapid, against the stock as it is at that move              | kernel   | refused, naming the move                                       |
+| Workholding      | the whole tool swept along every move, against the chuck and the centre             | kernel   | refused, naming which and the place                            |
+| Thread           | nothing above the thread between its limits; the insert against the thread          | Thread   | refused                                                        |
+| Drill            | the hole's depth behind the stock's Z max, against the drill's flute length         | planners | refused, saying both                                           |
+| Drill on axis    | every point of a drill's moves behind the front plane, against X0                   | planners | refused, naming the move                                       |
+| Out of date      | what the program was made from against the job                                      | post     | refused, naming what changed                                   |
+| Control's limits | shortest segment, feeds, decimals, largest coordinate                               | writer   | refused, or absorbed and counted in the header                 |
 
-Not checked: the tool post, the cross slide, the tailstock's body, the machine's travel. The panels and the
-header say so.
+
+ - *1 the insert against the near wall and the far side; the bar against its Smallest Bore, and its end against the floor
+
+Not checked: the tool post, the cross slide, the tailstock's body, the machine's travel, what holds a drill, the
+REF POSN entered at the control. The panels and the header say so.
 
 ## 12. Layers
 
@@ -318,12 +386,12 @@ kernel       PathTurnKernel/: section, stock, tool, workholding, sweeps,      Fr
 core         protolathe/                                                      plain Python
 ```
 
-| Core module | Holds |
-|---|---|
-| `contour`, `profile`, `offset`, `clip`, `rounding`, `arcs` | geometry |
-| `rough`, `faces`, `groove`, `drill`, `threads`, `thread_limits`, `bore`, `insert`, `ways` | planners |
-| `frame`, `tool`, `stock`, `workholding`, `program` | the nouns |
-| `machine`, `controls/slx` | the control: facts, choices, writer |
+| Core module                                                                               | Holds                               |
+|-------------------------------------------------------------------------------------------|-------------------------------------|
+| `contour`, `profile`, `offset`, `clip`, `rounding`, `arcs`                                | geometry                            |
+| `rough`, `faces`, `groove`, `drill`, `threads`, `thread_limits`, `bore`, `insert`, `ways` | planners                            |
+| `frame`, `tool`, `stock`, `workholding`, `program`                                        | the nouns                           |
+| `machine`, `controls/slx`                                                                 | the control: facts, choices, writer |
 
 - **Host.** A table of patches: what is replaced in FreeCAD, why, and what is lost without it. Each is checked
   and applied on its own, and one that does not fit is reported and skipped. Only a missing post or ToolBit
@@ -347,7 +415,8 @@ as the layers ask.
 | G41 or G42 for a side                         | the control's facts                                   | writer              |
 | Who applies the nose radius; what G40 follows | machine choices and facts                             | writer              |
 | What kind of tool                             | `Tool`                                                | select, store       |
-| Which drill                                   | the Tool Controller's own copy of the one drill model | tool                |
+| Which drill                                   | the Tool Controller's three numbers                   | tool                |
+| A hole as moves or as the control's cycle     | the operation                                         | `drill`, writer     |
 | What part of a tool may cut                   | `Tool`, from its maximum depth of cut                 | check               |
 | Which chuck                                   | the job; the shipped one unless it names another      | workholding         |
 | Which centre, or none                         | the job                                               | workholding         |
@@ -363,18 +432,18 @@ Code that tests for anything in the first column, outside the places named besid
 
 ## 14. Tests
 
-| Kind | Guards | Runs on |
-|---|---|---|
-| Desk tests | geometry, planners, frame, writer | no FreeCAD |
-| Property tests | a frame that goes in and back changes nothing; rounding keeps contours connected | no FreeCAD |
-| Mirror test | a left-hand program of a mirrored part is the right-hand program, mirrored | no FreeCAD |
-| Converter model | the posted file read back as the control reads it | no FreeCAD |
-| Golden files | the whole posted file of a reference part, for every operation | FreeCAD |
-| Save and reopen | a document with every operation, saved and opened again, posts the same files | FreeCAD |
-| Contract test | every FreeCAD and LibLathe name the addon patches or uses privately still exists | FreeCAD |
-| Tool outlines | every shipped tool has its holder and a maximum depth of cut, at its catalogue's sizes | FreeCAD |
-| Layer test | no import goes upward | no FreeCAD |
-| Panel test | the patches still work | FreeCAD's GUI, off screen |
+| Kind            | Guards                                                                                 | Runs on                   |
+|-----------------|----------------------------------------------------------------------------------------|---------------------------|
+| Desk tests      | geometry, planners, frame, writer                                                      | no FreeCAD                |
+| Property tests  | a frame that goes in and back changes nothing; rounding keeps contours connected       | no FreeCAD                |
+| Mirror test     | a left-hand program of a mirrored part is the right-hand program, mirrored             | no FreeCAD                |
+| Converter model | the posted file read back as the control reads it                                      | no FreeCAD                |
+| Golden files    | the whole posted file of a reference part, for every operation                         | FreeCAD                   |
+| Save and reopen | a document with every operation, saved and opened again, posts the same files          | FreeCAD                   |
+| Contract test   | every FreeCAD and LibLathe name the addon patches or uses privately still exists       | FreeCAD                   |
+| Tool outlines   | every shipped tool has a maximum depth of cut and, but for the drill, its holder       | FreeCAD                   |
+| Layer test      | no import goes upward                                                                  | no FreeCAD                |
+| Panel test      | the patches still work                                                                 | FreeCAD's GUI, off screen |
 
 - A refactoring step leaves every golden file as it is.
 - The FreeCAD tests run on a clean profile, so they pass on any computer.
@@ -382,33 +451,35 @@ Code that tests for anything in the first column, outside the places named besid
 
 ## 15. The code today
 
-| Part | State |
-|---|---|
-| Core geometry, planners, writer, machine settings | Built. 505 desk tests |
-| Section, stock from operation to operation, checks | Built. They live in the operations' own files, and eight modules import one another |
-| `Tool` | Not built. A tool's kind is guessed from its properties in ten places. Its outline is the insert alone, and all of the insert may cut |
-| `Workholding` | Not built. Nothing knows the chuck or a centre |
-| `Frame` | Not built. Finish, Rough, Groove and the bore checks each mirror a bore by hand |
-| `ways` | Not built. Finish and Rough each have their own |
-| `Program` | Three formats: `FinishProgram`, `CutProgram`, `GrooveProgram`. Thread, Drill and Part-off store none |
-| Made from | The stock and the cuts before it. Not the machine settings: after one changes, the old program posts without a warning |
-| Post | One class that knows every operation |
-| Host | 13 patches, applied together when the base panel module loads |
-| Left-hand tools | Presets only. Turn Finish refuses one for reach; Turn Rough may plan toward the chuck with one |
-| Drilling | Turn Drill: planned by LibLathe, one ToolBit for each drill, posted as its path. No test |
-| Tests | 330 FreeCAD tests, 12 golden files. None for Face, Groove alone, roughing a bore, Drill or Part-off |
+| Part                                               | State                                                                                                                                 |
+|----------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| Core geometry, planners, writer, machine settings  | Built. 505 desk tests                                                                                                                 |
+| Section, stock from operation to operation, checks | Built. They live in the operations' own files, and eight modules import one another                                                   |
+| `Tool`                                             | Not built. A tool's kind is guessed from its properties in ten places. Its outline is the insert alone, and all of the insert may cut |
+| `Workholding`                                      | Not built. Nothing knows the chuck or a centre                                                                                        |
+| `Frame`                                            | Not built. Finish, Rough, Groove and the bore checks each mirror a bore by hand                                                       |
+| `ways`                                             | Not built. Finish and Rough each have their own                                                                                       |
+| `Program`                                          | Three formats: `FinishProgram`, `CutProgram`, `GrooveProgram`. Thread, Drill and Part-off store none                                  |
+| Made from                                          | The stock and the cuts before it. Not the machine settings: after one changes, the old program posts without a warning                |
+| Post                                               | One class that knows every operation                                                                                                  |
+| Host                                               | 13 patches, applied together when the base panel module loads                                                                         |
+| Left-hand tools                                    | Presets only. Turn Finish refuses one for reach; Turn Rough may plan toward the chuck with one                                        |
+| Drilling                                           | Turn Drill: planned by LibLathe, one ToolBit for each drill, posted as its path. Its outline is worked out from 3 numbers. No test    |
+| Tool changes                                       | The header says nothing of REF POSN                                                                                                   |
+| Tests                                              | 330 FreeCAD tests, 12 golden files. None for Face, Groove alone, roughing a bore, Drill or Part-off                                   |
 
 ## 16. Open
 
 Settled at the lathe:
 
-| Question | Decides |
-|---|---|
-| Does G42 away from the chuck cut the programmed size? | whether left-hand cuts are posted as part geometry or as the tool's path |
-| Does the control have a left-hand tool type, and where does its picture put SET Z? | the header's line for setting a left-hand tool |
-| Does a thread run with the spindle in REV, or cut away from the chuck? | how a left-hand thread is stored |
-| Does G42 toward the chuck cut a bore to size? | nothing in the structure; a first bore is a test cut |
-| Does G83 open as a DRILL event, and with which pecks? | whether pecks are posted as moves or as the control's cycle |
+| Question                                                                           | Decides                                                                  |
+|------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| Does G42 away from the chuck cut the programmed size?                              | whether left-hand cuts are posted as part geometry or as the tool's path |
+| Does the control have a left-hand tool type, and where does its picture put SET Z? | the header's line for setting a left-hand tool                           |
+| Does a thread run with the spindle in REV, or cut away from the chuck?             | how a left-hand thread is stored                                         |
+| Does G42 toward the chuck cut a bore to size?                                      | nothing in the structure; a first bore is a test cut                     |
+| What does a G83 open as, and how does the control run each of its peck types?      | the `Drill` step's fields; the moves shown and simulated for the cycle   |
+| At a tool change, does the carriage stay at REF POSN, and whose point is on it?    | which tool change brings a drill nearest the stock                       |
 
 Settled by the owner:
 
@@ -417,16 +488,34 @@ Settled by the owner:
 - Whether the rear tool post is removed.
 - Whether a neutral insert gets a direction of its own.
 
+To be designed:
+
+- **The tailstock's body.** Nothing models it, and no check sees a tool meet it. A long drill puts REF POSN
+  toward it.
+- **How a boring bar leaves a bore:** off the wall in X before it moves in Z, or cutting on the way out.
+## 17. Out of scope
+
+The addon does not model these, check them or say anything of them. They are the user's to know.
+
+- **Form drills:** centre drills, step drills, drills with a curved end, any drill that is not a plain point.
+- **A dwell** at the end of a peck.
+- **What holds a drill,** and whether it clears the work.
+- **What is in the chuck's bore:** the bar in the jaws, the spindle's bore.
+- **The tool post,** its holder blocks, the cross slide, the carriage and the ways.
+
 ## Words
 
-| Word | Means |
-|---|---|
-| front, back | where a cut starts and ends, in the frame. For a right-hand tool the front is the tailstock end |
-| above, below | away from the surface and into the material, in the frame |
-| outside, bore | the two contours of a profile |
-| side | which side of its travel the tool is on, seen from above with the operator at the bottom |
-| surface | part geometry a pass leaves |
-| path | where a tool's reference point goes |
-| reach | how far a tool cuts beyond its reference point |
-| cutting zone | the part of a tool's edge that may enter material |
-| mark | a short name for a stock, a cut or a set of settings, kept to see later whether it changed |
+| Word          | Means                                                                                           |
+|---------------|-------------------------------------------------------------------------------------------------|
+| front, back   | where a cut starts and ends, in the frame. For a right-hand tool the front is the tailstock end |
+| above, below  | away from the surface and into the material, in the frame                                       |
+| outside, bore | the two contours of a profile                                                                   |
+| side          | which side of its travel the tool is on, seen from above with the operator at the bottom        |
+| surface       | part geometry a pass leaves                                                                     |
+| path          | where a tool's reference point goes                                                             |
+| reach         | how far a tool cuts beyond its reference point                                                  |
+| cutting zone  | the part of a tool's edge that may enter material                                               |
+| front plane   | the stock's Z max as an operation finds it, plus the job's Safe Height Offset                   |
+| traverse feed | a drill's feed down a hole already cut and back out of it: faster than cutting, never a rapid   |
+| stand-off     | how far short of the last cut a drill's traverse feed stops                                     |
+| mark          | a short name for a stock, a cut or a set of settings, kept to see later whether it changed      |

@@ -56,9 +56,9 @@ No posted number changes. B3, B4 and B5 refuse what a tool cannot do.
 |---|---|---|
 | B1 | **Research,** written as `doc/tools.md`: a row for each of the 22 tools the addon ships, in the groups below. Each row has the holder the tool stands for, the sizes of its outline, its maximum depth of cut, and the source of each | Every tool has its row. A size that is taken and not read from a catalogue or off the tool says so, and says what it waits for |
 | B2 | `Tool` (§8) in the core, and the kernel module that makes one from a Tool Controller: kind, reference, nose, outline, maximum depth of cut, cutting zone, hand, inside, reach. Every guess from a ToolBit's properties and every nose radius worked out from a shape goes through it | No `hasattr(tool, "Compensation")` or `"ProfileAngle"` outside the kernel |
-| B3 | A maximum depth of cut on every shape and preset, from B1. The tool library and the Tool Controller's editor show it. A tool without one is refused, naming the tool | A test for each kind of tool |
+| B3 | A maximum depth of cut on every shape and preset, from B1. On the drill it is the flute length, in the place of its length. The tool library and the Tool Controller's editor show it. A tool without one is refused, naming the tool | A test for each kind of tool |
 | B4 | The cutting zone (§8) in the stock's model and the checks (§11, Depth of cut): the stock is cut with the zone, and the rest of the tool is held against what is left. Turn Rough's Depth of Cut is at most the tool's. The simulator cuts with the zone and shows the whole tool | A Turn Finish in bar that was never roughed is refused, saying how deep the cut is. Golden files as they are |
-| B5 | The holders drawn into the shapes and presets, from B1. One commit a group: the four turning holders; the boring bar; the cut-off blade and the grooving tool; the threading and laydown tools; the ISO inserts; the drill; the free-form shapes | The tool-outline test (§14) holds every shipped tool to B1's sizes. Golden files as they are |
+| B5 | The holders drawn into the shapes and presets, from B1. One commit a group: the four turning holders; the boring bar; the cut-off blade and the grooving tool; the threading and laydown tools; the ISO inserts; the free-form shapes. The drill has no holder | The tool-outline test (§14) holds every shipped tool to B1's sizes. Golden files as they are |
 | B6 | INSTALL.md: how a holder is drawn, and the maximum depth of cut. The panels and the header no longer say that the holder is not checked | Read through; the panels opened off screen |
 
 The groups of B1:
@@ -67,7 +67,7 @@ The groups of B1:
 |---|---|---|
 | Holder named already | VNMG and WNMG in right and left holders, CCMT in a bar, the A2 cut-off blade, the four laydown inserts, the NTK3R | The catalogue's sizes. For the owner's own holders and bar, the codes stamped on them |
 | Insert only | ISO C, D, M, S and T, grooving, threading | A usual holder chosen for each, and its sizes |
-| Drill | the one drill model | The sizes of the owner's drill chuck and Morse taper holder |
+| Drill | the drill | Nothing: no holder is drawn, and its flute length is typed with each drill |
 | Free-form | the three custom shapes | How a user draws a holder with the insert |
 
 ## C. The frame
@@ -90,8 +90,8 @@ Refactoring only. Every golden file stays as it is; A6's are the ones that guard
 |---|---|---|---|
 | D1 | The stocks of the tests' jobs and fixtures are as long as a bar that sticks out of the jaws | Each golden file that changes is reviewed | Only where a longer stock changes a pass |
 | D2 | The chuck the addon ships (§9): one sketch revolved, a cylinder 16 in across and 6 in long, built by a script as the tool shapes are. INSTALL.md: copy it and change the sketch for another chuck | Its outline is its sketch; a copy with a changed sketch gives the changed outline | |
-| D3 | `Workholding` (§9) in the core, and the kernel module that makes it: every lathe job has a chuck, the shipped one unless it names another, with its front on the stock's back end. The margin is a machine setting. The chuck is part of what a program was made from | A job that names none has the shipped one. A program computed with one chuck is refused once another is named | |
-| D4 | The workholding check (§11) on every operation | A test for each operation. The refusal says to give the stock the length that sticks out | |
+| D3 | `Workholding` (§9) in the core, and the kernel module that makes it: every lathe job has a chuck, the shipped one unless it names another, with its front on the stock's back end and a bore the size of the stock there. The margin is a machine setting. The chuck is part of what a program was made from | A job that names none has the shipped one. A program computed with one chuck is refused once another is named | |
+| D4 | The workholding check (§11) on every operation | A test for each operation, and one for a tool that passes the stock's back end in the chuck's bore. The refusal says to give the stock the length that sticks out | |
 | D5 | Axial Min follows the chuck (§6). What lies beyond the end of a cut comes from the stock and the chuck, and the planners' own bar behind the part goes | The roughing tests; golden files as they are | |
 | D6 | The header says which chuck and where its front is. INSTALL.md: the stock is what sticks out of the jaws | Read through | A header line |
 
@@ -146,16 +146,20 @@ The model's script, the outline, the placing on the stock and the check are D's.
 
 | # | Step | Done when | Posted files |
 |---|---|---|---|
-| I1 | The drill model (§8): one shape, a drill in a chuck on a Morse taper holder. Diameter, point angle, flute length and stick-out are its parameters, and the flutes its maximum depth of cut. The library holds it once | The tool-outline test, for three sizes of drill from the one shape | |
-| I2 | The peck planner in the core: pecks as moves, from where the hole starts and ends, the peck and how far back the drill comes: out of the hole, or a short way to break the chip | Desk tests | |
-| I3 | Turn Peck Drill takes the place of Turn Drill: planned by I2, checked as every operation is (§11), the hole no deeper than the flutes. It is posted as its moves, as Turn Groove is | A golden file; a bore roughed from the hole it leaves | The drill's golden file of A6 is replaced |
-| I4 | The operation's Tool tab shows and takes the drill's numbers, and makes a new drill from the model with the next free tool number | The panel opened off screen | |
-| I5 | The header says how each drill is set: its diameter and point, Z with its tip on the face, X with the drill on centre. INSTALL.md, the README's status | Read through | A header line |
-| I6 | **At the lathe.** A posted hole, in the air and then drilled. A file with a G83, opened | The depth drilled; whether G83 makes a DRILL event, and with which pecks | |
-| I7 | If I6 says it can be done: pecks posted as the control's cycle, a machine setting, as the thread cycle is | A golden file for each value of the setting | Only with the setting changed |
+| I1 | The drill (§8): three numbers, diameter, point angle and flute length. `Tool` works its outline out from them, in the core, and all of it is the cutting zone. The ToolBit's shape is its picture, drawn from the same numbers. A drill's Tool Controller has a cutting feed and a traverse feed | Desk tests of the outline: three sizes, and a flat point. The tool-outline test holds the shape to it | |
+| I2 | The peck planner in the core: the three moves of a peck (§6), in Z alone at X0, every one a feed, from the front plane and back to it. It takes the stock, where the hole ends, the peck and the stand-off | Desk tests: a hole in one cut, a hole in pecks, one begun in a bore that is there, one through the stock. Every point of every plan is at X0, and no traverse feed cuts | |
+| I3 | Turn Peck Drill takes the place of Turn Drill: planned by I2 on the axis (§5), checked as every operation is (§11), the hole no deeper than the drill's flute length, no point behind the front plane off the axis. The stock is cut with the drill's outline. A hole the model does not have is refused. It is posted as its moves, as Turn Groove is | A golden file of a blind hole and one of a hole through the stock; a bore roughed from the hole it leaves. No `centreline_drilling` test and no LibLathe drill is left | The drill's golden file of A6 is replaced |
+| I4 | The operation's Tool tab shows and takes the drill's numbers and its two feeds, and makes a new drill with the next free tool number | The panel opened off screen | |
+| I5 | The header says how each drill is set: its diameter, point and flute length, Z with its tip on the face, X with the drill on centre. It says what REF POSN must give (§8). INSTALL.md, the README's status | Read through | Header lines |
+| I6 | **At the lathe,** D15 and D16 of the machine tests. A posted hole, in the air and then drilled. A G83 and a G130, opened, and the G83 run in the air with each of the control's three peck types. A tool change watched | The depth drilled. What a G83 and a G130 open as. For each peck type: the Z each peck ends at, where the drill comes back to, where its rapid back in stops. Whether the carriage stays at REF POSN, and whose point is on it | |
+| I7 | After I6: the control's drill cycle in the core (§6). From a `Drill` step and the machine's facts it gives the moves the control makes, for each peck type. The facts are machine settings, with I6 as their source, and one says which peck type the control is set to | Desk tests: every Z read at the lathe in I6 | |
+| I8 | The operation's choice of the control's cycle (§6). The `Drill` step is written as the block I6 showed to open best. It is shown, simulated and checked from I7's moves. The panel shows the numbers each choice uses, and the header says which peck type to set | A golden file for each choice. The stock after the cycle is the stock after the same hole as moves | Only with the cycle chosen |
+| I9 | **At the lathe.** A hole posted as the cycle, run in the air beside its simulation, then drilled | The Z each peck ends at is the simulated one; the depth drilled | |
 
 The control keeps its own choice of peck, of three, and a file cannot make it. Posted as moves, a hole is
-drilled as it was planned and shown, whatever the control is set to.
+drilled as it was planned and shown, whatever the control is set to. Posted as the control's cycle, it is drilled
+as the control is set, and shown as the addon's facts about that setting say. I7 and I8 are not begun before I6 has
+brought those facts back.
 
 ## After
 
@@ -168,7 +172,8 @@ Each of these goes into one place and changes no operation it does not name.
 | Tapping | a `Tap` step and its writer | the control's answer on its tap cycle |
 | A second control | facts and a writer | |
 | A bare sketch as the model | section | |
-
+| The tailstock's body in the checks | `Workholding` | its design (§16) |
+| Ways out of a bore: off the wall first, or cutting on the way out | `ways` | its design (§16) |
 ## What the lathe has to answer
 
 | Answer | Needed by |
@@ -176,7 +181,9 @@ Each of these goes into one place and changes no operation it does not name.
 | G42 away from the chuck cuts the programmed size | E3 |
 | The left-hand tool type and its SET Z | E1 |
 | A back shoulder measured after a left-hand cut | E6 |
-| A drilled hole's depth, and what a G83 opens as | I6 |
+| A drilled hole's depth, what a G83 and a G130 open as, and how the control runs each peck type | I6, for I7 |
+| A hole run as the control's cycle beside its simulation | I9 |
+| Where the carriage is at a tool change, and whose point is on REF POSN | I6 |
 | The open questions of the present round of tests | none of the steps above; they set machine values |
 
 ## What the owner has to give or decide
@@ -185,7 +192,6 @@ Each of these goes into one place and changes no operation it does not name.
 |---|---|
 | The codes stamped on the four turning holders and the boring bar | B1 |
 | The present threading tool, measured at the bench | B1 |
-| The sizes of the drill chuck and the Morse taper holder | B1, I1 |
 | Each job's stock as long as its bar sticks out of the jaws | D4 |
 | The chuck in use, as a copy of the shipped model, where the cylinder is not enough | after D2 |
 | The live centres in use, as copies of the shipped model | after F1 |
