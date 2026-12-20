@@ -17,7 +17,7 @@ TurningAddon.
   radius is posted by its corner, with G40 and R 0 in the lathe's table.
 - One operation for each job, as ISO 14649-12 divides turning: Turn Face, Turn Rough, Turn Finish, Turn Groove,
   Turn Thread, Turn Part-off. The addon's Profile and Chamfer are off the toolbar. Nothing needs their files: no
-  older document is kept working, and they go in step A10 of `doc/plan2.md`.
+  older document is kept working, and they go in the step **Profile and Chamfer removed** of `doc/plan2.md`.
 - The lathe knows a tool's number, type and nose radius, nothing else. The insert's shape lives
   in the FreeCAD ToolBit; FreeCAD checks what the insert can reach and simulates the cut.
 - FreeCAD writes only the tool number (`Tn M06`). The user keeps the lathe tool table in step with

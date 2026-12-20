@@ -11,7 +11,7 @@ two can be installed.
 - [INSTALL.md](INSTALL.md): installing it, and every step to a first program.
 - [SLX.md](SLX.md): what each operation cuts, and what is known about the control.
 - [doc/design2.md](doc/design2.md): how the code is organised. [doc/plan2.md](doc/plan2.md): the order of work
-  toward it.
+  toward it. [doc/audit.md](doc/audit.md): what is open in the two.
 
 ## Status
 
